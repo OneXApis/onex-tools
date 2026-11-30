@@ -275,5 +275,6 @@ case "${1:-}" in
     rename)      shift; cmd_rename "${1:-}" "${2:-}" ;;
     remove|rm)   shift; cmd_remove "${1:-}" ;;
     doctor)      cmd_doctor ;;
-    *)           sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
+    ''|help|-h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
+    *)           die "Lệnh không rõ '$1'. Các lệnh: save, use, sync, rename, prune, list, current, remove, doctor" ;;
 esac

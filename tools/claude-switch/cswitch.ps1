@@ -185,7 +185,8 @@ switch ($Cmd) {
                     Write-Host "$($a.emailAddress) ($($a.planDisplayName))  profile: $(if ($p) { $p } else { '(chưa lưu - chạy cswitch sync)' })" } }
     { $_ -in 'remove','rm' } { if (-not $Name) { throw "Thiếu tên" }
                 Remove-Item (Profile-Dir $Name) -Recurse -Force; Write-Host "Đã xoá '$Name'" }
-    default   { $items = @(List-Profiles | Where-Object { $_ -is [pscustomobject] })
+    default   { if ($Cmd) { throw "Lệnh không rõ '$Cmd'. Các lệnh: save, use, sync, rename, prune, list, current, remove" }
+                $items = @(List-Profiles | Where-Object { $_ -is [pscustomobject] })
                 if ($items.Count -gt 0) {
                     $pick = Read-Host "Nhập tên profile để chuyển (Enter để bỏ qua)"
                     if ($pick) { Use-Profile $pick }

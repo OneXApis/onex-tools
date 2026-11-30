@@ -33,7 +33,11 @@ vì refresh token có thể đã xoay. Nhờ vậy profile không bị cũ.
    $d = "C:\work\onex-tools\tools\claude-switch"
    [Environment]::SetEnvironmentVariable('Path', ([Environment]::GetEnvironmentVariable('Path','User').TrimEnd(';') + ';' + $d), 'User')
    ```
-3. **Mở terminal mới**, kiểm tra: `cswitch current`.
+3. **Đóng hẳn ứng dụng terminal rồi mở lại** (VS Code, Windows Terminal, IDE...), kiểm tra: `cswitch current`.
+   Chỉ mở tab mới là chưa đủ: tab mới kế thừa PATH cũ của ứng dụng đang chạy. Muốn dùng ngay trong cửa sổ hiện tại:
+   ```powershell
+   $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+   ```
 
 Nếu PowerShell chặn script, `cswitch.cmd` đã gọi kèm `-ExecutionPolicy Bypass` nên cứ dùng `cswitch` (không gọi trực tiếp `.ps1`).
 
