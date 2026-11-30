@@ -1,0 +1,12 @@
+{
+  "name": "onex-tools",
+  "description": "Công cụ nội bộ OneXApis cho Claude Code",
+  "owner": { "name": "OneXApis" },
+  "plugins": [
+    {
+      "name": "claude-switch",
+      "description": "Lưu nhiều tài khoản Claude Code, tự lưu token (hook) và tự chuyển tài khoản khi hết limit. Cần cài thêm lệnh cswitch/cc vào PATH (xem README).",
+      "source": "./tools/claude-switch"
+    }
+  ]
+}

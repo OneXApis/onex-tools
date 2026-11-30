@@ -7,6 +7,9 @@ Có thêm tự lưu token, chạy hai tài khoản song song, và tự chuyển 
 
 ## Bắt đầu nhanh (5 phút)
 
+> **Cách nhanh nhất:** clone repo, mở Claude Code trong thư mục repo và nói "cài claude-switch". Claude đọc `SETUP.md` và làm từng bước hộ bạn.
+> Hoặc tự cài bằng script: `install.ps1` (Windows) / `install.sh` (macOS, Linux), rồi bật hook bằng plugin: `/plugin marketplace add OneXApis/onex-tools` và `/plugin install claude-switch@onex-tools`.
+
 1. **Cài** (một lần): [Windows](#windows) / [macOS](#macos) / [Linux](#linux). Xong thì mở lại ứng dụng terminal và gõ `cswitch current` để kiểm tra.
 2. **Lưu từng tài khoản** (mỗi tài khoản đăng nhập đúng một lần): xem [Dùng lần đầu](#dùng-lần-đầu-mỗi-tài-khoản-đăng-nhập-đúng-một-lần).
 3. **Bật tự lưu và failover**: dán hook trong [Tự động lưu token](#tự-động-lưu-token-khuyên-dùng-hook-cswitch-sync) và [Tự chuyển khi hết limit](#tự-chuyển-tài-khoản-khi-hết-limit-failover).
