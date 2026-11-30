@@ -1,2 +1,4 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+tools/claude-switch/cswitch text eol=lf
+*.sh text eol=lf
