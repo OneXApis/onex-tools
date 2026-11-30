@@ -1,0 +1,5 @@
+# Token đăng nhập - TUYỆT ĐỐI không commit
+.claude-profiles/
+.credentials.json
+oauthAccount.json
+*.cswitch.bak
