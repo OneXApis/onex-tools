@@ -63,25 +63,62 @@ cswitch save b          # 3. lưu tài khoản thứ hai thành profile "b"
 
 Nếu chưa login tài khoản nào, chạy `claude`, login, thoát, rồi `cswitch save <tên>`.
 
-## Dùng hằng ngày
+## Dùng hằng ngày: lệnh `cc` (chuyển và mở Claude trong một bước)
 
 ```bash
-cswitch use a           # chuyển sang tài khoản a
-cswitch use b           # chuyển sang tài khoản b
-cswitch list            # danh sách profile, dấu * là tài khoản đang dùng
-cswitch current         # đang login email nào, thuộc profile nào
-cswitch remove <tên>    # xoá profile
-cswitch doctor          # (macOS/Linux) kiểm tra môi trường
+cc              # hiện menu chọn tài khoản, rồi mở claude
+cc b            # chuyển sang profile b rồi mở claude
+cc b --resume   # tham số phía sau tên được chuyển cho claude
+cc -            # giữ tài khoản hiện tại, mở claude
+cc --resume     # tham số bắt đầu bằng "-": không đổi tài khoản
 ```
 
-Quy trình đúng mỗi lần đổi tài khoản: **thoát Claude Code → `cswitch use <tên>` → mở `claude` lại**.
+Nếu còn phiên `claude` khác đang chạy, `cc` hỏi xác nhận trước khi đổi (mặc định là **không đổi**).
+Cài `cc` cùng lúc với `cswitch`: cùng thư mục, cùng PATH (macOS/Linux cần thêm `ln -sf .../cc ~/.local/bin/cc` và `chmod +x`).
+
 Sau khi mở, kiểm tra email hiển thị đúng tài khoản.
+
+## Tự động lưu token (khuyên dùng): hook `cswitch sync`
+
+`cswitch sync` làm ba việc, không cần gõ `save`:
+- Khớp một profile đã có: cập nhật token mới nhất cho profile đó.
+- Tài khoản mới chưa có profile: tự tạo profile, tên lấy từ phần trước `@` của email (trùng thì thêm `-2`, `-3`...). Đổi tên bằng `cswitch rename`.
+- Đang logout hoặc thiếu token: không làm gì, **không bao giờ ghi đè profile bằng dữ liệu rỗng**.
+
+Gắn vào hook của Claude Code để mỗi lần mở và đóng phiên đều tự lưu. Thêm vào `~/.claude/settings.json`
+(gộp vào khối `hooks` nếu đã có). Dùng `sync quiet` để hook không in gì.
+
+Windows:
+```json
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "cswitch sync quiet" }] }],
+    "SessionEnd":   [{ "hooks": [{ "type": "command", "command": "cswitch sync quiet" }] }]
+  }
+}
+```
+macOS/Linux: dùng cùng nội dung, `cswitch` phải nằm trong PATH mà Claude Code thấy.
+
+Hook không thay được `use`: muốn đổi tài khoản vẫn phải đóng phiên và mở lại bằng `cc <tên>`.
+
+## Các lệnh `cswitch`
+
+```bash
+cswitch save <tên>          # lưu tài khoản đang login thành profile
+cswitch use <tên>           # chuyển sang profile (thoát Claude trước)
+cswitch sync [quiet]        # tự lưu (xem phần trên)
+cswitch rename <cũ> <mới>   # đổi tên profile
+cswitch list                # danh sách profile, dấu * là tài khoản đang dùng
+cswitch current             # đang login email nào, thuộc profile nào
+cswitch remove <tên>        # xoá profile
+cswitch doctor              # (macOS/Linux) kiểm tra môi trường
+```
 
 ## Lưu ý quan trọng
 
 - **Thoát hết phiên Claude Code trước khi `use`.** Phiên đang chạy giữ token cũ trong bộ nhớ và có thể ghi đè lại.
   Tool sẽ cảnh báo nếu thấy tiến trình `claude` đang chạy.
-- **Đừng `/logout` để "đổi tài khoản" khi đã có profile.** Cứ `cswitch use`. `/logout` chỉ cần khi login một tài khoản **mới** lần đầu.
+- **Đừng `/logout` để "đổi tài khoản" khi đã có profile.** Cứ `cc <tên>` (hoặc `cswitch use`). Claude Code không tự hỏi profile sau khi logout. `/logout` chỉ cần khi login một tài khoản **mới** lần đầu.
   Chưa rõ `/logout` có thu hồi token trên server không; nếu có thì profile của tài khoản đó hết hiệu lực và phải login lại rồi `save` lại.
 - **Nếu token trong profile hết hạn** (lâu không dùng, đổi mật khẩu, bị thu hồi): `claude` sẽ đòi login. Login lại rồi `cswitch save <tên>` để cập nhật.
 - `~/.claude-profiles/` **chứa token**. Không commit, không gửi qua chat/email, không đồng bộ lên cloud. Repo này đã `.gitignore` nó.

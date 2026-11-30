@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# cc (macOS / Linux) - chuyển tài khoản Claude Code và mở claude trong một bước
+#
+#   cc                  Hiện menu chọn profile, rồi mở claude
+#   cc <tên>            Chuyển sang profile <tên>, rồi mở claude
+#   cc -                Giữ tài khoản hiện tại, mở claude
+#   cc <tên> --resume   Mọi tham số sau tên được chuyển cho claude
+#   cc --resume         Tham số bắt đầu bằng '-': không đổi tài khoản, chuyển thẳng cho claude
+set -euo pipefail
+
+# Tìm thư mục thật của script kể cả khi chạy qua symlink
+SRC="${BASH_SOURCE[0]}"
+while [ -L "$SRC" ]; do
+    D="$(cd "$(dirname "$SRC")" && pwd)"
+    SRC="$(readlink "$SRC")"
+    case "$SRC" in /*) ;; *) SRC="$D/$SRC" ;; esac
+done
+CS="$(cd "$(dirname "$SRC")" && pwd)/cswitch"
+
+target=""
+if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+    target="$1"; shift
+elif [ "${1:-}" = "-" ]; then
+    shift
+elif [ $# -eq 0 ] && [ -t 0 ]; then
+    names=()
+    while IFS= read -r line; do
+        read -ra f <<< "$line"
+        [ "${#f[@]}" -gt 0 ] || continue
+        [ "${f[0]}" = '*' ] && f=("${f[@]:1}")
+        names+=("${f[0]}")
+    done < <("$CS" list | grep -v '^Chưa có profile' || true)
+    if [ "${#names[@]}" -gt 0 ]; then
+        echo "Chọn tài khoản:"
+        i=1
+        while IFS= read -r line; do echo "  $i) $line"; i=$((i + 1)); done < <("$CS" list | grep -v '^Chưa có profile' || true)
+        read -r -p "Số hoặc tên (Enter = giữ tài khoản hiện tại): " pick || pick=""
+        if [[ "$pick" =~ ^[0-9]+$ ]]; then
+            [ "$pick" -ge 1 ] && [ "$pick" -le "${#names[@]}" ] || { echo "Số không hợp lệ" >&2; exit 1; }
+            target="${names[$((pick - 1))]}"
+        elif [ -n "$pick" ]; then
+            target="$pick"
+        fi
+    fi
+fi
+
+if [ -n "$target" ]; then
+    cur="$("$CS" current | sed -n 's/.*profile: //p')"
+    if [ "$target" != "$cur" ]; then
+        if pgrep -x claude >/dev/null 2>&1; then
+            echo "Đang có phiên claude khác chạy. Đổi tài khoản lúc này có thể bị phiên đó ghi đè token." >&2
+            read -r -p "Vẫn đổi sang '$target'? (y/N) " ok || ok=""
+            case "$ok" in y|Y) ;; *) echo "Đã huỷ."; exit 1 ;; esac
+        fi
+        "$CS" use "$target"
+    else
+        echo "Đang dùng sẵn '$target'."
+    fi
+fi
+
+exec claude "$@"

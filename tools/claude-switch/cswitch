@@ -3,6 +3,8 @@
 #
 #   cswitch save <tên>     Lưu tài khoản ĐANG đăng nhập thành profile <tên>
 #   cswitch use <tên>      Chuyển sang profile <tên>
+#   cswitch sync [quiet]   Tự lưu: cập nhật token cho profile đang khớp, tự tạo profile cho tài khoản mới
+#   cswitch rename <cũ> <mới>  Đổi tên profile
 #   cswitch list           Liệt kê profile (dấu * là đang dùng)
 #   cswitch current        Cho biết đang đăng nhập tài khoản nào
 #   cswitch remove <tên>   Xoá profile
@@ -174,6 +176,44 @@ cmd_remove() {
     rm -rf "${STORE:?}/$n"; echo "Đã xoá '$n'"
 }
 
+_sync_inner() {
+    need_py
+    [ "$(creds_kind)" != none ] || { echo "Không có gì để lưu (chưa đăng nhập)."; return 0; }
+    [ -f "$STATE" ] || { echo "Không có gì để lưu (chưa đăng nhập)."; return 0; }
+    local uuid email active d base n i
+    uuid="$(acct_field state "$STATE" accountUuid)"
+    [ -n "$uuid" ] || { echo "Không có gì để lưu (chưa đăng nhập)."; return 0; }
+    active="$(find_active)"
+    if [ -n "$active" ]; then
+        d="$STORE/$active"
+        export_creds "$d/credentials.json"
+        extract_acct "$d/oauthAccount.json"; chmod 600 "$d/oauthAccount.json"
+        echo "Đã cập nhật token cho '$active'"
+        return 0
+    fi
+    email="$(acct_field state "$STATE" emailAddress)"
+    base="$(printf '%s' "${email%%@*}" | tr -c 'A-Za-z0-9_.-' '_')"
+    [ -n "$base" ] || base=account
+    n="$base"; i=2
+    while [ -e "$STORE/$n" ]; do n="$base-$i"; i=$((i + 1)); done
+    cmd_save "$n" >/dev/null
+    echo "Tài khoản mới: đã tạo profile '$n' (đổi tên: cswitch rename $n <tên mới>)"
+}
+cmd_sync() { # 'quiet' = dùng cho hook: không in gì, không bao giờ làm hook thất bại
+    if [ "${1:-}" = quiet ]; then ( _sync_inner ) >/dev/null 2>&1 || true; return 0; fi
+    _sync_inner
+}
+
+cmd_rename() {
+    local a="${1:-}" b="${2:-}"
+    [ -n "$a" ] && [ -n "$b" ] || die "Dùng: cswitch rename <cũ> <mới>"
+    valid_name "$a"; valid_name "$b"
+    [ -d "$STORE/$a" ] || die "Không có profile '$a'"
+    [ ! -e "$STORE/$b" ] || die "Profile '$b' đã tồn tại"
+    mv "$STORE/$a" "$STORE/$b"
+    echo "Đã đổi '$a' -> '$b'"
+}
+
 cmd_doctor() {
     echo "OS:            $OS"
     echo "python3:       $(command -v python3 || echo 'KHÔNG CÓ')"
@@ -190,7 +230,9 @@ case "${1:-}" in
     use)         shift; cmd_use "${1:-}" ;;
     list|ls)     cmd_list ;;
     current)     cmd_current ;;
+    sync)        shift; cmd_sync "${1:-}" ;;
+    rename)      shift; cmd_rename "${1:-}" "${2:-}" ;;
     remove|rm)   shift; cmd_remove "${1:-}" ;;
     doctor)      cmd_doctor ;;
-    *)           sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
+    *)           sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
 esac
