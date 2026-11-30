@@ -129,6 +129,25 @@ Hook không thay được `use`: muốn đổi tài khoản vẫn phải đóng 
 không kịp lưu. Vì vậy `cc` còn tự chạy `sync` ngay khi `claude` thoát (kể cả Ctrl+C, kể cả khi claude trả mã lỗi; mã thoát được giữ nguyên).
 Hãy mở Claude bằng `cc` thay vì `claude` để được phủ thêm lớp này.
 
+## Tự chuyển tài khoản khi hết limit (failover)
+
+Phiên đang chạy giữ token trong bộ nhớ nên **không thể đổi tài khoản giữa chừng**. Thay vào đó `cc` làm người giám sát:
+
+1. Thêm hook `StopFailure` (chạy khi một lượt kết thúc vì lỗi API, trong đó có `rate_limit`):
+   ```json
+   "StopFailure": [{ "hooks": [{ "type": "command",
+     "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File <đường dẫn>/cswitch.ps1 flag", "timeout": 10 }] }]
+   ```
+   (macOS/Linux: `<đường dẫn>/cswitch flag`.) Hook chỉ ghi một file cờ khi `cc` đang giám sát (biến `CSWITCH_FLAG`); không có `cc` thì không làm gì.
+2. Thấy cờ, `cc` đợi 3 giây (để bạn đọc lỗi), tắt claude, chạy `cswitch use` sang profile kế tiếp chưa thử, rồi mở lại với `--continue`
+   để nối đúng cuộc trò chuyện gần nhất. Tới tài khoản cuối cùng mà vẫn hết limit thì dừng và báo.
+
+Giới hạn cần biết:
+- Chỉ áp dụng cho phiên mở bằng `cc` (hoặc `ca`/`cb`...). Không áp dụng cho `cc -s` (thư mục tách biệt có lịch sử riêng, `--continue` không nối được).
+- Docs chưa nói rõ hết quota theo gói có báo là `rate_limit` hay không; chưa kiểm chứng với limit thật.
+- Lệnh đang chạy dở khi hết limit bị cắt; sau khi nối lại hãy nhắc claude làm tiếp.
+- Đây là đổi tài khoản chính, nên các phiên claude khác đang chạy có thể ghi đè token (xem phần cảnh báo).
+
 ## Token bị thu hồi / profile cũ
 
 Tool **không tự xoá** profile khi nghi token bị thu hồi. Biết chắc token còn sống hay không thì phải gọi server để làm mới token,

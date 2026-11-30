@@ -171,6 +171,17 @@ function List-Profiles {
     $items
 }
 
+# Hook StopFailure: khi hết limit thì báo cho 'cc' (người giám sát) qua file cờ. Không in gì, luôn exit 0.
+if ($Cmd -eq 'flag') {
+    try {
+        if ($env:CSWITCH_FLAG) {
+            $j = [Console]::In.ReadToEnd() | ConvertFrom-Json
+            if ($j.error -eq 'rate_limit') { [IO.File]::WriteAllText($env:CSWITCH_FLAG, "rate_limit $(Get-Date -Format o)") }
+        }
+    } catch { }
+    exit 0
+}
+
 # Chế độ im lặng cho hook: không in gì, không bao giờ làm hook thất bại
 if ($Cmd -eq 'sync' -and $Name -eq 'quiet') {
     try { [void](Sync-Profile) } catch { }

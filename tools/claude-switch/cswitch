@@ -296,7 +296,17 @@ cmd_doctor() {
     echo "Claude chạy:   $(pgrep -x claude >/dev/null 2>&1 && echo 'đang chạy' || echo 'không')"
 }
 
+# Hook StopFailure: hết limit thì báo cho cc (người giám sát) qua file cờ. Không in gì, luôn exit 0.
+cmd_flag() {
+    [ -n "${CSWITCH_FLAG:-}" ] || return 0
+    if cat | grep -Eq '"error"[[:space:]]*:[[:space:]]*"rate_limit"'; then
+        printf 'rate_limit %s\n' "$(date -u +%FT%TZ)" > "$CSWITCH_FLAG" 2>/dev/null || true
+    fi
+    return 0
+}
+
 case "${1:-}" in
+    flag)        cmd_flag || true; exit 0 ;;
     save)        shift; cmd_save "${1:-}" ;;
     use)         shift; cmd_use "${1:-}" ;;
     list|ls)     cmd_list ;;

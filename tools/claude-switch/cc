@@ -84,11 +84,51 @@ if [ -n "$target" ]; then
     fi
 fi
 
-# Chạy claude; khi thoát (kể cả Ctrl+C) tự sync để token đã làm mới không bị mất.
+# Chạy claude dưới sự giám sát. Hook StopFailure (cswitch flag) tạo file cờ khi hết limit;
+# thấy cờ thì tắt claude và mở lại bằng tài khoản kế tiếp với --continue.
 # `trap :` (không phải `trap ''`) để Ctrl+C không giết script này nhưng vẫn tới được claude.
 trap : INT
 set +e
-claude "$@"
-code=$?
-"$CS" sync quiet >/dev/null 2>&1 || true
-exit "$code"
+FLAG="${TMPDIR:-/tmp}/cswitch-limit-$$.flag"
+export CSWITCH_FLAG="$FLAG"
+PIDF="${TMPDIR:-/tmp}/cswitch-limit-$$.pid"
+trap 'rm -f "$FLAG" "$PIDF"' EXIT
+tried=" "
+profile_names() { "$CS" list | grep -v '^Chưa có profile' | awk '{ if ($1=="*") print $2; else print $1 }'; }
+
+while :; do
+    rm -f "$FLAG"
+    # Người canh: claude chạy ở foreground (cần tty); người canh nền chỉ tắt tiến trình con khi thấy cờ.
+    (
+        while kill -0 $$ 2>/dev/null; do
+            if [ -f "$FLAG" ]; then
+                sleep 3   # để người dùng đọc thông báo lỗi
+                [ -s "$PIDF" ] && kill -TERM "$(cat "$PIDF")" 2>/dev/null
+                exit 0
+            fi
+            sleep 0.5
+        done
+    ) &
+    watcher=$!
+    ( echo "$BASHPID" > "$PIDF"; exec claude "$@" )
+    code=$?
+    kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null
+    "$CS" sync quiet >/dev/null 2>&1 || true
+    [ -f "$FLAG" ] || exit "$code"
+
+    # Hết limit: tìm tài khoản kế tiếp
+    cur="$("$CS" current | sed -n 's/.*profile: //p')"
+    [ -n "$cur" ] && tried="$tried$cur "
+    next=""
+    while IFS= read -r n; do
+        case "$tried" in *" $n "*) ;; *) next="$n"; break ;; esac
+    done < <(profile_names)
+    printf '\033[?25h\033[?2004l\033[?1000l\033[?1049l'
+    if [ -z "$next" ]; then
+        echo; echo "Tất cả tài khoản đã lưu (${tried# }) đều hết limit. Hãy đợi limit reset rồi chạy lại." >&2
+        exit 1
+    fi
+    echo; echo "Hết limit ở '$cur'. Chuyển sang '$next' và nối lại cuộc trò chuyện..."
+    "$CS" use "$next" || exit $?
+    case " $* " in *" --continue "*|*" -c "*|*" --resume "*|*" -r "*) ;; *) set -- --continue "$@" ;; esac
+done

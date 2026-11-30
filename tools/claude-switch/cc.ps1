@@ -98,12 +98,55 @@ if ($target) {
     }
 }
 
-# Chạy claude; khi thoát (kể cả Ctrl+C) tự sync để token đã làm mới không bị mất
+# Chạy claude dưới sự giám sát. Hook StopFailure (cswitch flag) tạo file cờ khi hết limit;
+# thấy cờ thì tắt claude và mở lại bằng tài khoản kế tiếp với --continue.
+function Quote-Arg($a) { if ($a -match '[\s"]') { '"' + ($a -replace '"', '\"') + '"' } else { $a } }
+function Run-Claude($cargs, $flag) {
+    $cmd = Get-Command claude -ErrorAction Stop | Select-Object -First 1
+    $src = $cmd.Source
+    $qa = @($cargs | ForEach-Object { Quote-Arg "$_" })
+    if ($src -match '\.exe$') { $file = $src; $al = $qa }
+    else { $file = $env:ComSpec; $al = @('/c', ('"' + $src + '"')) + $qa }
+    $p = Start-Process -FilePath $file -ArgumentList $al -NoNewWindow -PassThru
+    [void]$p.Handle
+    $limit = $false
+    while (-not $p.HasExited) {
+        if (Test-Path $flag) {
+            Start-Sleep -Seconds 3          # để người dùng đọc thông báo lỗi
+            & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null
+            $limit = $true; break
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    if ($limit) { $e = [char]27; [Console]::Write("$e[?25h$e[?2004l$e[?1000l$e[?1049l") }   # trả terminal về trạng thái thường
+    $code = 0; if (-not $limit) { $p.WaitForExit(); $code = $p.ExitCode }
+    [pscustomobject]@{ Limit = $limit; Code = $code }
+}
+
+$flag = Join-Path ([IO.Path]::GetTempPath()) "cswitch-limit-$PID.flag"
+$env:CSWITCH_FLAG = $flag
+$tried = @()
 $code = 0
 try {
-    & claude @rest
-    $code = $LASTEXITCODE
+    while ($true) {
+        Remove-Item $flag -Force -ErrorAction SilentlyContinue
+        try { $r = Run-Claude $rest $flag } finally { try { & $cs sync quiet | Out-Null } catch { } }
+        if (-not $r.Limit) { $code = $r.Code; break }
+        $profiles = Get-Profiles
+        $cur = $profiles | Where-Object { $_.Uuid -eq (Get-ActiveUuid) } | Select-Object -First 1
+        if ($cur) { $tried += $cur.Name }
+        $next = $profiles | Where-Object { $tried -notcontains $_.Name } | Select-Object -First 1
+        if (-not $next) {
+            Write-Host ("`nTất cả tài khoản đã lưu (" + ($tried -join ', ') + ") đều hết limit. Hãy đợi limit reset rồi chạy lại.") -ForegroundColor Red
+            $code = 1; break
+        }
+        Write-Host "`nHết limit ở '$($cur.Name)'. Chuyển sang '$($next.Name)' và nối lại cuộc trò chuyện..." -ForegroundColor Yellow
+        & $cs use $next.Name
+        if ($LASTEXITCODE -gt 0) { $code = $LASTEXITCODE; break }
+        if (-not ($rest | Where-Object { $_ -in '--continue', '-c', '--resume', '-r' })) { $rest = @('--continue') + $rest }
+    }
 } finally {
-    try { & $cs sync quiet | Out-Null } catch { }
+    Remove-Item $flag -Force -ErrorAction SilentlyContinue
+    Remove-Item Env:CSWITCH_FLAG -ErrorAction SilentlyContinue
 }
 exit $code
