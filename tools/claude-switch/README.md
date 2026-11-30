@@ -4,6 +4,8 @@ Lưu phiên đăng nhập của nhiều tài khoản Claude Code và chuyển qu
 Có thêm tự lưu token, chạy hai tài khoản song song, và tự chuyển sang tài khoản kế tiếp khi hết limit.
 
 > Chỉ dành cho **các tài khoản của chính bạn, trên máy của bạn**. Xem [Chính sách và bảo mật](#chính-sách-và-bảo-mật).
+> Đây là công cụ độc lập của OneXApis, **không phải sản phẩm của Anthropic**, không được Anthropic bảo hành hay hỗ trợ. Dùng theo giấy phép MIT, tự chịu trách nhiệm.
+> Nếu bản Claude Code mới đổi cách lưu đăng nhập, tool có thể hỏng; mở issue trên GitHub nếu gặp.
 
 ## Bắt đầu nhanh (5 phút)
 

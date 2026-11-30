@@ -1,6 +1,6 @@
 # onex-tools
 
-Các công cụ nhỏ dùng nội bộ cho team OneX. Mỗi tool nằm trong `tools/<tên>/`.
+Các công cụ nhỏ của team OneX, mở cho mọi người dùng (giấy phép MIT). Mỗi tool nằm trong `tools/<tên>/`.
 
 | Tool | Mô tả |
 |------|-------|

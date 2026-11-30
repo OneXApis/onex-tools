@@ -43,7 +43,7 @@ Có hai cách. Thử cách A trước.
 /plugin marketplace add OneXApis/onex-tools
 /plugin install cswitch@onex-tools
 ```
-Yêu cầu: có `node`, có quyền vào repo private. Nếu lệnh lỗi, dùng cách B.
+Yêu cầu: có `node`. Nếu lệnh lỗi, dùng cách B.
 
 **B. Hook trong `~/.claude/settings.json`.** Đọc file; nếu đã có một hook chứa `cswitch` thì **dừng, không thêm lần nữa**.
 Nếu chưa: sao lưu thành `settings.json.bak`, rồi **gộp** (không ghi đè) ba hook vào khối `hooks`:
