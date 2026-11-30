@@ -55,7 +55,7 @@ Sau khi sửa: xác nhận file vẫn là JSON hợp lệ. **Không dùng cả A
 ## Bước 5: hướng dẫn dùng hằng ngày
 Nói ngắn gọn cho người dùng:
 - Mở Claude bằng **`cc`** thay vì `claude`: `cc` (menu), `cc <tên>` (đổi tài khoản rồi mở), `cc -s <tên>` (chạy song song, không đổi tài khoản chính), `cc -` (giữ tài khoản).
-- Hết limit thì `cc` tự chuyển sang tài khoản kế tiếp và `--continue`. (Chưa kiểm chứng với limit thật.)
+- Hết limit thì `cc` tự chuyển sang tài khoản kế tiếp và `--continue`; còn từ 2 tài khoản để chọn thì hỏi bạn. Tuỳ chọn: `CSWITCH_ORDER=c,a,b` (thứ tự ưu tiên), `CSWITCH_COOLDOWN_MIN=60` (bỏ qua tài khoản vừa hết limit). (Chưa kiểm chứng với limit thật.)
 - Tuỳ chọn: lệnh tắt `ca`, `cb`... (xem mục "Lệnh tắt" trong README).
 - Chỉ đổi tài khoản khi đã thoát các phiên claude khác, hoặc dùng `cc -s`.
 

@@ -125,6 +125,35 @@ function Run-Claude($cargs, $flag) {
 
 $flag = Join-Path ([IO.Path]::GetTempPath()) "cswitch-limit-$PID.flag"
 $env:CSWITCH_FLAG = $flag
+
+# Nhớ profile nào vừa hết limit (file $Store\.limits, mỗi dòng: tên<TAB>epoch) để lần sau bỏ qua trong CSWITCH_COOLDOWN_MIN phút (mặc định 60)
+$LimitFile = Join-Path $Store '.limits'
+$CoolMin = 60; if ($env:CSWITCH_COOLDOWN_MIN -match '^\d+$') { $CoolMin = [int]$env:CSWITCH_COOLDOWN_MIN }
+function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Get-Limited {    # hashtable tên -> epoch, chỉ những cái còn trong thời gian chờ
+    $h = @{}
+    if (Test-Path $LimitFile) {
+        foreach ($l in (Get-Content $LimitFile -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+            $f = $l -split "`t"
+            if ($f.Count -eq 2 -and $f[1] -match '^\d+$' -and ((Get-Now) - [int64]$f[1]) -lt ($CoolMin * 60)) { $h[$f[0]] = [int64]$f[1] }
+        }
+    }
+    $h
+}
+function Mark-Limited($name) {
+    try {
+        $h = Get-Limited; $h[$name] = Get-Now
+        if (-not (Test-Path $Store)) { New-Item -ItemType Directory $Store | Out-Null }
+        $lines = $h.GetEnumerator() | ForEach-Object { "$($_.Key)`t$($_.Value)" }
+        [IO.File]::WriteAllText($LimitFile, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    } catch { }
+}
+function Order-Profiles($list) {   # CSWITCH_ORDER=a,b,c: các tên này đứng trước, còn lại giữ thứ tự theo tên
+    $order = @(); if ($env:CSWITCH_ORDER) { $order = @($env:CSWITCH_ORDER -split '[,; ]+' | Where-Object { $_ }) }
+    $first = @(foreach ($o in $order) { $list | Where-Object { $_.Name -eq $o } })
+    @($first) + @($list | Where-Object { $order -notcontains $_.Name })
+}
+
 $tried = @()
 $code = 0
 try {
@@ -134,11 +163,23 @@ try {
         if (-not $r.Limit) { $code = $r.Code; break }
         $profiles = Get-Profiles
         $cur = $profiles | Where-Object { $_.Uuid -eq (Get-ActiveUuid) } | Select-Object -First 1
-        if ($cur) { $tried += $cur.Name }
-        $next = $profiles | Where-Object { $tried -notcontains $_.Name } | Select-Object -First 1
-        if (-not $next) {
-            Write-Host ("`nTất cả tài khoản đã lưu (" + ($tried -join ', ') + ") đều hết limit. Hãy đợi limit reset rồi chạy lại.") -ForegroundColor Red
+        if ($cur) { $tried += $cur.Name; Mark-Limited $cur.Name }
+        $limited = Get-Limited
+        $cands = @(Order-Profiles $profiles | Where-Object { $tried -notcontains $_.Name -and -not $limited.ContainsKey($_.Name) })
+        if ($cands.Count -eq 0) {
+            $info = ($profiles | Where-Object { $limited.ContainsKey($_.Name) } | ForEach-Object {
+                $mins = [int](((Get-Now) - $limited[$_.Name]) / 60); "$($_.Name) (hết limit $mins phút trước)" }) -join ', '
+            Write-Host ("`nTất cả tài khoản đã lưu đều đang hết limit: $info. Hãy đợi limit reset rồi chạy lại. (Chờ tối đa $CoolMin phút trước khi tự thử lại; đổi bằng CSWITCH_COOLDOWN_MIN)") -ForegroundColor Red
             $code = 1; break
+        }
+        $next = $cands[0]
+        if ($cands.Count -ge 2 -and -not [Console]::IsInputRedirected) {
+            Write-Host "`nHết limit ở '$($cur.Name)'. Chọn tài khoản để chuyển sang:" -ForegroundColor Yellow
+            for ($i = 0; $i -lt $cands.Count; $i++) { Write-Host ("  {0}) {1,-14} {2} ({3})" -f ($i + 1), $cands[$i].Name, $cands[$i].Email, $cands[$i].Plan) }
+            $pick = Read-Host "Số hoặc tên (Enter = $($next.Name), q = thoát)"
+            if ($pick -eq 'q') { $code = 1; break }
+            if ($pick -match '^\d+$' -and [int]$pick -ge 1 -and [int]$pick -le $cands.Count) { $next = $cands[[int]$pick - 1] }
+            elseif ($pick) { $m = $cands | Where-Object { $_.Name -eq $pick }; if ($m) { $next = $m } else { Write-Host "Không có '$pick', dùng '$($next.Name)'." } }
         }
         Write-Host "`nHết limit ở '$($cur.Name)'. Chuyển sang '$($next.Name)' và nối lại cuộc trò chuyện..." -ForegroundColor Yellow
         & $cs use $next.Name

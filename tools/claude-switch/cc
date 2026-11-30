@@ -96,6 +96,31 @@ trap 'rm -f "$FLAG" "$PIDF"' EXIT
 tried=" "
 profile_names() { "$CS" list | grep -v '^Chưa có profile' | awk '{ if ($1=="*") print $2; else print $1 }'; }
 
+# Nhớ profile nào vừa hết limit ($STORE/.limits, mỗi dòng "tên<TAB>epoch") để bỏ qua trong CSWITCH_COOLDOWN_MIN phút (mặc định 60)
+STORE="${CSWITCH_STORE:-$HOME/.claude-profiles}"
+LIMITS="$STORE/.limits"
+COOL="${CSWITCH_COOLDOWN_MIN:-60}"; case "$COOL" in ''|*[!0-9]*) COOL=60 ;; esac
+limited_age() {   # in số phút từ lúc hết limit nếu còn trong thời gian chờ, không in gì nếu không
+    [ -f "$LIMITS" ] || return 0
+    local now; now="$(date +%s)"
+    awk -F'\t' -v n="$1" -v now="$now" -v cool="$COOL" '$1==n && $2 ~ /^[0-9]+$/ && (now-$2) < cool*60 { print int((now-$2)/60); exit }' "$LIMITS"
+}
+mark_limited() {
+    mkdir -p "$STORE" 2>/dev/null || return 0
+    local now tmp; now="$(date +%s)"; tmp="$LIMITS.$$"
+    { [ -f "$LIMITS" ] && awk -F'\t' -v n="$1" '$1!=n' "$LIMITS"; printf '%s\t%s\n' "$1" "$now"; } > "$tmp" 2>/dev/null && mv "$tmp" "$LIMITS" 2>/dev/null
+    return 0
+}
+ordered_names() {  # CSWITCH_ORDER=a,b,c đứng trước, còn lại giữ thứ tự theo tên
+    local o n all; all="$(profile_names)"
+    for o in $(printf '%s' "${CSWITCH_ORDER:-}" | tr ',;' '  '); do
+        printf '%s\n' "$all" | grep -qx -- "$o" && echo "$o"
+    done
+    while IFS= read -r n; do
+        case " $(printf '%s' "${CSWITCH_ORDER:-}" | tr ',;' '  ') " in *" $n "*) ;; *) echo "$n" ;; esac
+    done <<< "$all"
+}
+
 while :; do
     rm -f "$FLAG"
     # Người canh: claude chạy ở foreground (cần tty); người canh nền chỉ tắt tiến trình con khi thấy cờ.
@@ -116,17 +141,36 @@ while :; do
     "$CS" sync quiet >/dev/null 2>&1 || true
     [ -f "$FLAG" ] || exit "$code"
 
-    # Hết limit: tìm tài khoản kế tiếp
+    # Hết limit: ghi nhớ, rồi tìm tài khoản kế tiếp
     cur="$("$CS" current | sed -n 's/.*profile: //p')"
-    [ -n "$cur" ] && tried="$tried$cur "
-    next=""
+    if [ -n "$cur" ]; then tried="$tried$cur "; mark_limited "$cur"; fi
+    cands=()
     while IFS= read -r n; do
-        case "$tried" in *" $n "*) ;; *) next="$n"; break ;; esac
-    done < <(profile_names)
+        [ -n "$n" ] || continue
+        case "$tried" in *" $n "*) continue ;; esac
+        [ -z "$(limited_age "$n")" ] || continue
+        cands+=("$n")
+    done < <(ordered_names)
     printf '\033[?25h\033[?2004l\033[?1000l\033[?1049l'
-    if [ -z "$next" ]; then
-        echo; echo "Tất cả tài khoản đã lưu (${tried# }) đều hết limit. Hãy đợi limit reset rồi chạy lại." >&2
+    if [ "${#cands[@]}" -eq 0 ]; then
+        info=""
+        while IFS= read -r n; do a="$(limited_age "$n")"; [ -n "$a" ] && info="$info$n (hết limit $a phút trước), "; done < <(profile_names)
+        echo; echo "Tất cả tài khoản đã lưu đều đang hết limit: ${info%, }. Hãy đợi limit reset rồi chạy lại. (Chờ tối đa $COOL phút trước khi tự thử lại; đổi bằng CSWITCH_COOLDOWN_MIN)" >&2
         exit 1
+    fi
+    next="${cands[0]}"
+    if [ "${#cands[@]}" -ge 2 ] && [ -t 0 ]; then
+        echo; echo "Hết limit ở '$cur'. Chọn tài khoản để chuyển sang:"
+        i=1; for n in "${cands[@]}"; do echo "  $i) $n"; i=$((i + 1)); done
+        read -r -p "Số hoặc tên (Enter = $next, q = thoát): " pick || pick=""
+        case "$pick" in
+            q) exit 1 ;;
+            ''|*[!0-9]*) if [ -n "$pick" ]; then
+                    found=""; for n in "${cands[@]}"; do [ "$n" = "$pick" ] && found="$n"; done
+                    if [ -n "$found" ]; then next="$found"; else echo "Không có '$pick', dùng '$next'."; fi
+                fi ;;
+            *) if [ "$pick" -ge 1 ] && [ "$pick" -le "${#cands[@]}" ]; then next="${cands[$((pick - 1))]}"; fi ;;
+        esac
     fi
     echo; echo "Hết limit ở '$cur'. Chuyển sang '$next' và nối lại cuộc trò chuyện..."
     "$CS" use "$next" || exit $?

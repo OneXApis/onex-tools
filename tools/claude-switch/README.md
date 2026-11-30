@@ -194,13 +194,17 @@ Phiên đang chạy giữ token trong bộ nhớ nên **không thể đổi tài
      "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File <đường dẫn>/cswitch.ps1 flag" }] }]
    ```
    (macOS/Linux: `"command": "<đường dẫn>/cswitch flag"`.) Hook chỉ ghi một file cờ khi `cc` đang giám sát (biến `CSWITCH_FLAG`); không có `cc` thì không làm gì và không in gì.
-2. Thấy cờ, `cc` đợi 3 giây (để bạn đọc lỗi), tắt claude, chạy `cswitch use` sang profile kế tiếp chưa thử, rồi mở lại với `--continue`
-   để nối đúng cuộc trò chuyện gần nhất. Tới tài khoản cuối cùng mà vẫn hết limit thì dừng và báo.
+2. Thấy cờ, `cc` đợi 3 giây (để bạn đọc lỗi), tắt claude, ghi nhớ profile vừa hết limit, rồi chọn profile kế tiếp:
+   - Bỏ qua profile đã thử trong lần chạy này và profile **vừa hết limit trong vòng `CSWITCH_COOLDOWN_MIN` phút** (mặc định 60; nhớ trong `~/.claude-profiles/.limits`, chỉ chứa tên và thời điểm).
+   - Thứ tự: theo tên profile, hoặc theo `CSWITCH_ORDER=c,a,b` (các tên này đứng trước).
+   - Còn đúng **một** lựa chọn thì tự chuyển. Còn **từ hai lựa chọn trở lên** và đang ở terminal thật thì hiện menu cho bạn chọn (Enter = lựa chọn đầu, `q` = thoát). Không có terminal tương tác thì tự chọn lựa chọn đầu.
+   - Rồi `cswitch use` và mở lại với `--continue` để nối đúng cuộc trò chuyện gần nhất. Không còn lựa chọn nào thì dừng, báo tài khoản nào hết limit cách đây bao lâu.
 
 Giới hạn cần biết:
 - Chỉ áp dụng cho phiên mở bằng `cc` (hoặc `ca`/`cb`...). Không áp dụng cho `cc -s` (thư mục tách biệt có lịch sử riêng, `--continue` không nối được).
 - Phiên mở bằng lệnh `claude` trực tiếp thì không có người giám sát, nên không tự chuyển.
 - Docs chưa nói rõ hết quota theo gói có báo là `rate_limit` hay không; **chưa kiểm chứng với limit thật**. Nếu không thấy tự chuyển, báo lại thông báo lỗi hiện trên màn hình.
+- Menu chọn khi hết limit chưa test trong terminal thật (chỉ test đường tự chọn). Thời gian chờ là ước lượng cố định, không đọc giờ reset thật của Anthropic.
 - Lỗi `rate_limit` tạm thời (429) cũng có thể kích hoạt chuyển tài khoản dù tài khoản đầu chưa hết quota.
 - Lệnh đang chạy dở khi hết limit bị cắt; sau khi nối lại hãy nhắc claude làm tiếp.
 - Đây là đổi tài khoản chính, nên các phiên claude khác đang chạy có thể ghi đè token (xem [Lưu ý quan trọng](#lưu-ý-quan-trọng)).
@@ -283,4 +287,6 @@ Khi báo lỗi trên macOS/Linux, gửi kèm kết quả của `cswitch doctor` 
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Thư mục config của Claude Code (nếu bạn đã đổi) |
 | `CSWITCH_STORE` | `~/.claude-profiles` | Nơi lưu profile |
 | `CSWITCH_KEYCHAIN_SERVICE` | `Claude Code-credentials` | Tên mục Keychain trên macOS |
+| `CSWITCH_ORDER` | (theo tên) | Thứ tự ưu tiên khi tự chuyển lúc hết limit, ví dụ `c,a,b` |
+| `CSWITCH_COOLDOWN_MIN` | `60` | Số phút bỏ qua một profile sau khi nó hết limit |
 | `CSWITCH_FLAG` | (do `cc` đặt) | File cờ giữa hook `flag` và `cc`; không tự đặt |
