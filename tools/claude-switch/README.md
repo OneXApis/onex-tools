@@ -191,9 +191,9 @@ Phiên đang chạy giữ token trong bộ nhớ nên **không thể đổi tài
 1. Thêm hook `StopFailure` (chạy khi một lượt kết thúc vì lỗi API, trong đó có `rate_limit`), cùng khối `hooks` như trên:
    ```json
    "StopFailure": [{ "hooks": [{ "type": "command", "timeout": 10,
-     "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File <đường dẫn>/cswitch.ps1 flag" }] }]
+     "command": "node <đường dẫn>/scripts/hook.mjs flag" }] }]
    ```
-   (macOS/Linux: `"command": "<đường dẫn>/cswitch flag"`.) Hook chỉ ghi một file cờ khi `cc` đang giám sát (biến `CSWITCH_FLAG`); không có `cc` thì không làm gì và không in gì.
+   (Dùng `node` cho cả Windows, macOS, Linux: nhanh hơn PowerShell nên kịp ghi cờ trước khi claude thoát.) Hook chỉ ghi một file cờ khi `cc` đang giám sát (biến `CSWITCH_FLAG`); không có `cc` thì không làm gì và không in gì.
 2. Thấy cờ, `cc` đợi 3 giây (để bạn đọc lỗi), tắt claude, ghi nhớ profile vừa hết limit, rồi chọn profile kế tiếp:
    - Bỏ qua profile đã thử trong lần chạy này và profile **vừa hết limit trong vòng `CSWITCH_COOLDOWN_MIN` phút** (mặc định 60; nhớ trong `~/.claude-profiles/.limits`, chỉ chứa tên và thời điểm).
    - Thứ tự: theo tên profile, hoặc theo `CSWITCH_ORDER=c,a,b` (các tên này đứng trước).
@@ -203,7 +203,7 @@ Phiên đang chạy giữ token trong bộ nhớ nên **không thể đổi tài
 Giới hạn cần biết:
 - Chỉ áp dụng cho phiên mở bằng `cc` (hoặc `ca`/`cb`...). Không áp dụng cho `cc -s` (thư mục tách biệt có lịch sử riêng, `--continue` không nối được).
 - Phiên mở bằng lệnh `claude` trực tiếp thì không có người giám sát, nên không tự chuyển.
-- Docs chưa nói rõ hết quota theo gói có báo là `rate_limit` hay không; **chưa kiểm chứng với limit thật**. Nếu không thấy tự chuyển, báo lại thông báo lỗi hiện trên màn hình.
+- Đã kiểm chứng với `claude` thật: lỗi 429 `rate_limit_error` (giả lập bằng server cục bộ) làm hook `StopFailure` nhận `error: "rate_limit"`, và `cc` chuyển tài khoản đúng. **Chưa kiểm chứng** với limit theo gói thật của Anthropic (có thể mang giá trị `error` khác). Nếu không thấy tự chuyển, báo lại thông báo lỗi hiện trên màn hình.
 - Menu chọn khi hết limit chưa test trong terminal thật (chỉ test đường tự chọn). Thời gian chờ là ước lượng cố định, không đọc giờ reset thật của Anthropic.
 - Lỗi `rate_limit` tạm thời (429) cũng có thể kích hoạt chuyển tài khoản dù tài khoản đầu chưa hết quota.
 - Lệnh đang chạy dở khi hết limit bị cắt; sau khi nối lại hãy nhắc claude làm tiếp.

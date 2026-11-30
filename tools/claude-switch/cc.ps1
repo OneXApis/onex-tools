@@ -113,11 +113,16 @@ function Run-Claude($cargs, $flag) {
     while (-not $p.HasExited) {
         if (Test-Path $flag) {
             Start-Sleep -Seconds 3          # để người dùng đọc thông báo lỗi
-            & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null
+            if (-not $p.HasExited) {
+                $ErrorActionPreference = 'Continue'      # taskkill báo lỗi nếu tiến trình vừa thoát; không để lỗi đó dừng cc
+                try { & taskkill.exe /T /F /PID $p.Id *> $null } catch { }
+                $ErrorActionPreference = 'Stop'
+            }
             $limit = $true; break
         }
         Start-Sleep -Milliseconds 500
     }
+    if (-not $limit -and (Test-Path $flag)) { $limit = $true }   # claude tự thoát ngay sau lỗi (vd. chế độ -p) trước khi kịp thấy cờ
     if ($limit) { $e = [char]27; [Console]::Write("$e[?25h$e[?2004l$e[?1000l$e[?1049l") }   # trả terminal về trạng thái thường
     $code = 0; if (-not $limit) { $p.WaitForExit(); $code = $p.ExitCode }
     [pscustomobject]@{ Limit = $limit; Code = $code }

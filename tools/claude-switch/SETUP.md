@@ -48,8 +48,8 @@ Yêu cầu: có `node`, có quyền vào repo private. Nếu lệnh lỗi, dùng
 **B. Hook trong `~/.claude/settings.json`.** Đọc file; nếu đã có một hook chứa `cswitch` thì **dừng, không thêm lần nữa**.
 Nếu chưa: sao lưu thành `settings.json.bak`, rồi **gộp** (không ghi đè) ba hook vào khối `hooks`:
 `SessionStart` và `SessionEnd` chạy `sync quiet`, `StopFailure` chạy `flag`. Dùng đường dẫn đầy đủ tới `<TOOL>`.
-- Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <TOOL>/cswitch.ps1 sync quiet` (và `... flag`), `"timeout": 10`, dùng dấu `/`.
-- macOS/Linux: `<TOOL>/cswitch sync quiet` (và `<TOOL>/cswitch flag`).
+- Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <TOOL>/cswitch.ps1 sync quiet`, `"timeout": 10`, dùng dấu `/`. Hook `StopFailure` dùng `node <TOOL>/scripts/hook.mjs flag` (mọi hệ điều hành).
+- macOS/Linux: `<TOOL>/cswitch sync quiet`. Hook `StopFailure`: `node <TOOL>/scripts/hook.mjs flag`.
 Sau khi sửa: xác nhận file vẫn là JSON hợp lệ. **Không dùng cả A lẫn B** (hook sẽ chạy đôi).
 
 ## Bước 5: hướng dẫn dùng hằng ngày
