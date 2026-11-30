@@ -135,7 +135,8 @@ while :; do
         done
     ) &
     watcher=$!
-    ( echo "$BASHPID" > "$PIDF"; exec claude "$@" )
+    # sh -c + exec: ghi PID rồi thay chính tiến trình đó bằng claude (không dùng $BASHPID: macOS có bash 3.2, không có biến này)
+    sh -c 'echo $$ > "$0"; exec claude "$@"' "$PIDF" "$@"
     code=$?
     kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null
     "$CS" sync quiet >/dev/null 2>&1 || true

@@ -255,6 +255,7 @@ cswitch doctor              # (macOS/Linux) kiểm tra môi trường
   Chưa rõ `/logout` có thu hồi token trên server không; nếu có thì profile của tài khoản đó hết hiệu lực và phải login lại rồi `save` lại.
 - **Nếu token trong profile hết hạn** (lâu không dùng, đổi mật khẩu, bị thu hồi): `claude` sẽ đòi login. Login lại rồi `cswitch save <tên>` để cập nhật.
 - Trước mỗi lần sửa `~/.claude.json`, tool lưu bản sao `~/.claude.json.cswitch.bak`.
+- **Môi trường đã kiểm chứng:** Windows 11 + PowerShell 5.1 + Claude Code `.exe` (winget); `claude.cmd` kiểu npm và đường dẫn có dấu cách/tiếng Việt đã test bằng claude giả. Chưa test: PowerShell 7, macOS, Linux thật. Bản bash tránh cú pháp bash 4+ (macOS mặc định bash 3.2) nhưng chưa chạy trên bash 3.2 thật.
 - Tool dựa vào cách Claude Code lưu login (Anthropic không công bố). Nếu bản Claude Code mới đổi cách lưu, tool có thể hỏng.
 
 ## Chính sách và bảo mật
@@ -277,6 +278,7 @@ cswitch doctor              # (macOS/Linux) kiểm tra môi trường
 | Hết limit mà `cc` không tự chuyển | Xem giới hạn ở mục failover; kiểm tra hook `StopFailure` đã có trong `settings.json` và phiên được mở bằng `cc`. |
 | macOS: tên service Keychain khác | Đặt `CSWITCH_KEYCHAIN_SERVICE` bằng tên đúng. Xem tên bằng Keychain Access, tìm "claude". |
 | Email hiển thị sai tài khoản | Còn phiên Claude đang chạy ghi đè. Thoát hết, `cswitch use` lại. |
+| Hook báo lỗi `node` không được nhận (mỗi lần mở phiên) | Plugin dùng `node` để chạy hook. Cài Node.js (bản bất kỳ từ 18 trở lên), hoặc bản Claude Code cài riêng không kèm node thì cần cài thêm. Lỗi này không chặn phiên nhưng tự lưu token và failover sẽ không chạy. |
 | Lệnh gõ sai tên báo "Lệnh không rõ" | Đúng như thiết kế. Gõ `cswitch` (không tham số) để xem menu và danh sách lệnh. |
 | Muốn quay về như chưa dùng tool | Xoá `~/.claude-profiles/`, bỏ thư mục tool khỏi PATH và xoá các hook của `cswitch` trong `settings.json`. Claude Code không bị ảnh hưởng. |
 

@@ -102,11 +102,15 @@ if ($target) {
 # thấy cờ thì tắt claude và mở lại bằng tài khoản kế tiếp với --continue.
 function Quote-Arg($a) { if ($a -match '[\s"]') { '"' + ($a -replace '"', '\"') + '"' } else { $a } }
 function Run-Claude($cargs, $flag) {
-    $cmd = Get-Command claude -ErrorAction Stop | Select-Object -First 1
+    # Chỉ lấy .exe/.cmd: cài bằng npm có cả claude.cmd và claude.ps1, mà Get-Command mặc định chọn .ps1 (không chạy được qua cmd /c)
+    $cmd = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $src = $cmd.Source
     $qa = @($cargs | ForEach-Object { Quote-Arg "$_" })
     if ($src -match '\.exe$') { $file = $src; $al = $qa }
-    else { $file = $env:ComSpec; $al = @('/c', ('"' + $src + '"')) + $qa }
+    else {   # .cmd/.bat: cmd /c bỏ cặp ngoặc kép ngoài cùng, nên phải bọc cả lệnh thêm một lần nữa để đường dẫn có dấu cách không bị cắt
+        $file = $env:ComSpec
+        $al = '/c ""' + $src + '"' + $(if ($qa.Count) { ' ' + ($qa -join ' ') } else { '' }) + '"'
+    }
     $p = Start-Process -FilePath $file -ArgumentList $al -NoNewWindow -PassThru
     [void]$p.Handle
     $limit = $false
