@@ -5,6 +5,7 @@ cswitch - lưu & chuyển nhanh giữa nhiều tài khoản Claude Code (Windows
   cswitch use <tên>             Chuyển sang profile <tên>
   cswitch sync [quiet]           Tự lưu: cập nhật token cho profile đang khớp, tự tạo profile cho tài khoản mới
   cswitch rename <cũ> <mới>     Đổi tên profile
+  cswitch prune [số ngày]       Liệt kê profile quá N ngày chưa sync (mặc định 30), hỏi từng cái trước khi xoá
   cswitch list                  Liệt kê profile (dấu * là đang dùng)
   cswitch current               Cho biết đang đăng nhập tài khoản nào
   cswitch remove <tên>          Xoá profile
@@ -35,6 +36,25 @@ function Get-CurrentAccount {
 function Profile-Dir($n) { Join-Path $Store $n }
 function Test-Name($n) { if ($n -notmatch '^[\w.-]+$') { throw "Tên profile chỉ gồm chữ, số, _ . -" } }
 
+# Mốc "lưu lần cuối" (epoch giây) ghi trong <profile>\.synced
+function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Touch-Synced($d) { [IO.File]::WriteAllText((Join-Path $d '.synced'), [string](Get-Now)) }
+function Get-SyncedAt($d) {
+    $f = Join-Path $d '.synced'
+    if (Test-Path $f) { try { return [long]((Get-Content $f -Raw).Trim()) } catch { } }
+    $o = Join-Path $d 'oauthAccount.json'
+    if (Test-Path $o) { return (New-Object DateTimeOffset((Get-Item $o).LastWriteTimeUtc)).ToUnixTimeSeconds() }
+    0
+}
+function Format-Age($ts) {
+    if (-not $ts) { return '?' }
+    $s = (Get-Now) - $ts
+    if ($s -lt 60) { 'vừa xong' }
+    elseif ($s -lt 3600) { "$([int][math]::Floor($s / 60)) phút trước" }
+    elseif ($s -lt 86400) { "$([int][math]::Floor($s / 3600)) giờ trước" }
+    else { "$([int][math]::Floor($s / 86400)) ngày trước" }
+}
+
 function Save-Profile($n) {
     Test-Name $n
     if (-not (Test-Path $CredFile)) { throw "Chưa đăng nhập (không thấy $CredFile). Chạy 'claude' để login trước." }
@@ -44,6 +64,7 @@ function Save-Profile($n) {
     New-Item -ItemType Directory -Force $d | Out-Null
     Copy-Item $CredFile (Join-Path $d 'credentials.json') -Force
     Write-Utf8 (Join-Path $d 'oauthAccount.json') ($acc | ConvertTo-Json -Depth 20)
+    Touch-Synced $d
 }
 
 # Tìm profile khớp với tài khoản đang đăng nhập (theo accountUuid)
@@ -67,6 +88,7 @@ function Use-Profile($n) {
     $active = Find-ActiveProfile
     if ($active -and (Test-Path $CredFile)) {
         Copy-Item $CredFile (Join-Path (Profile-Dir $active) 'credentials.json') -Force
+        Touch-Synced (Profile-Dir $active)
     }
     # 2) Áp profile đích
     Copy-Item (Join-Path $d 'credentials.json') $CredFile -Force
@@ -93,6 +115,7 @@ function Sync-Profile {
         $d = Profile-Dir $active
         Copy-Item $CredFile (Join-Path $d 'credentials.json') -Force
         Write-Utf8 (Join-Path $d 'oauthAccount.json') ($acc | ConvertTo-Json -Depth 20)
+        Touch-Synced $d
         return @{ Action = 'updated'; Name = $active }
     }
     $base = ($acc.emailAddress -split '@')[0] -replace '[^\w.-]', '_'
@@ -113,6 +136,7 @@ function List-Profiles {
             Name    = $_.Name
             Email   = $a.emailAddress
             Plan    = $a.planDisplayName
+            Synced  = Format-Age (Get-SyncedAt $_.FullName)
         }
     }
     if (-not $items) { Write-Host "Chưa có profile. Dùng: cswitch save <tên>"; return @() }
@@ -144,6 +168,17 @@ switch ($Cmd) {
                 Rename-Item (Profile-Dir $Name) $Name2
                 Write-Host "Đã đổi '$Name' -> '$Name2'" -ForegroundColor Green }
     'list'    { [void](List-Profiles) }
+    'prune'   { $days = 30
+                if ($Name) { if ($Name -notmatch '^\d+$') { throw "Dùng: cswitch prune [số ngày]" }; $days = [int]$Name }
+                $cut = (Get-Now) - ($days * 86400)
+                $active = Find-ActiveProfile
+                $stale = @(Get-ChildItem $Store -Directory | Where-Object { $_.Name -ne $active -and (Get-SyncedAt $_.FullName) -lt $cut })
+                if ($stale.Count -eq 0) { Write-Host "Không có profile nào quá $days ngày chưa sync."; break }
+                foreach ($d in $stale) {
+                    Write-Host "$($d.Name)  (lưu lần cuối: $(Format-Age (Get-SyncedAt $d.FullName)))"
+                    $ok = Read-Host "Xoá '$($d.Name)'? (y/N)"
+                    if ($ok -match '^[yY]') { Remove-Item $d.FullName -Recurse -Force; Write-Host "Đã xoá '$($d.Name)'" -ForegroundColor Green }
+                } }
     'current' { $a = Get-CurrentAccount
                 if (-not $a) { Write-Host "Chưa đăng nhập" } else {
                     $p = Find-ActiveProfile

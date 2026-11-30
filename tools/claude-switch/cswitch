@@ -5,6 +5,7 @@
 #   cswitch use <tên>      Chuyển sang profile <tên>
 #   cswitch sync [quiet]   Tự lưu: cập nhật token cho profile đang khớp, tự tạo profile cho tài khoản mới
 #   cswitch rename <cũ> <mới>  Đổi tên profile
+#   cswitch prune [số ngày]    Liệt kê profile quá N ngày chưa sync (mặc định 30), hỏi từng cái trước khi xoá
 #   cswitch list           Liệt kê profile (dấu * là đang dùng)
 #   cswitch current        Cho biết đang đăng nhập tài khoản nào
 #   cswitch remove <tên>   Xoá profile
@@ -113,6 +114,20 @@ find_active() {
     return 0
 }
 
+# Mốc "lưu lần cuối" (epoch giây) ghi trong <profile>/.synced
+now() { date +%s; }
+touch_synced() { now > "$1/.synced"; }
+synced_at() { if [ -s "$1/.synced" ]; then cat "$1/.synced"; else echo 0; fi; }
+fmt_age() {
+    local ts="${1:-0}" s
+    [ "$ts" -gt 0 ] 2>/dev/null || { echo '?'; return 0; }
+    s=$(( $(now) - ts ))
+    if   [ "$s" -lt 60 ];    then echo 'vừa xong'
+    elif [ "$s" -lt 3600 ];  then echo "$((s / 60)) phút trước"
+    elif [ "$s" -lt 86400 ]; then echo "$((s / 3600)) giờ trước"
+    else echo "$((s / 86400)) ngày trước"; fi
+}
+
 valid_name() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || die "Tên profile chỉ gồm chữ, số, _ . -"; }
 
 cmd_save() {
@@ -125,6 +140,7 @@ cmd_save() {
     export_creds "$d/credentials.json"
     extract_acct "$d/oauthAccount.json" || die "Không thấy oauthAccount trong $STATE. Hãy login bằng 'claude' trước."
     chmod 600 "$d/oauthAccount.json"
+    touch_synced "$d"
     echo "Đã lưu '$n' = $(acct_field prof "$d/oauthAccount.json" emailAddress)"
 }
 
@@ -140,6 +156,7 @@ cmd_use() {
     local active; active="$(find_active)"
     if [ -n "$active" ] && [ "$(creds_kind)" != none ]; then
         export_creds "$STORE/$active/credentials.json"
+        touch_synced "$STORE/$active"
     fi
     # 2) Áp profile đích
     import_creds "$d/credentials.json"
@@ -154,8 +171,9 @@ cmd_list() {
     for d in "$STORE"/*/; do
         [ -f "${d}oauthAccount.json" ] || continue
         found=1; n="$(basename "$d")"
-        printf '%s %-14s %-32s %s\n' "$([ "$n" = "$active" ] && echo '*' || echo ' ')" "$n" \
-            "$(acct_field prof "${d}oauthAccount.json" emailAddress)" "$(acct_field prof "${d}oauthAccount.json" planDisplayName)"
+        printf '%s %-14s %-32s %-8s %s\n' "$([ "$n" = "$active" ] && echo '*' || echo ' ')" "$n" \
+            "$(acct_field prof "${d}oauthAccount.json" emailAddress)" "$(acct_field prof "${d}oauthAccount.json" planDisplayName)" \
+            "$(fmt_age "$(synced_at "${d%/}")")"
     done
     [ "$found" = 1 ] || echo "Chưa có profile. Dùng: cswitch save <tên>"
 }
@@ -188,6 +206,7 @@ _sync_inner() {
         d="$STORE/$active"
         export_creds "$d/credentials.json"
         extract_acct "$d/oauthAccount.json"; chmod 600 "$d/oauthAccount.json"
+        touch_synced "$d"
         echo "Đã cập nhật token cho '$active'"
         return 0
     fi
@@ -214,6 +233,27 @@ cmd_rename() {
     echo "Đã đổi '$a' -> '$b'"
 }
 
+cmd_prune() {
+    local days="${1:-30}"
+    [[ "$days" =~ ^[0-9]+$ ]] || die "Dùng: cswitch prune [số ngày]"
+    need_py
+    local cut=$(( $(now) - days * 86400 )) active d n ts ans found=0
+    active="$(find_active)"
+    for d in "$STORE"/*/; do
+        [ -f "${d}oauthAccount.json" ] || continue
+        n="$(basename "$d")"
+        [ "$n" != "$active" ] || continue
+        ts="$(synced_at "${d%/}")"
+        if [ "$ts" -lt "$cut" ]; then
+            found=1
+            echo "$n  (lưu lần cuối: $(fmt_age "$ts"))"
+            read -r -p "Xoá '$n'? (y/N) " ans || ans=""
+            case "$ans" in y|Y) rm -rf "${STORE:?}/$n"; echo "Đã xoá '$n'" ;; esac
+        fi
+    done
+    [ "$found" = 1 ] || echo "Không có profile nào quá $days ngày chưa sync."
+}
+
 cmd_doctor() {
     echo "OS:            $OS"
     echo "python3:       $(command -v python3 || echo 'KHÔNG CÓ')"
@@ -229,10 +269,11 @@ case "${1:-}" in
     save)        shift; cmd_save "${1:-}" ;;
     use)         shift; cmd_use "${1:-}" ;;
     list|ls)     cmd_list ;;
+    prune)       shift; cmd_prune "${1:-}" ;;
     current)     cmd_current ;;
     sync)        shift; cmd_sync "${1:-}" ;;
     rename)      shift; cmd_rename "${1:-}" "${2:-}" ;;
     remove|rm)   shift; cmd_remove "${1:-}" ;;
     doctor)      cmd_doctor ;;
-    *)           sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
+    *)           sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
 esac

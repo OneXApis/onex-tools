@@ -58,4 +58,11 @@ if [ -n "$target" ]; then
     fi
 fi
 
-exec claude "$@"
+# Chạy claude; khi thoát (kể cả Ctrl+C) tự sync để token đã làm mới không bị mất.
+# `trap :` (không phải `trap ''`) để Ctrl+C không giết script này nhưng vẫn tới được claude.
+trap : INT
+set +e
+claude "$@"
+code=$?
+"$CS" sync quiet >/dev/null 2>&1 || true
+exit "$code"

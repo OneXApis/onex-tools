@@ -65,5 +65,12 @@ if ($target) {
     }
 }
 
-& claude @rest
-exit $LASTEXITCODE
+# Chạy claude; khi thoát (kể cả Ctrl+C) tự sync để token đã làm mới không bị mất
+$code = 0
+try {
+    & claude @rest
+    $code = $LASTEXITCODE
+} finally {
+    try { & $cs sync quiet | Out-Null } catch { }
+}
+exit $code

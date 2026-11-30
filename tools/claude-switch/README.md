@@ -101,6 +101,21 @@ macOS/Linux: dùng cùng nội dung, `cswitch` phải nằm trong PATH mà Claud
 
 Hook không thay được `use`: muốn đổi tài khoản vẫn phải đóng phiên và mở lại bằng `cc <tên>`.
 
+**Chỗ hở của hook:** nếu Claude bị tắt đột ngột (kill terminal, treo máy) thì `SessionEnd` không chạy, và token đã làm mới giữa phiên
+không kịp lưu. Vì vậy `cc` còn tự chạy `sync` ngay khi `claude` thoát (kể cả Ctrl+C, kể cả khi claude trả mã lỗi; mã thoát được giữ nguyên).
+Hãy mở Claude bằng `cc` thay vì `claude` để được phủ thêm lớp này.
+
+## Token bị thu hồi / profile cũ
+
+Tool **không tự xoá** profile khi nghi token bị thu hồi. Biết chắc token còn sống hay không thì phải gọi server để làm mới token,
+việc đó có thể xoay refresh token và làm hỏng chính profile đang kiểm tra; còn xoá thì không hoàn tác được.
+
+- **Tự hồi phục:** profile được khớp theo `accountUuid`, không theo token. Nếu `cc <tên>` mà `claude` đòi login,
+  cứ login lại đúng tài khoản đó. Lần `sync` kế tiếp (hook hoặc `cc` sau khi thoát) ghi token mới vào đúng profile cũ.
+- **Xem profile nào đã cũ:** `cswitch list` có cột "Synced" (lần lưu cuối).
+- **Dọn thủ công:** `cswitch prune [số ngày]` (mặc định 30) liệt kê profile quá N ngày chưa sync và **hỏi từng cái** (mặc định là không xoá).
+  Profile đang active không bao giờ bị liệt kê.
+
 ## Các lệnh `cswitch`
 
 ```bash
@@ -108,7 +123,8 @@ cswitch save <tên>          # lưu tài khoản đang login thành profile
 cswitch use <tên>           # chuyển sang profile (thoát Claude trước)
 cswitch sync [quiet]        # tự lưu (xem phần trên)
 cswitch rename <cũ> <mới>   # đổi tên profile
-cswitch list                # danh sách profile, dấu * là tài khoản đang dùng
+cswitch prune [số ngày]     # liệt kê profile lâu chưa sync, hỏi từng cái trước khi xoá
+cswitch list                # danh sách profile, dấu * là tài khoản đang dùng, kèm lần lưu cuối
 cswitch current             # đang login email nào, thuộc profile nào
 cswitch remove <tên>        # xoá profile
 cswitch doctor              # (macOS/Linux) kiểm tra môi trường
