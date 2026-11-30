@@ -2,7 +2,9 @@
 # cc (macOS / Linux) - chuyển tài khoản Claude Code và mở claude trong một bước
 #
 #   cc                  Hiện menu chọn profile, rồi mở claude
-#   cc <tên>            Chuyển sang profile <tên>, rồi mở claude
+#   cc <tên>            Chuyển sang profile <tên> (đổi tài khoản chính), rồi mở claude
+#   cc -s <tên>         Chạy <tên> TÁCH BIỆT, song song với tài khoản chính (Linux; macOS chưa hỗ trợ)
+#   cc -s               Như trên nhưng chọn từ menu
 #   cc -                Giữ tài khoản hiện tại, mở claude
 #   cc <tên> --resume   Mọi tham số sau tên được chuyển cho claude
 #   cc --resume         Tham số bắt đầu bằng '-': không đổi tài khoản, chuyển thẳng cho claude
@@ -17,12 +19,15 @@ while [ -L "$SRC" ]; do
 done
 CS="$(cd "$(dirname "$SRC")" && pwd)/cswitch"
 
-target=""
+side=0; keep=0; target=""
+if [ "${1:-}" = "-s" ]; then side=1; shift; fi
 if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
     target="$1"; shift
 elif [ "${1:-}" = "-" ]; then
-    shift
-elif [ $# -eq 0 ] && [ -t 0 ]; then
+    keep=1; shift
+fi
+
+if [ -z "$target" ] && [ "$keep" = 0 ] && { [ "$side" = 1 ] || [ $# -eq 0 ]; } && [ -t 0 ]; then
     names=()
     while IFS= read -r line; do
         read -ra f <<< "$line"
@@ -34,7 +39,7 @@ elif [ $# -eq 0 ] && [ -t 0 ]; then
         echo "Chọn tài khoản:"
         i=1
         while IFS= read -r line; do echo "  $i) $line"; i=$((i + 1)); done < <("$CS" list | grep -v '^Chưa có profile' || true)
-        read -r -p "Số hoặc tên (Enter = giữ tài khoản hiện tại): " pick || pick=""
+        read -r -p "Số hoặc tên: " pick || pick=""
         if [[ "$pick" =~ ^[0-9]+$ ]]; then
             [ "$pick" -ge 1 ] && [ "$pick" -le "${#names[@]}" ] || { echo "Số không hợp lệ" >&2; exit 1; }
             target="${names[$((pick - 1))]}"
@@ -44,11 +49,32 @@ elif [ $# -eq 0 ] && [ -t 0 ]; then
     fi
 fi
 
+cur="$("$CS" current | sed -n 's/.*profile: //p')"
+
+# ---- Chế độ tách biệt: chạy song song, không đổi tài khoản chính ----
+if [ "$side" = 1 ]; then
+    [ -n "$target" ] || { echo "Cần tên profile: cc -s <tên>" >&2; exit 1; }
+    side_dir="$("$CS" side "$target")"
+    if [ "$target" = "$cur" ]; then
+        echo "'$target' cũng đang là tài khoản chính. Chạy cùng một tài khoản ở hai nơi có thể làm token xoay lệch nhau." >&2
+        read -r -p "Vẫn chạy tách biệt? (y/N) " ok || ok=""
+        case "$ok" in y|Y) ;; *) echo "Đã huỷ."; exit 1 ;; esac
+    fi
+    echo "Chạy tách biệt '$target'  (CLAUDE_CONFIG_DIR=$side_dir)"
+    trap : INT
+    set +e
+    CLAUDE_CONFIG_DIR="$side_dir" claude "$@"
+    code=$?
+    CLAUDE_CONFIG_DIR="$side_dir" "$CS" sync quiet >/dev/null 2>&1 || true
+    exit "$code"
+fi
+
+# ---- Chế độ thường: đổi tài khoản chính ----
 if [ -n "$target" ]; then
-    cur="$("$CS" current | sed -n 's/.*profile: //p')"
     if [ "$target" != "$cur" ]; then
         if pgrep -x claude >/dev/null 2>&1; then
             echo "Đang có phiên claude khác chạy. Đổi tài khoản lúc này có thể bị phiên đó ghi đè token." >&2
+            echo "Gợi ý: dùng 'cc -s $target' để chạy tách biệt, không đổi tài khoản chính." >&2
             read -r -p "Vẫn đổi sang '$target'? (y/N) " ok || ok=""
             case "$ok" in y|Y) ;; *) echo "Đã huỷ."; exit 1 ;; esac
         fi

@@ -5,6 +5,7 @@ cswitch - lưu & chuyển nhanh giữa nhiều tài khoản Claude Code (Windows
   cswitch use <tên>             Chuyển sang profile <tên>
   cswitch sync [quiet]           Tự lưu: cập nhật token cho profile đang khớp, tự tạo profile cho tài khoản mới
   cswitch rename <cũ> <mới>     Đổi tên profile
+  cswitch side <tên>            (dùng bởi cc -s) tạo/làm mới thư mục config riêng của profile, in ra đường dẫn
   cswitch prune [số ngày]       Liệt kê profile quá N ngày chưa sync (mặc định 30), hỏi từng cái trước khi xoá
   cswitch list                  Liệt kê profile (dấu * là đang dùng)
   cswitch current               Cho biết đang đăng nhập tài khoản nào
@@ -126,6 +127,32 @@ function Sync-Profile {
     return @{ Action = 'created'; Name = $n }
 }
 
+# Chế độ tách biệt (cc -s): mỗi profile có một thư mục config riêng <profile>\side để chạy song song
+# với tài khoản chính. Trả về đường dẫn thư mục đó.
+function Ensure-Side($n) {
+    Test-Name $n
+    $d = Profile-Dir $n
+    $pc = Join-Path $d 'credentials.json'
+    if (-not (Test-Path $pc)) { throw "Không có profile '$n'. Xem: cswitch list" }
+    $side = Join-Path $d 'side'
+    $sc = Join-Path $side '.credentials.json'
+    if (-not (Test-Path $sc)) {
+        New-Item -ItemType Directory -Force $side | Out-Null
+        $acc = Read-Json (Join-Path $d 'oauthAccount.json')
+        if (Test-Path $StateFile) { $st = Read-Json $StateFile } else { $st = [pscustomobject]@{ hasCompletedOnboarding = $true } }
+        if ($st.PSObject.Properties['oauthAccount']) { $st.oauthAccount = $acc }
+        else { $st | Add-Member -NotePropertyName oauthAccount -NotePropertyValue $acc }
+        Write-Utf8 (Join-Path $side '.claude.json') ($st | ConvertTo-Json -Depth 50)
+        $ms = Join-Path $ClaudeDir 'settings.json'
+        if (Test-Path $ms) { Copy-Item $ms (Join-Path $side 'settings.json') -Force }
+        Copy-Item $pc $sc -Force
+    } elseif ((Get-Item $pc).LastWriteTimeUtc -gt (Get-Item $sc).LastWriteTimeUtc) {
+        # profile mới hơn (đã được dùng/làm mới ở chỗ khác) -> lấy bản mới
+        Copy-Item $pc $sc -Force
+    }
+    $side
+}
+
 function List-Profiles {
     $active = Find-ActiveProfile
     $items = Get-ChildItem $Store -Directory | ForEach-Object {
@@ -167,6 +194,7 @@ switch ($Cmd) {
                 if (Test-Path (Profile-Dir $Name2)) { throw "Profile '$Name2' đã tồn tại" }
                 Rename-Item (Profile-Dir $Name) $Name2
                 Write-Host "Đã đổi '$Name' -> '$Name2'" -ForegroundColor Green }
+    'side'    { if (-not $Name) { throw "Thiếu tên: cswitch side <tên>" }; Ensure-Side $Name }
     'list'    { [void](List-Profiles) }
     'prune'   { $days = 30
                 if ($Name) { if ($Name -notmatch '^\d+$') { throw "Dùng: cswitch prune [số ngày]" }; $days = [int]$Name }

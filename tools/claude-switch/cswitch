@@ -29,7 +29,10 @@ die() { echo "Lỗi: $*" >&2; exit 1; }
 need_py() { command -v python3 >/dev/null 2>&1 || die "Cần python3 (macOS: chạy 'xcode-select --install'; Linux: cài gói python3)."; }
 
 # ---------- Keychain (macOS) ----------
-kc_has()   { [ "$OS" = Darwin ] && security find-generic-password -s "$SERVICE" -a "$ACCOUNT" >/dev/null 2>&1; }
+# Chỉ dùng Keychain với thư mục config mặc định. Với CLAUDE_CONFIG_DIR tuỳ chỉnh, Claude Code dùng mục Keychain khác
+# mà tool chưa xử lý, nên coi như không có Keychain (tránh đọc nhầm token của tài khoản chính).
+use_keychain() { [ "$OS" = Darwin ] && [ -z "${CLAUDE_CONFIG_DIR:-}" ]; }
+kc_has()   { use_keychain && security find-generic-password -s "$SERVICE" -a "$ACCOUNT" >/dev/null 2>&1; }
 kc_read()  { security find-generic-password -s "$SERVICE" -a "$ACCOUNT" -w; }
 kc_write() { # $1 = file chứa JSON credentials. Đẩy qua stdin dạng hex để token không lộ trên danh sách tiến trình.
     local hex
@@ -39,7 +42,7 @@ kc_write() { # $1 = file chứa JSON credentials. Đẩy qua stdin dạng hex đ
 
 # ---------- Credentials: tự nhận nơi lưu ----------
 creds_kind() {
-    if [ "$OS" = Darwin ]; then
+    if use_keychain; then
         if kc_has; then echo keychain; elif [ -f "$CRED_FILE" ]; then echo file; else echo none; fi
     else
         if [ -f "$CRED_FILE" ]; then echo file; else echo none; fi
@@ -47,17 +50,17 @@ creds_kind() {
 }
 export_creds() { # $1 = nơi ghi
     case "$(creds_kind)" in
-        file)     cp "$CRED_FILE" "$1" ;;
+        file)     cp -p "$CRED_FILE" "$1" ;;
         keychain) kc_read > "$1" ;;
         *)        return 1 ;;
     esac
     chmod 600 "$1"
 }
 import_creds() { # $1 = file profile
-    if [ "$OS" = Darwin ] && [ "$(creds_kind)" != file ]; then
+    if use_keychain && [ "$(creds_kind)" != file ]; then
         need_py; kc_write "$1"
     else
-        mkdir -p "$CLAUDE_DIR"; cp "$1" "$CRED_FILE"; chmod 600 "$CRED_FILE"
+        mkdir -p "$CLAUDE_DIR"; cp -p "$1" "$CRED_FILE"; chmod 600 "$CRED_FILE"
     fi
 }
 
@@ -82,6 +85,15 @@ acc = json.load(open(sys.argv[1], encoding="utf-8")).get("oauthAccount")
 if not acc:
     sys.exit(1)
 json.dump(acc, open(sys.argv[2], "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+PY
+}
+seed_state() { # $1 = oauthAccount.json của profile, $2 = file .claude.json đích (bản sao state chính + oauthAccount của profile)
+    python3 - "$STATE" "$1" "$2" <<'PY'
+import json, os, sys
+main, acc, dest = sys.argv[1:4]
+d = json.load(open(main, encoding="utf-8")) if os.path.exists(main) else {"hasCompletedOnboarding": True}
+d["oauthAccount"] = json.load(open(acc, encoding="utf-8"))
+json.dump(d, open(dest, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 PY
 }
 apply_acct() { # $1 = file oauthAccount.json của profile
@@ -194,6 +206,25 @@ cmd_remove() {
     rm -rf "${STORE:?}/$n"; echo "Đã xoá '$n'"
 }
 
+# Chế độ tách biệt (cc -s): mỗi profile có thư mục config riêng <profile>/side để chạy song song với tài khoản chính.
+cmd_side() {
+    local n="${1:-}"; [ -n "$n" ] || die "Thiếu tên: cswitch side <tên>"
+    valid_name "$n"; need_py
+    [ "$OS" != Darwin ] || die "Chế độ tách biệt (cc -s) chưa hỗ trợ macOS: Claude Code lưu token trong Keychain theo từng thư mục config, tool chưa xử lý được."
+    local d="$STORE/$n" side="$STORE/$n/side"
+    [ -f "$d/credentials.json" ] || die "Không có profile '$n'. Xem: cswitch list"
+    if [ ! -f "$side/.credentials.json" ]; then
+        mkdir -p "$side"; chmod 700 "$side"
+        seed_state "$d/oauthAccount.json" "$side/.claude.json"
+        if [ -f "$CLAUDE_DIR/settings.json" ]; then cp "$CLAUDE_DIR/settings.json" "$side/settings.json"; fi
+        cp -p "$d/credentials.json" "$side/.credentials.json"; chmod 600 "$side/.credentials.json"
+    elif [ "$d/credentials.json" -nt "$side/.credentials.json" ]; then
+        # profile mới hơn (đã được dùng/làm mới ở chỗ khác) -> lấy bản mới
+        cp -p "$d/credentials.json" "$side/.credentials.json"; chmod 600 "$side/.credentials.json"
+    fi
+    echo "$side"
+}
+
 _sync_inner() {
     need_py
     [ "$(creds_kind)" != none ] || { echo "Không có gì để lưu (chưa đăng nhập)."; return 0; }
@@ -270,6 +301,7 @@ case "${1:-}" in
     use)         shift; cmd_use "${1:-}" ;;
     list|ls)     cmd_list ;;
     prune)       shift; cmd_prune "${1:-}" ;;
+    side)        shift; cmd_side "${1:-}" ;;
     current)     cmd_current ;;
     sync)        shift; cmd_sync "${1:-}" ;;
     rename)      shift; cmd_rename "${1:-}" "${2:-}" ;;

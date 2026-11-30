@@ -82,6 +82,26 @@ Cài `cc` cùng lúc với `cswitch`: cùng thư mục, cùng PATH (macOS/Linux 
 
 Sau khi mở, kiểm tra email hiển thị đúng tài khoản.
 
+## Chạy hai tài khoản cùng lúc: `cc -s`
+
+`cc <tên>` đổi **tài khoản chính** (một file token dùng chung), nên các phiên `claude` đang chạy không đổi theo và có thể ghi đè token khi làm mới.
+Khi cần chạy tài khoản khác **song song** với phiên đang mở, dùng chế độ tách biệt:
+
+```bash
+cc -s b             # mở claude bằng tài khoản b ở thư mục config riêng, không đụng tài khoản chính
+cc -s               # chọn từ menu
+cc -s b --resume    # tham số phía sau tên được chuyển cho claude
+```
+
+- Mỗi profile có thư mục config riêng ở `~/.claude-profiles/<tên>/side/` (token, `.claude.json`, và bản sao `settings.json` của bạn lúc tạo).
+  Lịch sử chat và memory của chế độ này **tách riêng** với tài khoản chính.
+- Token được `sync` ngược vào profile sau khi thoát (và qua hook nếu `settings.json` có hook, vì bản sao dùng cùng hook).
+  Nếu profile được cập nhật ở chỗ khác mới hơn bản trong `side/`, lần chạy sau sẽ lấy bản mới.
+- Nếu `<tên>` cũng đang là tài khoản chính, `cc -s` hỏi xác nhận (mặc định không chạy): cùng một tài khoản ở hai nơi có thể làm refresh token xoay lệch nhau.
+- **macOS chưa hỗ trợ `cc -s`:** Claude Code lưu token trong Keychain theo từng thư mục config và tool chưa xử lý được. Linux và Windows dùng được.
+  Khi có `CLAUDE_CONFIG_DIR`, bản macOS không đụng tới Keychain của tài khoản chính.
+- Chưa kiểm chứng với login thật: giả định Claude Code ghi `.credentials.json` và `.claude.json` vào `CLAUDE_CONFIG_DIR` trên Windows/Linux.
+
 ## Tự động lưu token (khuyên dùng): hook `cswitch sync`
 
 `cswitch sync` làm ba việc, không cần gõ `save`:
