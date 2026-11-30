@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# cswitch (macOS / Linux) - lưu & chuyển nhanh giữa nhiều tài khoản Claude Code
+#
+#   cswitch save <tên>     Lưu tài khoản ĐANG đăng nhập thành profile <tên>
+#   cswitch use <tên>      Chuyển sang profile <tên>
+#   cswitch list           Liệt kê profile (dấu * là đang dùng)
+#   cswitch current        Cho biết đang đăng nhập tài khoản nào
+#   cswitch remove <tên>   Xoá profile
+#   cswitch doctor         Kiểm tra môi trường (dùng khi có lỗi)
+#
+# macOS: token nằm trong Keychain (service "Claude Code-credentials").
+# Linux: token nằm trong ~/.claude/.credentials.json.
+# Cần: bash, python3. macOS cần thêm lệnh `security` (có sẵn).
+set -euo pipefail
+umask 077
+
+SERVICE="${CSWITCH_KEYCHAIN_SERVICE:-Claude Code-credentials}"
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+CRED_FILE="$CLAUDE_DIR/.credentials.json"
+if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then STATE="$CLAUDE_DIR/.claude.json"; else STATE="$HOME/.claude.json"; fi
+STORE="${CSWITCH_STORE:-$HOME/.claude-profiles}"
+OS="$(uname -s)"
+ACCOUNT="${USER:-$(id -un)}"
+
+die() { echo "Lỗi: $*" >&2; exit 1; }
+need_py() { command -v python3 >/dev/null 2>&1 || die "Cần python3 (macOS: chạy 'xcode-select --install'; Linux: cài gói python3)."; }
+
+# ---------- Keychain (macOS) ----------
+kc_has()   { [ "$OS" = Darwin ] && security find-generic-password -s "$SERVICE" -a "$ACCOUNT" >/dev/null 2>&1; }
+kc_read()  { security find-generic-password -s "$SERVICE" -a "$ACCOUNT" -w; }
+kc_write() { # $1 = file chứa JSON credentials. Đẩy qua stdin dạng hex để token không lộ trên danh sách tiến trình.
+    local hex
+    hex="$(python3 -c 'import sys;print(sys.stdin.buffer.read().strip().hex())' < "$1")"
+    printf 'add-generic-password -U -s "%s" -a "%s" -X "%s"\n' "$SERVICE" "$ACCOUNT" "$hex" | security -i >/dev/null
+}
+
+# ---------- Credentials: tự nhận nơi lưu ----------
+creds_kind() {
+    if [ "$OS" = Darwin ]; then
+        if kc_has; then echo keychain; elif [ -f "$CRED_FILE" ]; then echo file; else echo none; fi
+    else
+        if [ -f "$CRED_FILE" ]; then echo file; else echo none; fi
+    fi
+}
+export_creds() { # $1 = nơi ghi
+    case "$(creds_kind)" in
+        file)     cp "$CRED_FILE" "$1" ;;
+        keychain) kc_read > "$1" ;;
+        *)        return 1 ;;
+    esac
+    chmod 600 "$1"
+}
+import_creds() { # $1 = file profile
+    if [ "$OS" = Darwin ] && [ "$(creds_kind)" != file ]; then
+        need_py; kc_write "$1"
+    else
+        mkdir -p "$CLAUDE_DIR"; cp "$1" "$CRED_FILE"; chmod 600 "$CRED_FILE"
+    fi
+}
+
+# ---------- oauthAccount trong ~/.claude.json ----------
+acct_field() { # $1 = state|prof, $2 = file, $3 = field
+    python3 - "$1" "$2" "$3" <<'PY'
+import json, sys
+mode, path, field = sys.argv[1:4]
+try:
+    d = json.load(open(path, encoding="utf-8"))
+    if mode == "state":
+        d = d.get("oauthAccount") or {}
+except Exception:
+    d = {}
+print(d.get(field) or "")
+PY
+}
+extract_acct() { # $1 = dest
+    python3 - "$STATE" "$1" <<'PY'
+import json, sys
+acc = json.load(open(sys.argv[1], encoding="utf-8")).get("oauthAccount")
+if not acc:
+    sys.exit(1)
+json.dump(acc, open(sys.argv[2], "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+PY
+}
+apply_acct() { # $1 = file oauthAccount.json của profile
+    python3 - "$STATE" "$1" <<'PY'
+import json, os, shutil, sys
+state, src = sys.argv[1:3]
+acc = json.load(open(src, encoding="utf-8"))
+if os.path.exists(state):
+    shutil.copyfile(state, state + ".cswitch.bak")
+    d = json.load(open(state, encoding="utf-8"))
+else:
+    d = {"hasCompletedOnboarding": True}
+d["oauthAccount"] = acc
+tmp = state + ".cswitch.tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(d, f, indent=2, ensure_ascii=False)
+os.replace(tmp, state)
+PY
+}
+
+find_active() {
+    local u d
+    [ -f "$STATE" ] || return 0
+    u="$(acct_field state "$STATE" accountUuid)"
+    [ -n "$u" ] || return 0
+    for d in "$STORE"/*/; do
+        [ -f "${d}oauthAccount.json" ] || continue
+        if [ "$(acct_field prof "${d}oauthAccount.json" accountUuid)" = "$u" ]; then basename "$d"; return 0; fi
+    done
+    return 0
+}
+
+valid_name() { [[ "$1" =~ ^[A-Za-z0-9_.-]+$ ]] || die "Tên profile chỉ gồm chữ, số, _ . -"; }
+
+cmd_save() {
+    local n="${1:-}"; [ -n "$n" ] || die "Thiếu tên: cswitch save <tên>"
+    valid_name "$n"; need_py
+    [ "$(creds_kind)" != none ] || die "Chưa đăng nhập (không thấy token). Chạy 'claude' để login trước."
+    [ -f "$STATE" ] || die "Không thấy $STATE. Chạy 'claude' để login trước."
+    local d="$STORE/$n"
+    mkdir -p "$d"; chmod 700 "$STORE" "$d"
+    export_creds "$d/credentials.json"
+    extract_acct "$d/oauthAccount.json" || die "Không thấy oauthAccount trong $STATE. Hãy login bằng 'claude' trước."
+    chmod 600 "$d/oauthAccount.json"
+    echo "Đã lưu '$n' = $(acct_field prof "$d/oauthAccount.json" emailAddress)"
+}
+
+cmd_use() {
+    local n="${1:-}"; [ -n "$n" ] || die "Thiếu tên: cswitch use <tên>"
+    valid_name "$n"; need_py
+    local d="$STORE/$n"
+    [ -f "$d/credentials.json" ] || die "Không có profile '$n'. Xem: cswitch list"
+    if pgrep -x claude >/dev/null 2>&1; then
+        echo "CẢNH BÁO: đang có tiến trình claude chạy. Nên thoát hết trước khi switch (nó sẽ ghi đè token khi refresh)." >&2
+    fi
+    # 1) Ghi ngược token mới nhất vào profile đang active (refresh token có thể đã xoay)
+    local active; active="$(find_active)"
+    if [ -n "$active" ] && [ "$(creds_kind)" != none ]; then
+        export_creds "$STORE/$active/credentials.json"
+    fi
+    # 2) Áp profile đích
+    import_creds "$d/credentials.json"
+    apply_acct "$d/oauthAccount.json"
+    echo "Đã chuyển sang '$n' ($(acct_field prof "$d/oauthAccount.json" emailAddress) - $(acct_field prof "$d/oauthAccount.json" planDisplayName))"
+}
+
+cmd_list() {
+    need_py
+    local active; active="$(find_active)"
+    local found=0 d n
+    for d in "$STORE"/*/; do
+        [ -f "${d}oauthAccount.json" ] || continue
+        found=1; n="$(basename "$d")"
+        printf '%s %-14s %-32s %s\n' "$([ "$n" = "$active" ] && echo '*' || echo ' ')" "$n" \
+            "$(acct_field prof "${d}oauthAccount.json" emailAddress)" "$(acct_field prof "${d}oauthAccount.json" planDisplayName)"
+    done
+    [ "$found" = 1 ] || echo "Chưa có profile. Dùng: cswitch save <tên>"
+}
+
+cmd_current() {
+    need_py
+    [ -f "$STATE" ] || { echo "Chưa đăng nhập"; return 0; }
+    local e; e="$(acct_field state "$STATE" emailAddress)"
+    [ -n "$e" ] || { echo "Chưa đăng nhập"; return 0; }
+    local p; p="$(find_active)"
+    echo "$e ($(acct_field state "$STATE" planDisplayName))  profile: ${p:-(chưa lưu - chạy cswitch save <tên>)}"
+}
+
+cmd_remove() {
+    local n="${1:-}"; [ -n "$n" ] || die "Thiếu tên"
+    valid_name "$n"
+    [ -d "$STORE/$n" ] || die "Không có profile '$n'"
+    rm -rf "${STORE:?}/$n"; echo "Đã xoá '$n'"
+}
+
+cmd_doctor() {
+    echo "OS:            $OS"
+    echo "python3:       $(command -v python3 || echo 'KHÔNG CÓ')"
+    echo "Config dir:    $CLAUDE_DIR"
+    echo "State file:    $STATE ($([ -f "$STATE" ] && echo có || echo không có))"
+    echo "Nơi lưu token: $(creds_kind)"
+    [ "$OS" = Darwin ] && echo "Keychain:      service '$SERVICE', account '$ACCOUNT' -> $(kc_has && echo có || echo không thấy)"
+    echo "Profile store: $STORE"
+    echo "Claude chạy:   $(pgrep -x claude >/dev/null 2>&1 && echo 'đang chạy' || echo 'không')"
+}
+
+case "${1:-}" in
+    save)        shift; cmd_save "${1:-}" ;;
+    use)         shift; cmd_use "${1:-}" ;;
+    list|ls)     cmd_list ;;
+    current)     cmd_current ;;
+    remove|rm)   shift; cmd_remove "${1:-}" ;;
+    doctor)      cmd_doctor ;;
+    *)           sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; echo; cmd_list ;;
+esac
