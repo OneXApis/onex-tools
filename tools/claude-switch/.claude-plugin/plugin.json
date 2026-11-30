@@ -1,5 +1,6 @@
 {
-  "name": "claude-switch",
+  "name": "cswitch",
   "description": "Tự lưu token các tài khoản Claude Code (SessionStart/SessionEnd) và báo hết limit cho `cc` (StopFailure). Hook không in gì và luôn thoát 0.",
+  "version": "1.0.0",
   "author": { "name": "OneXApis" }
 }

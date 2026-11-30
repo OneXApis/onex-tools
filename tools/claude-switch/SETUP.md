@@ -41,7 +41,7 @@ Có hai cách. Thử cách A trước.
 **A. Plugin (khuyên dùng, không phải sửa `settings.json`).** Bảo người dùng gõ trong Claude Code:
 ```
 /plugin marketplace add OneXApis/onex-tools
-/plugin install claude-switch@onex-tools
+/plugin install cswitch@onex-tools
 ```
 Yêu cầu: có `node`, có quyền vào repo private. Nếu lệnh lỗi, dùng cách B.
 

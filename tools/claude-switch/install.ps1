@@ -27,6 +27,6 @@ Việc còn lại:
        cswitch save b
   3. Bật tự lưu + failover bằng plugin (trong Claude Code):
        /plugin marketplace add OneXApis/onex-tools
-       /plugin install claude-switch@onex-tools
+       /plugin install cswitch@onex-tools
   4. Mở Claude bằng 'cc' thay vì 'claude'.
 "@
