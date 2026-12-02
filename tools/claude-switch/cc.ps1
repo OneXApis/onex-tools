@@ -34,7 +34,7 @@ $keep = $false
 $target = $null
 if ($rest.Count -gt 0 -and $rest[0] -eq '-s') { $side = $true; $rest = @($rest | Select-Object -Skip 1) }
 if ($rest.Count -gt 0 -and $rest[0] -notlike '-*') { $target = $rest[0]; $rest = @($rest | Select-Object -Skip 1) }
-elseif ($rest.Count -gt 0 -and $rest[0] -eq '-') { $keep = $true; $rest = @($rest | Select-Object -Skip 1) }
+elseif ($rest.Count -gt 0 -and $rest[0] -in '-', '--keep') { $keep = $true; $rest = @($rest | Select-Object -Skip 1) }
 
 if (-not $target -and -not $keep -and ($side -or $rest.Count -eq 0)) {
     $profiles = Get-Profiles
@@ -97,6 +97,15 @@ if ($target) {
         Write-Host "Đang dùng sẵn '$target'." -ForegroundColor DarkGray
     }
 }
+
+# Cảnh báo: plugin cswitch chạy hook bằng node; thiếu node thì tự lưu token và failover im lặng không chạy
+try {
+    $cd = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
+    $st = Join-Path $cd 'settings.json'
+    if (-not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue) -and (Test-Path $st) -and ((Get-Content $st -Raw -Encoding UTF8) -match 'cswitch@')) {
+        Write-Host "Cảnh báo: plugin cswitch đang bật nhưng không thấy 'node' trong PATH. Hook tự lưu token và tự chuyển khi hết limit sẽ KHÔNG chạy. Cài Node.js (https://nodejs.org) rồi mở lại terminal." -ForegroundColor Yellow
+    }
+} catch { }
 
 # Chạy claude dưới sự giám sát. Hook StopFailure (cswitch flag) tạo file cờ khi hết limit;
 # thấy cờ thì tắt claude và mở lại bằng tài khoản kế tiếp với --continue.

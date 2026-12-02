@@ -84,6 +84,11 @@ if [ -n "$target" ]; then
     fi
 fi
 
+# Cảnh báo: plugin cswitch chạy hook bằng node; thiếu node thì tự lưu token và failover im lặng không chạy
+if ! command -v node >/dev/null 2>&1 && grep -qs 'cswitch@' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" 2>/dev/null; then
+    echo "Cảnh báo: plugin cswitch đang bật nhưng không thấy 'node' trong PATH. Hook tự lưu token và tự chuyển khi hết limit sẽ KHÔNG chạy. Cài Node.js (https://nodejs.org) rồi mở lại terminal." >&2
+fi
+
 # Chạy claude dưới sự giám sát. Hook StopFailure (cswitch flag) tạo file cờ khi hết limit;
 # thấy cờ thì tắt claude và mở lại bằng tài khoản kế tiếp với --continue.
 # `trap :` (không phải `trap ''`) để Ctrl+C không giết script này nhưng vẫn tới được claude.
