@@ -227,8 +227,9 @@ việc đó có thể xoay refresh token và làm hỏng chính profile đang ki
 
 Profile nằm ở `~/.claude-profiles/` của **từng máy** và không được đồng bộ. Cách đúng:
 - Cài tool trên máy mới, **đăng nhập từng tài khoản một lần trên máy đó** rồi `cswitch save <tên>`. Mỗi máy có token riêng, không đè nhau.
-- **Không** copy `~/.claude-profiles/` hoặc token sang máy khác. Về kỹ thuật có thể chạy được nhưng chưa kiểm chứng, và token xoay vòng
-  nên hai máy dùng chung một token có thể làm nhau mất hiệu lực (cả hai bị đòi login lại). Tài liệu của Anthropic cũng không nói rõ việc này có được phép hay không.
+- **Không** copy `~/.claude-profiles/` hoặc token sang máy khác. **Đã thử thực tế: không dùng được.** Sau khi chép token của một tài khoản sang máy thứ hai thì máy gốc cũng bị đòi đăng nhập lại; phải đăng nhập lại mới dùng được.
+  Lý do nhiều khả năng là token xoay vòng (máy nào làm mới trước thì bản của máy kia hết hiệu lực); chưa kiểm chứng xem Anthropic có gắn token với máy hay không. Tài liệu của Anthropic cũng không nói rõ việc này có được phép hay không.
+  Một **tài khoản** vẫn đăng nhập được ở nhiều máy, miễn là mỗi máy tự đăng nhập để có token riêng.
 - Tuyệt đối không đưa token cho người khác, không để repo, chat, email hay cloud sync giữ token.
 
 ## Các lệnh `cswitch`

@@ -6,7 +6,7 @@
 ## Quy tắc an toàn (bắt buộc)
 - **Không bao giờ đọc, in, dán, commit hay gửi nội dung token**: `~/.claude/.credentials.json`, `~/.claude-profiles/**`, mục Keychain `Claude Code-credentials`.
   Chỉ dùng lệnh `cswitch list`, `cswitch current`, `cswitch doctor` (không chứa token) để kiểm tra.
-- Chỉ dùng cho **tài khoản của chính người dùng, trên máy của họ**. Không copy profile giữa máy hoặc giữa người.
+- Chỉ dùng cho **tài khoản của chính người dùng, trên máy của họ**. Không copy profile giữa máy hoặc giữa người. Đã thử: token chép sang máy khác làm cả hai máy bị đòi đăng nhập lại; mỗi máy phải tự /login.
 - Không tự `/logout`, không xoá `~/.claude/.credentials.json`, không `cswitch remove`/`prune` khi chưa được yêu cầu.
 - Không sửa `~/.claude/settings.json` ngoài việc thêm hook ở Bước 4, và **sao lưu trước** (`settings.json.bak`). Giữ nguyên mọi hook có sẵn.
 - Việc đăng nhập (`/login`) là thao tác trên trình duyệt của người dùng. Claude không làm thay được; hướng dẫn họ.
