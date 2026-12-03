@@ -120,7 +120,10 @@ function Run-Claude($cargs, $flag) {
         $file = $env:ComSpec
         $al = '/c ""' + $src + '"' + $(if ($qa.Count) { ' ' + ($qa -join ' ') } else { '' }) + '"'
     }
-    $p = Start-Process -FilePath $file -ArgumentList $al -NoNewWindow -PassThru
+    # Không truyền -ArgumentList khi rỗng: Start-Process từ chối mảng rỗng (chạy 'claude' trơn, không tham số)
+    $sp = @{ FilePath = $file; NoNewWindow = $true; PassThru = $true }
+    if (@($al).Count -gt 0) { $sp.ArgumentList = $al }
+    $p = Start-Process @sp
     [void]$p.Handle
     $limit = $false
     while (-not $p.HasExited) {
