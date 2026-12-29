@@ -14,7 +14,7 @@ h1{font-size:18px;margin:0}h2{font-size:15px;margin:22px 0 10px;color:var(--mute
 .skip{position:absolute;left:-999px}.skip:focus{left:12px;top:8px;background:var(--panel);padding:8px 12px;border-radius:8px;z-index:9}
 header{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{display:flex;align-items:center;gap:10px}
-.logo{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-weight:700}
+.logo{width:34px;height:34px;border-radius:9px;display:block}
 nav{display:flex;gap:4px;flex-wrap:wrap}
 nav button{background:transparent;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:9px;min-height:40px}
 nav button:hover{background:var(--panel2);color:var(--text)}

@@ -14,7 +14,7 @@ npm start
 
 Chạy test logic: `npm test` (dùng thư mục tạm và dữ liệu giả, không đụng token thật).
 
-Bộ icon (`assets/icon.svg` làm gốc, `icon.png` và `icon.ico` được sinh ra): sửa SVG rồi chạy `npm run icons`. Icon trong giao diện nằm ở `renderer/icons.js` (SVG nét 24x24, dựng bằng DOM).
+Icon ứng dụng: chữ X của OneX (lấy từ `onex-erp/public/Logo Xb_App Icon.svg`, bỏ chữ "b" của Xbots) kèm huy hiệu hai mũi tên. Mỗi tool trong `onex-tools` là một ứng dụng riêng: dùng chung chữ X và đổi huy hiệu theo từng tool. Bộ icon (`assets/icon.svg` làm gốc, `icon.png` và `icon.ico` được sinh ra): sửa SVG rồi chạy `npm run icons`. Icon trong giao diện nằm ở `renderer/icons.js` (SVG nét 24x24, dựng bằng DOM).
 
 ## Dùng
 

@@ -120,8 +120,6 @@ $('btnSave').prepend(window.icon('save', 16), ' ');
 $('btnSync').prepend(window.icon('refresh', 16), ' ');
 $('btnExport').prepend(window.icon('export', 16), ' ');
 $('btnImport').prepend(window.icon('import', 16), ' ');
-document.querySelector('.logo').textContent = '';
-document.querySelector('.logo').append(window.icon('switch', 18));
 
 $('btnSave').addEventListener('click', async e => {
   const n = $('newName').value.trim();
