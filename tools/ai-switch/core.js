@@ -148,7 +148,8 @@ function makeCore(home = os.homedir(), env = process.env) {
         const ck = readCheck(d), ckOk = ck && ck.at >= syncedAt(d) && now() - ck.at < 24 * 3600;
         if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
         else if (ckOk && ck.state === 'ok' && health.state === 'check' && health.reason === 'stale') health = { state: 'ok', reason: 'ok' };
-        out.push({ name: e.name, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv });
+        const am = readAppMeta(d);
+        out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv });
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -177,14 +178,65 @@ function makeCore(home = os.homedir(), env = process.env) {
     else writeFileAtomic(j(d, 'account.json'), JSON.stringify({ id: a.id, email: a.email, plan: a.plan }));
   }
 
-  // Xoá một profile nguyên khối: rename (atomic, thất bại nếu đang bị giữ) rồi xoá thư mục tạm.
+  // ---- Siêu dữ liệu riêng của ứng dụng (nhãn, ghi chú, ghim, thư mục mặc định, dùng lần cuối): <profile>/.meta.json, cswitch bỏ qua file này ----
+  function readAppMeta(d) { try { const m = readJson(j(d, '.meta.json')); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch { return {}; } }
+  function setAppMeta(p, name, patch) {
+    checkName(name);
+    const d = pdir(p, name); if (!exists(d)) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    const m = readAppMeta(d), o = patch || {};
+    if ('label' in o) { const v = String(o.label || '').trim(); if (v.length > 40) throw fail('badMeta', 'Nhãn tối đa 40 ký tự', { max: 40 }); if (v) m.label = v; else delete m.label; }
+    if ('note' in o) { const v = String(o.note || '').trim(); if (v.length > 200) throw fail('badMeta', 'Ghi chú tối đa 200 ký tự', { max: 200 }); if (v) m.note = v; else delete m.note; }
+    if ('pinned' in o) { if (o.pinned) m.pinned = true; else delete m.pinned; }
+    if ('dir' in o) {
+      const v = String(o.dir || '').trim();
+      if (!v) delete m.dir;
+      else {
+        let ok = false; try { ok = v.length <= 400 && path.isAbsolute(v) && fs.statSync(v).isDirectory(); } catch { /* không tồn tại */ }
+        if (!ok) throw fail('badDir', 'Thư mục không tồn tại hoặc không phải đường dẫn đầy đủ', {});
+        m.dir = v;
+      }
+    }
+    writeFileAtomic(j(d, '.meta.json'), JSON.stringify(m));
+    return { name };
+  }
+  function markUsed(p, name) { try { const d = pdir(p, name), m = readAppMeta(d); m.lastUsed = now(); writeFileAtomic(j(d, '.meta.json'), JSON.stringify(m)); } catch { /* không quan trọng */ } }
+
+  // ---- Xoá có thể hoàn tác: chuyển vào <store>/.deleted-<mili giây>-<tên> và giữ 30 phút (trong đó vẫn có token), quá hạn thì xoá hẳn ----
+  const TRASH_KEEP_SEC = 30 * 60, TRASH_RE = /^\.deleted-(\d{10,})-([\w.-]{1,64})$/;
+  function trashPurge(p, force) {
+    try {
+      for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) {
+        const m = e.isDirectory() && TRASH_RE.exec(e.name); if (!m) continue;
+        if (force || Date.now() - Number(m[1]) > TRASH_KEEP_SEC * 1000) { try { fs.rmSync(j(P(p).store, e.name), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* lần sau */ } }
+      }
+    } catch { /* chưa có thư mục lưu */ }
+  }
+  function trashList(p) {
+    trashPurge(p);
+    const out = [];
+    try {
+      for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) {
+        const m = e.isDirectory() && TRASH_RE.exec(e.name); if (!m) continue;
+        const am = metaOf(p, j(P(p).store, e.name));
+        out.push({ id: e.name, name: m[2], email: am.email || '', at: Math.floor(Number(m[1]) / 1000), expiresAt: Math.floor(Number(m[1]) / 1000) + TRASH_KEEP_SEC });
+      }
+    } catch { /* chưa có */ }
+    return out.sort((a, b) => b.at - a.at);
+  }
+  function trashRestore(p, id) {
+    const m = TRASH_RE.exec(String(id)); if (!m) throw fail('badSession', 'Mã khôi phục không hợp lệ');
+    const src = j(P(p).store, id); if (!exists(src)) throw fail('gone', 'Bản đã xoá không còn nữa (đã quá hạn giữ lại).', {});
+    if (exists(pdir(p, m[2]))) throw fail('exists', `Profile '${m[2]}' đã tồn tại`, { name: m[2] });
+    fs.renameSync(src, pdir(p, m[2]));
+    return { name: m[2] };
+  }
+  // Xoá một profile nguyên khối: rename (atomic, thất bại nếu đang bị giữ) vào thùng rác có hạn.
   function removeProfileDir(p, name) {
-    const d = pdir(p, name), trash = j(P(p).store, '.trash-' + require('crypto').randomBytes(6).toString('hex'));
-    try { fs.renameSync(d, trash); } catch (e) {
+    const d = pdir(p, name), dest = j(P(p).store, `.deleted-${Date.now()}-${name}`);
+    try { fs.renameSync(d, dest); } catch (e) {
       if (e && /^(EBUSY|EPERM|EACCES|ENOTEMPTY)$/.test(e.code)) throw fail('inUse', `Profile '${name}' đang được một cửa sổ khác sử dụng. Hãy đóng cửa sổ đó rồi thử lại.`, { name });
       throw e;
     }
-    try { fs.rmSync(trash, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}   // còn sót thì lần khởi động sau dọn
   }
   function save(p, name) {
     checkName(name);
@@ -219,6 +271,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       st.oauthAccount = acc;
       writeFileAtomic(claudeState, JSON.stringify(st, null, 2));
     }
+    markUsed(p, name);
     return current(p);
   }
 
@@ -263,6 +316,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     } else {
       const sa = j(s, 'auth.json'); if (!exists(sa)) copyFile(j(d, 'auth.json'), sa);
     }
+    markUsed(p, name);
     return s;
   }
 
@@ -322,6 +376,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     sweepTemp();
     for (const p of Object.keys(providers)) {
       try { for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) if (e.isDirectory() && e.name.startsWith('.trash-')) fs.rmSync(j(P(p).store, e.name), { recursive: true, force: true }); } catch {}
+      trashPurge(p);
       const root = pendingRoot(p); if (!exists(root)) continue;
       for (const e of fs.readdirSync(root, { withFileTypes: true })) {
         const full = j(root, e.name);
@@ -392,7 +447,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   function loginCommand(p, opts = {}) { P(p); return opts.legacy && p === 'claude' ? ['claude'] : H.loginArgv(p, opts); }
   function nameFor(p, email) { return H.uniqueName(email, list(p).map(x => x.name)); }
 
-  return { providers, current, list, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
+  return { providers, current, list, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
 }
 
 module.exports = { makeCore, NAME_RE };

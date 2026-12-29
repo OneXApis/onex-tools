@@ -62,8 +62,10 @@ function terminalSpawn(platform, label, argv, envExtra, cwd) {
     return { file: 'cmd.exe', args: ['/d', '/c', `start "${safeLabel}" cmd /d /c "${line} & if errorlevel 1 pause"`], options: { windowsVerbatimArguments: true, cwd, env: envExtra, detached: true, stdio: 'ignore', windowsHide: false } };
   }
   if (platform === 'darwin') {
+    if (cwd && /['"\\`$\n]/.test(String(cwd))) throw new Error('Thư mục có ký tự không an toàn');
+    const cd = cwd ? `cd '${cwd}'; ` : '';
     const exp = Object.entries(envExtra || {}).filter(([k]) => /^(CLAUDE_CONFIG_DIR|CODEX_HOME)$/.test(k)).map(([k, v]) => `export ${k}='${String(v).replace(/'/g, '')}';`).join(' ');
-    return { file: 'osascript', args: ['-e', `tell application "Terminal" to do script "${exp} ${line}"`], options: { detached: true, stdio: 'ignore' } };
+    return { file: 'osascript', args: ['-e', `tell application "Terminal" to do script "${cd}${exp} ${line}"`], options: { detached: true, stdio: 'ignore' } };
   }
   return null;
 }

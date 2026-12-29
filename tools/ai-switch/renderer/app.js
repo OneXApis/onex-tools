@@ -2,6 +2,7 @@
 // Không dùng innerHTML với dữ liệu: mọi chuỗi đi qua textContent / DOM API.
 const { t } = window.I18N;
 const $ = id => document.getElementById(id);
+let policy = { disableProviders: [], disableHealthCheck: false, lockLanguage: null, disableUpdateCheck: false, disableIssueButton: false }, settings = {}, trash = [], cswitchHook = { conflict: false }, updateInfo = null, sortMode = (() => { try { return localStorage.getItem('aisw.sort') === 'recent' ? 'recent' : 'name'; } catch { return 'name'; } })();
 let providers = [], cur = null, toastTimer, token = 0, lastOverview = null, query = '', flashName = null;
 const PALETTE = ['#1d4ed8', '#6d28d9', '#be185d', '#0f766e', '#b45309', '#3f6212', '#0369a1', '#86198f'];   // chữ trắng ≥ 4,5:1
 const SHORT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
@@ -25,6 +26,13 @@ function toast(msg, err) {
   const n = $('toast'); n.textContent = ''; n.append(window.icon(err ? 'warning' : 'check', 16), ' ', msg);
   n.className = 'show' + (err ? ' err' : ''); n.setAttribute('role', err ? 'alert' : 'status');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.className = ''; }, err ? 8000 : 3500);
+}
+// Thông báo có nút hành động (ví dụ Hoàn tác); giữ lâu hơn để kịp bấm.
+function toastAction(msg, label, fn) {
+  const n = $('toast'); n.textContent = ''; n.append(window.icon('check', 16), ' ', msg);
+  n.append(el('button', { type: 'button', class: 'btn tact', onclick: () => { n.className = ''; fn(); } }, label));
+  n.className = 'show'; n.setAttribute('role', 'status');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.className = ''; }, 12000);
 }
 const errText = r => { const k = 'err.' + r.code; const s = r.code && t(k, r.params); return s && s !== k ? s : r.error; };
 // Chạy một thao tác: khoá nút đang bấm, báo lỗi theo ngôn ngữ đang chọn, trả dữ liệu.
@@ -118,7 +126,20 @@ function keyNav(host, vertical) {
   });
 }
 keyNav($('segTheme')); keyNav($('segLang')); keyNav($('tabs'), true);
+function fillSettings() {
+  $('setUpdate').checked = !!settings.updateCheck && !policy.disableUpdateCheck; $('setUpdate').disabled = policy.disableUpdateCheck;
+  $('setTray').checked = !!settings.tray; $('setNotify').checked = settings.notify !== false;
+  $('rowReport').hidden = $('reportHelp').hidden = policy.disableIssueButton;
+  $('rowLang').hidden = !!policy.lockLanguage;
+  $('policyNote').hidden = !(policy.disableProviders.length || policy.disableHealthCheck || policy.lockLanguage || policy.disableUpdateCheck || policy.disableIssueButton);
+}
+$('setSave').addEventListener('click', async e => {
+  const r = await run(window.api.settingsSet({ updateCheck: $('setUpdate').checked, tray: $('setTray').checked, notify: $('setNotify').checked }), t('toast.setSaved'), e.currentTarget);
+  if (r) { settings = r; checkForUpdate(); }
+});
+$('btnReport').addEventListener('click', async e => { if (await run(window.api.reportIssue(), t('toast.reported'), e.currentTarget)) $('dlgSet').close(); });
 $('btnSettings').addEventListener('click', async () => {
+  const s = await window.api.settingsGet(); if (s.ok) settings = s.data; fillSettings();
   renderPrefs(); $('dlgSet').showModal(); $('setClose').focus();
   const v = await window.api.appInfo(); if (v.ok) $('appVersion').textContent = v.data.version + (v.data.packaged ? '' : ' (dev)');
 });
@@ -145,6 +166,7 @@ $('dlgSet').addEventListener('close', () => $('btnSettings').focus());
 
 // Đổi ngôn ngữ: dịch lại chữ tĩnh và vẽ lại phần động mà không mất trạng thái.
 function relabel() {
+  window.api.settingsSet({ lang: window.I18N.lang });
   window.I18N.applyStatic(); renderPrefs(); renderRail(); fillStatic();
   if (cur && cur !== 'ui') { renderOverview(); updateCompat(cur); if (loginState) rerenderLogin(); }
 }
@@ -192,6 +214,9 @@ async function refresh() {
   const p = cur, my = ++token;
   skeleton();
   const d = await run(window.api.overview(p)); if (!d || cur !== p || my !== token) return;
+  const tr = await window.api.trashList(p); trash = tr.ok ? tr.data : [];
+  if (p === 'claude') { const ev = await window.api.envCheck(); cswitchHook = ev.ok ? ev.data.cswitchHook : { conflict: false }; }
+  if (cur !== p || my !== token) return;
   lastOverview = d; renderOverview(); updateCompat(p);
 }
 
@@ -228,13 +253,21 @@ function renderOverview() {
     if (dupCount) chips.append(el('span', { class: 'chip' }, t('dups.chip', { n: dupCount })));
     bn.append(el('div', { class: 'banner', role: 'status' }, chips, dupCount ? btn('trash', t('dups.btn'), 'ghost', { onclick: e => doDedupe(e.currentTarget) }) : ''));
   }
+  if (p === 'claude' && cswitchHook.conflict) bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('warning', 18), el('span', { class: 'txt' }, t('cswitch.warn', { events: (cswitchHook.events || []).join(', ') }))));
+  if (updateInfo && updateInfo.state === 'available') bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('import', 18), el('span', { class: 'txt' }, t('update.avail', { version: updateInfo.version })), btn('', t('update.get'), '', { onclick: () => window.api.openRelease(updateInfo.url) })));
+  if (trash.length) {
+    const tb = btn('refresh', t('trash.btn'), 'ghost', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+    tb.addEventListener('click', () => openMenu(tb, trash.map(x => ({ icon: 'refresh', label: t('trash.item', { name: x.label || x.name, age: age(x.at) }), run: () => doRestore(x) }))));
+    bn.append(el('div', { class: 'banner', role: 'status' }, el('span', { class: 'chips' }, el('span', { class: 'chip' }, t('trash.chip', { n: trash.length }))), tb, el('p', { class: 'help' }, t('trash.note', { min: 30 }))));
+  }
   if (d.current && !d.profiles.some(x => x.active)) bn.append(unsavedBox(d.current));
 
-  const rank = g => g.main.active ? 0 : state(g) === 'relogin' ? 1 : state(g) === 'check' ? 2 : 3;
-  groups.sort((x, y) => rank(x) - rank(y) || x.main.name.localeCompare(y.main.name));
+  const rank = g => g.main.active ? 0 : g.main.pinned ? 1 : state(g) === 'relogin' ? 2 : state(g) === 'check' ? 3 : 4;
+  groups.sort((x, y) => rank(x) - rank(y) || (sortMode === 'recent' ? (y.main.lastUsed || 0) - (x.main.lastUsed || 0) : 0) || x.main.name.localeCompare(y.main.name));
+  $('btnSort').hidden = groups.length < 2; $('btnCheck').hidden = $('btnCheck').hidden || policy.disableHealthCheck; $('btnSort').textContent = t('sort.' + sortMode); $('btnSort').setAttribute('aria-label', t('sort.aria.' + sortMode));
   $('searchWrap').hidden = groups.length < 6;
   const q = query.trim().toLowerCase();
-  const shown = q ? groups.filter(g => (g.main.name + ' ' + (g.main.email || '')).toLowerCase().includes(q)) : groups;
+  const shown = q ? groups.filter(g => (g.main.name + ' ' + (g.main.email || '') + ' ' + (g.main.label || '') + ' ' + (g.main.note || '')).toLowerCase().includes(q)) : groups;
   const list = $('list'); list.textContent = '';
   $('empty').hidden = groups.length > 0;
   const nm = $('noMatch'); nm.hidden = !(q && groups.length && !shown.length); nm.textContent = nm.hidden ? '' : t('search.none', { q: query.trim() });
@@ -269,18 +302,22 @@ function checkLine(ck) {
 function row({ main: pr, also }, prov) {
   const h = pr.health || { state: 'ok' }, needs = h.state === 'relogin', stale = h.state === 'check';
   const chips = [];
+  if (pr.pinned) chips.push(el('span', { class: 'chip' }, t('chip.pinned')));
+  if (pr.label) chips.push(el('span', { class: 'chip' }, pr.label));
   if (pr.active) chips.push(el('span', { class: 'chip ok' }, window.icon('check', 12), t('card.badge')));
   if (needs) chips.push(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.relogin')));
   if (stale) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t(h.reason === 'expiring' ? 'health.expiring' : 'health.check')));
-  const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), h.state === 'ok' && h.days != null ? t('card.expires', { days: h.days }) : '', also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
+  const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), pr.lastUsed ? t('card.used', { age: age(pr.lastUsed) }) : '', pr.note || '', pr.dir || '', h.state === 'ok' && h.days != null ? t('card.expires', { days: h.days }) : '', also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
   const more = el('button', { type: 'button', class: 'btn ghost sq', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('menu.more', { name: pr.name }) }, window.icon('more', 18));
   more.addEventListener('click', () => {
     if (more.getAttribute('aria-expanded') === 'true') { closeMenu(true); return; }
     const items = [];
     if (!needs) items.push({ icon: 'play', label: t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, false, more) });
     if (!needs && prov.parallel) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
-    if (prov.check && !needs) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
+    if (!needs) items.push({ icon: 'folder', label: t('menu.launchIn'), run: () => doLaunchIn(pr.name, more) });
+    if (prov.check && !needs && !policy.disableHealthCheck) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
     if (stale) items.push({ icon: 'user', label: t('act.relogin'), run: () => startLogin(more, pr) });
+    items.push({ icon: 'edit', label: t('menu.meta'), run: () => doMeta(pr, more) }, { icon: 'pin', label: pr.pinned ? t('menu.unpin') : t('menu.pin'), run: () => doPin(pr) });
     items.push({ icon: 'edit', label: t('act.rename'), run: () => doRename(pr.name, more.closest('.acct')) }, '-', { icon: 'trash', label: t('act.delete'), danger: true, run: () => doRemove(pr.name, more) });
     openMenu(more, items);
   });
@@ -321,11 +358,35 @@ $('btnCheck').prepend(window.icon('check', 16));
 $('btnCheck').addEventListener('click', e => doCheckAll(e.currentTarget));
 
 async function doUse(name, b) { if (await run(window.api.use(cur, name), t('toast.switched', { name }), b)) refresh(); }
-async function doLaunch(name, parallel, b) { if (await run(window.api.launch(cur, name, parallel), t(parallel ? 'toast.parallel' : 'toast.launched'), b)) refresh(); }
+async function doLaunch(name, parallel, b, dir) { if (await run(window.api.launch(cur, name, parallel, dir), dir ? t('toast.launchedIn', { dir }) : t(parallel ? 'toast.parallel' : 'toast.launched'), b)) refresh(); }
+async function doLaunchIn(name, b) { const r = await run(window.api.pickFolder(window.I18N.lang)); if (r && !r.cancelled) doLaunch(name, false, b, r.dir); }
+async function doPin(pr) { if (await run(window.api.metaSet(cur, pr.name, { pinned: !pr.pinned }))) refresh(); }
+async function doRestore(x) { if (await run(window.api.trashRestore(cur, x.id), t('toast.restored', { name: x.name }))) { flashName = x.name; refresh(); } }
+// Hộp nhãn / ghi chú / thư mục làm việc mặc định.
+function doMeta(pr, opener) {
+  const d = $('dlgMeta'); let dir = pr.dir || '';
+  $('metaTitle').textContent = t('meta.title', { name: pr.name }); $('metaLabel').value = pr.label || ''; $('metaNote').value = pr.note || '';
+  const showDir = () => { $('metaDir').textContent = dir || t('meta.dir.none'); $('metaClear').disabled = !dir; };
+  $('metaPick').textContent = t('meta.dir.pick'); $('metaClear').textContent = t('meta.dir.clear'); $('metaCancel').textContent = t('act.cancel'); $('metaSave').textContent = t('meta.save'); showDir();
+  $('metaPick').onclick = async () => { const r = await run(window.api.pickFolder(window.I18N.lang)); if (r && !r.cancelled) { dir = r.dir; showDir(); } };
+  $('metaClear').onclick = () => { dir = ''; showDir(); };
+  $('metaCancel').onclick = () => d.close();
+  $('metaSave').onclick = async e => {
+    if (await run(window.api.metaSet(cur, pr.name, { label: $('metaLabel').value, note: $('metaNote').value, dir }), t('toast.metaSaved'), e.currentTarget)) { d.close(); flashName = pr.name; refresh(); }
+  };
+  d.onclose = () => { if (opener && opener.isConnected) opener.focus(); };
+  d.showModal(); $('metaLabel').focus();
+}
+$('btnSort').addEventListener('click', () => { sortMode = sortMode === 'recent' ? 'name' : 'recent'; try { localStorage.setItem('aisw.sort', sortMode); } catch { /* bỏ qua */ } renderOverview(); });
 async function doRemove(name, opener) {
   const c = await confirmBox({ title: t('del.title', { name }), body: t('del.body'), okLabel: t('act.delete'), danger: true });
   if (!c.ok) { opener.focus(); return; }
-  if (await run(window.api.remove(cur, name), t('toast.removed', { name }))) refresh();
+  const p = cur;
+  if (await run(window.api.remove(p, name))) {
+    await refresh();
+    const item = trash.find(x => x.name === name);
+    if (item) toastAction(t('toast.removedUndo', { name, min: 30 }), t('act.undo'), () => doRestore(item)); else toast(t('toast.removed', { name }));
+  }
 }
 async function doDedupe(b) {
   const plan = await run(window.api.dedupePlan(cur)); if (!plan || !plan.length) return;
@@ -411,9 +472,20 @@ async function startLogin(opener, relogin, legacy) {
 }
 $('btnAdd').addEventListener('click', e => startLogin(e.currentTarget, null, false));
 
+// Báo bản mới: chỉ khi người dùng đã bật và công ty không tắt; chạy nền, không chặn giao diện.
+async function checkForUpdate() {
+  const r = await window.api.updateCheck(); updateInfo = r.ok ? r.data : null;
+  if (cur && cur !== 'ui' && lastOverview) renderOverview();
+}
 // ---- Khởi động ----
 (async () => {
   window.I18N.applyStatic(); renderPrefs();
+  const po = await window.api.policy(); if (po.ok) policy = po.data;
+  if (policy.lockLanguage && window.I18N.lang !== policy.lockLanguage) { window.I18N.setLang(policy.lockLanguage); window.I18N.applyStatic(); renderPrefs(); }
+  const st = await window.api.settingsGet(); if (st.ok) settings = st.data;
+  window.api.settingsSet({ lang: window.I18N.lang });
+  window.api.onRefresh(() => { if (cur && cur !== 'ui') refresh(); });
   const p = await run(window.api.providers()); if (!p) return;
   providers = p; await select(providers[0].id);
+  checkForUpdate();
 })();
