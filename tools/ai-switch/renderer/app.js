@@ -187,7 +187,7 @@ function fillStatic() {
   const prov = providers.find(x => x.id === cur);
   const h = $('hint'); h.hidden = !(prov && cur === 'gemini'); h.textContent = cur === 'gemini' ? t('hint.gemini') : '';
   $('empty1').textContent = prov ? t('empty.1', { name: prov.label }) : '';
-  const pt = $('pageTitle'); pt.textContent = ''; if (prov && PROV_ICON[prov.id]) pt.append(window.icon(PROV_ICON[prov.id], 26), ' '); pt.append(cur === 'ui' ? t('tabs.sync') : prov ? prov.label : '');
+  const pt = $('pageTitle'); pt.textContent = ''; if (prov && PROV_ICON[prov.id]) pt.append(window.icon(PROV_ICON[prov.id], 26)); pt.append(cur === 'ui' ? t('tabs.sync') : prov ? prov.label : '');
 }
 
 async function select(id) {
