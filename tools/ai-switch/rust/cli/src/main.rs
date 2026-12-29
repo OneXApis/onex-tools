@@ -1,0 +1,321 @@
+//! aisw (bản Rust): dòng lệnh của AI Switch. Cùng lõi (`aisw-core`) và cùng kho profile với ứng dụng giao diện.
+//! Không bao giờ in token. Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bận.
+use aisw_core::compat::{compat_state, detect_cswitch_hook};
+use aisw_core::err::Fail;
+use aisw_core::exec::{build_command, hide_window, resolve_bin, run_cli, Resolved};
+use aisw_core::{Core, Entry};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const PROVIDERS: [&str; 3] = ["claude", "codex", "gemini"];
+const E_OK: i32 = 0;
+const E_ERROR: i32 = 1;
+const E_USAGE: i32 = 2;
+const E_NOTFOUND: i32 = 3;
+const E_RELOGIN: i32 = 4;
+const E_BUSY: i32 = 5;
+
+struct Ctx {
+    json: bool,
+    core: Core,
+    home: PathBuf,
+}
+
+fn code_exit(c: &str) -> i32 {
+    match c {
+        "noProfile" | "gone" => E_NOTFOUND,
+        "badProvider" | "badName" | "macManaged" => E_USAGE,
+        "inUse" | "checkBusy" => E_BUSY,
+        _ => E_ERROR,
+    }
+}
+
+impl Ctx {
+    fn out(&self, obj: Value, text: Option<String>) {
+        if self.json { println!("{obj}"); } else if let Some(t) = text { println!("{t}"); }
+    }
+    fn die(&self, code: i32, msg: &str, extra: &str) -> ! {
+        if self.json { println!("{}", json!({"ok": false, "error": {"code": extra, "message": msg}})); } else { eprintln!("Lỗi: {msg}"); }
+        std::process::exit(code);
+    }
+    fn usage(&self, msg: &str) -> ! {
+        self.die(E_USAGE, &format!("{msg}\nXem: aisw --help"), "usage")
+    }
+    fn fail(&self, e: Fail) -> ! {
+        self.die(code_exit(&e.code), &e.message, &e.code)
+    }
+    fn ok<T>(&self, r: Result<T, Fail>) -> T {
+        match r { Ok(v) => v, Err(e) => self.fail(e) }
+    }
+}
+
+#[derive(Default)]
+struct Opts {
+    provider: Option<String>,
+    json: bool,
+    help: bool,
+    version: bool,
+    names: bool,
+    quiet: bool,
+    all: bool,
+    dir: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+}
+
+fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
+    let (mut o, mut pos) = (Opts::default(), vec![]);
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        let take = |i: &mut usize, inline: Option<String>| -> Result<String, String> {
+            if let Some(v) = inline { return Ok(v); }
+            *i += 1;
+            args.get(*i).cloned().ok_or_else(|| format!("Option '{a}' argument missing"))
+        };
+        if let Some(rest) = a.strip_prefix("--") {
+            let (k, inline) = match rest.split_once('=') { Some((k, v)) => (k, Some(v.to_string())), None => (rest, None) };
+            match k {
+                "provider" => o.provider = Some(take(&mut i, inline)?),
+                "dir" => o.dir = Some(take(&mut i, inline)?),
+                "name" => o.name = Some(take(&mut i, inline)?),
+                "email" => o.email = Some(take(&mut i, inline)?),
+                "json" => o.json = true,
+                "help" => o.help = true,
+                "version" => o.version = true,
+                "names" => o.names = true,
+                "quiet" => o.quiet = true,
+                "all" => o.all = true,
+                _ => return Err(format!("Unknown option '--{k}'")),
+            }
+        } else if a.starts_with('-') && a.len() > 1 {
+            match a.as_str() {
+                "-p" => o.provider = Some(take(&mut i, None)?),
+                "-h" => o.help = true,
+                "-v" => o.version = true,
+                _ => return Err(format!("Unknown option '{a}'")),
+            }
+        } else { pos.push(a.clone()); }
+        i += 1;
+    }
+    Ok((o, pos))
+}
+
+fn view(e: &Entry) -> Value {
+    json!({"name": e.name, "label": e.label, "email": e.email, "plan": e.plan, "active": e.active, "state": e.health.state, "reason": e.health.reason,
+           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir})
+}
+
+fn table(rows: &[&Entry]) -> String {
+    if rows.is_empty() { return "(chưa có tài khoản nào được lưu)".into(); }
+    let cols = ["", "TÊN", "EMAIL", "GÓI", "TRẠNG THÁI", "HẠN"];
+    let st = |s: &str| match s { "ok" => "ok".to_string(), "check" => "chú ý".to_string(), "relogin" => "CẦN ĐĂNG NHẬP LẠI".to_string(), x => x.to_string() };
+    let data: Vec<Vec<String>> = rows.iter().map(|r| vec![
+        (if r.active { "*" } else if r.pinned { "+" } else { " " }).to_string(),
+        format!("{}{}", r.name, if r.label.is_empty() { String::new() } else { format!(" ({})", r.label) }),
+        r.email.clone(), r.plan.clone(), st(&r.health.state), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(),
+    ]).collect();
+    let w: Vec<usize> = (0..cols.len()).map(|i| data.iter().map(|d| d[i].chars().count()).chain([cols[i].chars().count()]).max().unwrap()).collect();
+    let line = |d: &[String]| d.iter().enumerate().map(|(i, x)| format!("{x:<w$}", w = w[i])).collect::<Vec<_>>().join("  ").trim_end().to_string();
+    let head: Vec<String> = cols.iter().map(|s| s.to_string()).collect();
+    let mut out = vec![line(&head)];
+    out.extend(data.iter().map(|d| line(d)));
+    out.push(String::new());
+    out.push("* đang dùng   + đã ghim".into());
+    out.join("\n")
+}
+
+fn sorted_rows(core: &Core, p: &str) -> Result<Vec<Entry>, Fail> {
+    let mut rows = core.list(p)?;
+    rows.sort_by(|a, b| b.active.cmp(&a.active).then(b.pinned.cmp(&a.pinned)).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())).then(a.name.cmp(&b.name)));
+    Ok(rows)
+}
+
+fn resolve(c: &Ctx, p: &str) -> Resolved {
+    let pr = c.ok(c.core.provider(p));
+    match resolve_bin(p, pr.bin, &c.core.env) {
+        Some(r) => r,
+        None => c.die(E_NOTFOUND, &format!("Không tìm thấy lệnh '{}' trong PATH. Hãy cài {} trước.", pr.bin, pr.label), "noCli"),
+    }
+}
+
+fn spawn_cli(c: &Ctx, p: &str, args: &[String], env: &HashMap<String, String>, cwd: &Path, quiet_stdout: bool) -> i32 {
+    let r = resolve(c, p);
+    let mut cmd = match build_command(&r, args) {
+        Ok(x) => x,
+        Err(_) => c.die(E_USAGE, "CLI này là .cmd nên chỉ nhận đối số đơn giản (chữ, số, _ . - : = + / \\ @). Hãy dùng bản cài native của CLI để truyền đối số tuỳ ý.", "unsafeArg"),
+    };
+    cmd.env_clear().envs(env).current_dir(cwd).stdin(Stdio::inherit()).stderr(Stdio::inherit());
+    cmd.stdout(if quiet_stdout { Stdio::null() } else { Stdio::inherit() });
+    match cmd.status() { Ok(s) => s.code().unwrap_or(128), Err(_) => E_ERROR }
+}
+
+fn cmd_list(c: &Ctx, p: &str, o: &Opts) {
+    c.core.refresh_all(60);
+    let rows = c.ok(sorted_rows(&c.core, p));
+    if o.names { println!("{}", rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>().join("\n")); return; }
+    let cur = c.core.current(p).map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null);
+    let refs: Vec<&Entry> = rows.iter().collect();
+    c.out(json!({"ok": true, "provider": p, "current": cur, "accounts": rows.iter().map(view).collect::<Vec<_>>()}), Some(table(&refs)));
+}
+
+fn cmd_current(c: &Ctx, p: &str) {
+    let pr = c.ok(c.core.provider(p));
+    match c.core.current(p) {
+        None => c.out(json!({"ok": true, "provider": p, "current": null}), Some(format!("Chưa đăng nhập {} trên máy này.", pr.label))),
+        Some(a) => {
+            let ap = c.core.active_profile(p);
+            c.out(json!({"ok": true, "provider": p, "current": {"email": a.email, "plan": a.plan, "profile": ap}}),
+                Some(format!("{}{}{}", a.email, if a.plan.is_empty() { String::new() } else { format!(" ({})", a.plan) }, match &ap { Some(n) => format!(" = profile {n}"), None => " (chưa lưu thành profile)".into() })));
+        }
+    }
+}
+
+fn cmd_run(c: &Ctx, p: &str, name: &str, rest: &[String], o: &Opts) -> ! {
+    let pr = c.ok(c.core.provider(p)).clone();
+    if pr.side_env.is_none() { c.fail(aisw_core::err::fail("noParallel", format!("{} chưa hỗ trợ chạy song song", pr.label))); }
+    let dir_meta = c.ok(c.core.list(p)).into_iter().find(|x| x.name == name).map(|x| x.dir).filter(|d| !d.is_empty());
+    let cwd = o.dir.clone().or(dir_meta).map(PathBuf::from).unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| c.home.clone()));
+    if !cwd.is_dir() { c.die(E_USAGE, &format!("Thư mục không tồn tại: {}", cwd.display()), "badDir"); }
+    let side = c.ok(c.core.side(p, name));   // thư mục cấu hình riêng: không đụng tài khoản chính
+    let mut env = c.core.env.clone();
+    env.insert(pr.side_env.unwrap().into(), side.to_string_lossy().into_owned());
+    let code = spawn_cli(c, p, rest, &env, &cwd, false);
+    c.core.sync_from_side(p, name);   // token xoay được chép ngược
+    std::process::exit(code);
+}
+
+fn cmd_login(c: &Ctx, p: &str, o: &Opts) {
+    let pr = c.ok(c.core.provider(p)).clone();
+    let Some(side_env) = pr.side_env else { c.die(E_USAGE, &format!("{} chưa hỗ trợ đăng nhập riêng trong aisw. Hãy đăng nhập bằng CLI rồi chạy: aisw sync -p {p}", pr.label), "noOwnLogin") };
+    let (id, dir) = c.ok(c.core.pending_start(p));
+    let result = (|| -> Result<(String, String), (i32, String, String)> {
+        let argv = c.core.login_command(p, o.email.as_deref().unwrap_or(""), false).map_err(|e| (code_exit(&e.code), e.message, e.code))?;
+        let mut env: HashMap<String, String> = c.core.env.iter().filter(|(k, _)| !(k.starts_with("ANTHROPIC_") || k.starts_with("CLAUDE_CODE_OAUTH"))).map(|(k, v)| (k.clone(), v.clone())).collect();
+        env.insert(side_env.into(), dir.to_string_lossy().into_owned());
+        if !c.json { eprintln!("Đăng nhập {}: làm theo hướng dẫn trong terminal (tài khoản này được lưu riêng, không đổi tài khoản chính).", pr.label); }
+        let code = spawn_cli(c, p, &argv[1..], &env, &std::env::current_dir().unwrap_or_else(|_| c.home.clone()), c.json);
+        let st = c.core.pending_status(p, &id).map_err(|e| (code_exit(&e.code), e.message, e.code))?;
+        let Some((email, _)) = st else {
+            return Err((E_ERROR, if code == 0 { "Chưa thấy đăng nhập mới.".into() } else { format!("Đăng nhập chưa hoàn tất (CLI thoát với mã {code}).") }, "noNewLogin".into()));
+        };
+        let name = match &o.name { Some(n) => n.clone(), None => c.core.name_for(p, &email).map_err(|e| (code_exit(&e.code), e.message, e.code))? };
+        c.core.pending_save(p, &id, &name, false).map_err(|e| (code_exit(&e.code), e.message, e.code))
+    })();
+    let _ = c.core.pending_cancel(p, &id);   // đã lưu thì không xoá thư mục của profile (chế độ thư mục riêng)
+    match result {
+        Ok((name, email)) => c.out(json!({"ok": true, "provider": p, "profile": name, "email": email}), Some(format!("Đã lưu '{name}' ({email})."))),
+        Err((code, msg, ex)) => c.die(code, &msg, &ex),
+    }
+}
+
+fn cmd_health(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) -> ! {
+    if p != "claude" { c.die(E_USAGE, "Kiểm tra thật hiện chỉ hỗ trợ Claude Code.", "noCheck"); }
+    let targets: Vec<String> = if o.all {
+        c.ok(c.core.list(p)).into_iter().filter(|x| !(x.health.state == "relogin" && x.health.reason != "rejected")).map(|x| x.name).collect()
+    } else { name.map(String::from).or_else(|| c.core.active_profile(p)).into_iter().collect() };
+    if targets.is_empty() { c.usage("Cần tên tài khoản hoặc --all (hiện không có tài khoản nào đang dùng)."); }
+    let (mut results, mut worst) = (vec![], E_OK);
+    for n in &targets {
+        let (state, reason) = c.ok(c.core.health_check(p, n, None, 60000));
+        results.push(json!({"name": n, "state": state, "reason": reason}));
+        if state == "relogin" { worst = E_RELOGIN; } else if state != "ok" && state != "limited" && worst == E_OK { worst = E_ERROR; }
+        if !c.json {
+            let t = match state.as_str() { "ok" => "dùng được".to_string(), "limited" => "dùng được nhưng đang hết hạn mức".into(), "relogin" => "CẦN ĐĂNG NHẬP LẠI".into(), "unknown" => format!("chưa xác định ({reason})"), x => x.into() };
+            println!("{n}: {t}");
+        }
+    }
+    if c.json { println!("{}", json!({"ok": worst == E_OK, "provider": p, "results": results})); }
+    std::process::exit(worst);
+}
+
+fn version_of(r: &Resolved) -> Option<String> {
+    let env: HashMap<String, String> = std::env::vars().collect();
+    let res = run_cli(r, &["--version".into()], &env, &std::env::temp_dir(), 8000);
+    if res.error.is_some() || res.timed_out || res.code != Some(0) { return None; }
+    res.stdout.trim().lines().next().map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
+}
+
+fn cmd_doctor(c: &Ctx) {
+    let mut items = vec![];
+    for p in PROVIDERS {
+        let r = resolve_bin(p, c.ok(c.core.provider(p)).bin, &c.core.env);
+        let version = r.as_ref().and_then(version_of);
+        let cs = compat_state(p, version.as_deref().unwrap_or(""), r.is_some());
+        let n = c.core.list(p).map(|l| l.len()).unwrap_or(0);
+        items.push(json!({"provider": p, "installed": r.is_some(), "version": version, "compat": cs.state, "accounts": n}));
+    }
+    let (conflict, events) = std::fs::read_to_string(c.home.join(".claude").join("settings.json")).map(|t| detect_cswitch_hook(&t)).unwrap_or((false, vec![]));
+    let mut notes: Vec<String> = vec![];
+    if conflict { notes.push(format!("Có hook cswitch trong settings.json ({}): cswitch và aisw cùng ghi kho profile, hãy dùng một trong hai.", events.join(", "))); }
+    if cfg!(target_os = "macos") { notes.push("macOS (thử nghiệm): mỗi tài khoản Claude là một thư mục cấu hình riêng, CLI tự lưu token trong Keychain; \"aisw use/save/sync\" không dùng cho Claude, hãy dùng \"aisw login\" và \"aisw run\". Chưa kiểm chứng trên máy Mac thật.".into()); }
+    let plat = if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" };
+    let mut lines = vec![format!("aisw {VERSION} | rust | {plat}")];
+    for i in &items {
+        let inst = if i["installed"] == true { format!("đã cài {} [{}]", i["version"].as_str().unwrap_or("(không đọc được phiên bản)"), i["compat"].as_str().unwrap_or("")) } else { "CHƯA CÀI".into() };
+        lines.push(format!("{:<7} {}; {} tài khoản đã lưu", i["provider"].as_str().unwrap_or(""), inst, i["accounts"]));
+    }
+    lines.extend(notes.iter().map(|n| format!("! {n}")));
+    c.out(json!({"ok": true, "platform": plat, "runtime": "rust", "home": c.home.to_string_lossy(), "providers": items, "cswitchHook": {"conflict": conflict, "events": events}, "notes": notes}), Some(lines.join("\n")));
+}
+
+fn main() {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let sep = argv.iter().position(|a| a == "--");
+    let (own, rest): (Vec<String>, Vec<String>) = match sep { Some(i) => (argv[..i].to_vec(), argv[i + 1..].to_vec()), None => (argv.clone(), vec![]) };
+    let home = std::env::var("AI_SWITCH_HOME").ok().filter(|s| !s.is_empty()).map(PathBuf::from).or_else(|| std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).ok().map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("."));
+    let mut c = Ctx { json: own.iter().any(|a| a == "--json"), core: Core::from_process(home.clone()), home };
+    let (o, pos) = match parse(&own) { Ok(x) => x, Err(e) => c.usage(&e) };
+    c.json = o.json;
+    if o.version { println!("{VERSION}"); return; }
+    if o.help || pos.is_empty() || pos[0] == "help" { println!("{}", include_str!("text/help.txt").trim_end().replace("{VERSION}", VERSION)); return; }
+    let p = o.provider.clone().unwrap_or_else(|| "claude".into());
+    if !PROVIDERS.contains(&p.as_str()) { c.usage(&format!("Nhà cung cấp phải là một trong: {}.", PROVIDERS.join(", "))); }
+    let cmd = pos[0].as_str();
+    let args = &pos[1..];
+    let need = |n: usize, what: &str| { if args.len() < n { c.usage(&format!("Thiếu {what}.")); } };
+    match cmd {
+        "list" | "ls" => cmd_list(&c, &p, &o),
+        "current" => cmd_current(&c, &p),
+        "use" => {
+            need(1, "tên tài khoản");
+            let cur = c.ok(c.core.use_profile(&p, &args[0]));
+            let email = cur.as_ref().map(|a| a.email.clone()).filter(|e| !e.is_empty());
+            c.out(json!({"ok": true, "provider": p, "profile": args[0], "current": cur.map(|a| json!({"email": a.email}))}),
+                Some(format!("Đã chuyển sang '{}'{}. Tài khoản chính của máy đã đổi; các phiên CLI đang mở nên khởi động lại.", args[0], email.map(|e| format!(" ({e})")).unwrap_or_default())));
+        }
+        "run" => { need(1, "tên tài khoản"); let mut r: Vec<String> = args[1..].to_vec(); r.extend(rest.clone()); cmd_run(&c, &p, &args[0], &r, &o) }
+        "save" => { need(1, "tên"); c.ok(c.core.save(&p, &args[0])); c.out(json!({"ok": true, "provider": p, "profile": args[0]}), Some(format!("Đã lưu thành '{}'.", args[0]))); }
+        "sync" => match c.core.sync(&p) {
+            Ok((action, name)) => c.out(json!({"ok": true, "provider": p, "action": action, "profile": name}),
+                if o.quiet { None } else if action == "skipped" { Some("Chưa đăng nhập, không có gì để lưu.".into()) } else { Some(format!("Đã {} profile '{}'.", if action == "created" { "tạo" } else { "cập nhật" }, name.clone().unwrap_or_default())) }),
+            Err(e) => { if !o.quiet { c.fail(e); } }
+        },
+        "login" => cmd_login(&c, &p, &o),
+        "rename" => { need(2, "tên cũ và tên mới"); c.ok(c.core.rename(&p, &args[0], &args[1])); c.out(json!({"ok": true, "provider": p, "from": args[0], "to": args[1]}), Some(format!("Đã đổi tên '{}' thành '{}'.", args[0], args[1]))); }
+        "rm" | "remove" => {
+            need(1, "tên tài khoản");
+            c.ok(c.core.remove(&p, &args[0]));
+            let t = c.ok(c.core.trash_list(&p)).into_iter().find(|x| x.name == args[0]).map(|x| x.id);
+            c.out(json!({"ok": true, "provider": p, "profile": args[0], "trashId": t}), Some(format!("Đã xoá '{}'. Khôi phục trong 30 phút: aisw restore {} -p {p}", args[0], t.clone().unwrap_or_else(|| "<mã>".into()))));
+        }
+        "trash" => {
+            let rows = c.ok(c.core.trash_list(&p));
+            let txt = if rows.is_empty() { "(thùng rác trống)".to_string() } else { rows.iter().map(|r| format!("{}  {}  {}", r.id, r.name, r.email)).collect::<Vec<_>>().join("\n") };
+            c.out(json!({"ok": true, "provider": p, "trash": rows.iter().map(|r| json!({"id": r.id, "name": r.name, "email": r.email, "deletedAt": r.at, "expiresAt": r.expires_at})).collect::<Vec<_>>()}), Some(txt));
+        }
+        "restore" => { need(1, "mã khôi phục (xem: aisw trash)"); let n = c.ok(c.core.trash_restore(&p, &args[0])); c.out(json!({"ok": true, "provider": p, "profile": n}), Some(format!("Đã khôi phục '{n}'."))); }
+        "health" => cmd_health(&c, &p, args.first().map(|s| s.as_str()), &o),
+        "doctor" => cmd_doctor(&c),
+        "completions" => {
+            need(1, "tên shell");
+            let t = match args[0].as_str() { "bash" => include_str!("text/bash.txt"), "zsh" => include_str!("text/zsh.txt"), "fish" => include_str!("text/fish.txt"), "powershell" => include_str!("text/powershell.txt"), _ => c.usage("Shell phải là bash, zsh, fish hoặc powershell.") };
+            println!("{}", t.trim_end());
+        }
+        _ => c.usage(&format!("Lệnh không có: {cmd}")),
+    }
+    let _ = hide_window;
+}

@@ -2,6 +2,11 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
+## Chưa phát hành
+
+### Thêm
+- Lõi và CLI `aisw` bằng Rust (`rust/`, giai đoạn 1 và 2 của việc chuyển lõi): cùng kho profile, cùng chế độ thư mục riêng, qua cùng bộ test CLI của bản JS (`npm run rust:parity`). Chưa thay bản phát hành; xem `docs/RUST.md`.
+
 ## 0.4.0 - 2026-12-30
 
 ### Thêm

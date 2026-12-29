@@ -1,0 +1,3 @@
+#compdef aisw
+_aisw() { local -a cmds; cmds=(list current use run save sync login rename rm trash restore health doctor completions); if (( CURRENT == 2 )); then _describe 'lệnh' cmds; else case $words[2] in use|run|save|rename|rm|health) compadd -- ${(f)"$(aisw list --names 2>/dev/null)"};; completions) compadd bash zsh fish powershell;; esac; fi }
+compdef _aisw aisw

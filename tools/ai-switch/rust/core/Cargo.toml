@@ -1,0 +1,10 @@
+[package]
+name = "aisw-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lõi dùng chung của AI Switch (CLI và giao diện): lưu/chuyển tài khoản Claude Code, Codex, Gemini CLI. Không bao giờ trả token ra ngoài."
+
+[dependencies]
+serde_json = "1"
+regex = "1"

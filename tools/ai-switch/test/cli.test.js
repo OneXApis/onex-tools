@@ -21,7 +21,8 @@ function live(home, id, email) {
 const fakeEnv = (script, extra = {}) => ({ AI_SWITCH_CLAUDE_BIN: process.execPath, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(__dirname, script)]), ...extra });
 function aisw(home, args, env = {}) {
   const e = { ...process.env, AI_SWITCH_HOME: home, ...env }; for (const k of Object.keys(e)) if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH)/.test(k)) delete e[k];
-  const r = spawnSync(process.execPath, [AISW, ...args], { env: e, encoding: 'utf8', timeout: 60000 });
+  const NATIVE = process.env.AISW_NATIVE;   // chạy cùng bộ test với bản Rust: AISW_NATIVE=<đường dẫn aisw.exe>
+  const r = NATIVE ? spawnSync(NATIVE, args, { env: e, encoding: 'utf8', timeout: 60000 }) : spawnSync(process.execPath, [AISW, ...args], { env: e, encoding: 'utf8', timeout: 60000 });
   return { code: r.status, out: r.stdout, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 }
 
