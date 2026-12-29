@@ -2,7 +2,7 @@
 // Không dùng innerHTML với dữ liệu: mọi chuỗi đi qua textContent / DOM API.
 const { t } = window.I18N;
 const $ = id => document.getElementById(id);
-let providers = [], cur = null, toastTimer, token = 0, lastOverview = null, query = '';
+let providers = [], cur = null, toastTimer, token = 0, lastOverview = null, query = '', flashName = null;
 const PALETTE = ['#1d4ed8', '#6d28d9', '#be185d', '#0f766e', '#b45309', '#3f6212', '#0369a1', '#86198f'];   // chữ trắng ≥ 4,5:1
 const SHORT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
 const PROV_ICON = { claude: 'claude', codex: 'codex', gemini: 'gemini' };
@@ -151,7 +151,7 @@ async function select(id) {
   stopLogin(); closeMenu(false); cur = id; lastOverview = null; query = ''; $('q').value = ''; renderRail();
   $('panel').setAttribute('aria-labelledby', 'tab-' + id);
   const ui = id === 'ui';
-  $('accounts').hidden = ui; $('sync').hidden = !ui; $('btnAdd').hidden = ui; $('btnSync').hidden = ui; $('searchWrap').hidden = true; $('now').textContent = '';
+  $('accounts').hidden = ui; $('sync').hidden = !ui; $('btnAdd').hidden = ui; $('btnSync').hidden = ui; $('searchWrap').hidden = true; $('btnCheck').hidden = true; $('now').textContent = '';
   fillStatic();
   if (!ui) await refresh();
 }
@@ -185,7 +185,7 @@ function renderOverview() {
               : el('span', {}, t('now.none', { label: prov.label })));
   const w = $('warn'); w.hidden = !d.claudeRunning; w.textContent = '';
   if (d.claudeRunning) w.append(window.icon('warning', 16), ' ', t('warn.claude'));
-  $('btnSync').disabled = !d.current;
+  $('btnSync').disabled = !d.current; $('btnCheck').hidden = !prov.check || !d.profiles.length;
 
   const groups = groupProfiles(d.profiles);
   const relogin = groups.filter(g => state(g) === 'relogin').length, check = groups.filter(g => state(g) === 'check').length;
@@ -209,6 +209,7 @@ function renderOverview() {
   $('empty').hidden = groups.length > 0;
   const nm = $('noMatch'); nm.hidden = !(q && groups.length && !shown.length); nm.textContent = nm.hidden ? '' : t('search.none', { q: query.trim() });
   for (const g of shown) list.append(row(g, prov));
+  if (flashName) { const f = list.querySelector('.acct[data-name="' + CSS.escape(flashName) + '"]'); flashName = null; if (f) { f.classList.add('flash'); f.scrollIntoView({ block: 'nearest' }); } }
 }
 $('q').addEventListener('input', e => { query = e.target.value; renderOverview(); });
 
@@ -229,19 +230,26 @@ function unsavedBox(cu) {
 // CSP chặn thuộc tính style: đặt màu bằng CSSOM (el.style) thì được phép.
 function avatar(pr, initial) { const n = el('div', { class: 'avatar', 'aria-hidden': 'true' }, initial); n.style.background = hue(pr.email || pr.name); return n; }
 
+function checkLine(ck) {
+  if (!ck || ck.state === 'relogin') return '';   // trạng thái từ chối đã hiện ở dòng lý do
+  const result = ck.state === 'unknown' ? t('check.result.unknown', { why: t('check.why.' + ck.reason) }) : t('check.result.' + ck.state);
+  return el('div', { class: 'reason ' + ({ ok: 'ok', limited: 'warn' }[ck.state] || 'mute') }, t('check.line', { age: age(ck.at), result }));
+}
+
 function row({ main: pr, also }, prov) {
   const h = pr.health || { state: 'ok' }, needs = h.state === 'relogin', stale = h.state === 'check';
   const chips = [];
   if (pr.active) chips.push(el('span', { class: 'chip ok' }, window.icon('check', 12), t('card.badge')));
   if (needs) chips.push(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.relogin')));
-  if (stale) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t('health.check')));
-  const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
+  if (stale) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t(h.reason === 'expiring' ? 'health.expiring' : 'health.check')));
+  const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), h.state === 'ok' && h.days != null ? t('card.expires', { days: h.days }) : '', also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
   const more = el('button', { type: 'button', class: 'btn ghost sq', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('menu.more', { name: pr.name }) }, window.icon('more', 18));
   more.addEventListener('click', () => {
     if (more.getAttribute('aria-expanded') === 'true') { closeMenu(true); return; }
     const items = [];
     if (!needs) items.push({ icon: 'play', label: t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, false, more) });
     if (!needs && prov.parallel) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
+    if (prov.check && !needs) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
     if (stale) items.push({ icon: 'user', label: t('act.relogin'), run: () => startLogin(more, pr) });
     items.push({ icon: 'edit', label: t('act.rename'), run: () => doRename(pr.name, more.closest('.acct')) }, '-', { icon: 'trash', label: t('act.delete'), danger: true, run: () => doRemove(pr.name, more) });
     openMenu(more, items);
@@ -251,9 +259,36 @@ function row({ main: pr, also }, prov) {
   return el('li', { class: 'acct' + (pr.active ? ' active' : '') + (needs ? ' st-bad' : '') + (stale ? ' st-warn' : ''), 'data-name': pr.name },
     avatar(pr, (pr.email || pr.name).trim()[0].toUpperCase()),
     el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta),
-      needs || stale ? el('div', { class: 'reason ' + (needs ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days })) : ''),
+      needs || stale ? el('div', { class: 'reason ' + (needs ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days })) : '',
+      checkLine(pr.check)),
     el('div', { class: 'rowacts' + (primary ? '' : ' solo') }, primary, more));
 }
+
+function progress(msg) { clearTimeout(toastTimer); const n = $('toast'); n.textContent = ''; n.append(window.icon('refresh', 16), ' ', msg); n.className = 'show'; n.setAttribute('role', 'status'); }
+const resultText = r => r.state === 'unknown' ? t('check.result.unknown', { why: t('check.why.' + r.reason) }) : t('check.result.' + r.state);
+async function doCheck(name, opener) {
+  progress(t('check.running', { name, i: 1, n: 1 }));
+  const r = await run(window.api.healthCheck(cur, name), '', opener);
+  if (r) toast(t('toast.checked', { name, result: resultText(r) }), r.state === 'relogin'); else $('toast').className = '';
+  refresh();
+}
+async function doCheckAll(b) {
+  const p = cur;
+  const targets = groupProfiles(lastOverview.profiles).filter(g => !(g.main.health && g.main.health.state === 'relogin' && g.main.health.reason !== 'rejected')).map(g => g.main.name);
+  if (!targets.length) return;
+  const c = await confirmBox({ title: t('check.confirm.title', { n: targets.length }), body: t('check.confirm.body'), lines: targets, okLabel: t('check.all') });
+  if (!c.ok) { b.focus(); return; }
+  b.disabled = true; let ok = 0, bad = 0, other = 0;
+  for (let i = 0; i < targets.length && cur === p; i++) {
+    progress(t('check.running', { name: targets[i], i: i + 1, n: targets.length }));
+    const r = await run(window.api.healthCheck(p, targets[i]));
+    if (!r) { other++; continue; }
+    if (r.state === 'ok') ok++; else if (r.state === 'relogin') bad++; else other++;
+  }
+  b.disabled = false; toast(t('check.done', { n: targets.length, ok, bad, other }), bad > 0); refresh();
+}
+$('btnCheck').prepend(window.icon('check', 16));
+$('btnCheck').addEventListener('click', e => doCheckAll(e.currentTarget));
 
 async function doUse(name, b) { if (await run(window.api.use(cur, name), t('toast.switched', { name }), b)) refresh(); }
 async function doLaunch(name, parallel, b) { if (await run(window.api.launch(cur, name, parallel), t(parallel ? 'toast.parallel' : 'toast.launched'), b)) refresh(); }
@@ -301,49 +336,50 @@ function stopLogin(cancelRemote = true) {
   $('login').textContent = ''; $('loginWrap').hidden = true; $('btnAdd').disabled = false;
 }
 function loginPanel(...kids) { const l = $('login'); l.textContent = ''; l.append(...kids); $('loginWrap').hidden = false; }
-function rerenderLogin() { const s = loginState; if (!s) return; if (s.view === 'done') showDone(s.p, s.id, s.acc, $('loginName') ? $('loginName').value : ''); else showWaiting(s.p, s.manual, s.relogin); }
+function rerenderLogin() { const s = loginState; if (s) showWaiting(s.p, s.manual, s.relogin); }
 function showWaiting(p, manual, relogin) {
   const prov = providers.find(x => x.id === p);
-  if (loginState) loginState.view = 'wait';
+  const legacy = !!(loginState && loginState.legacy), stepKey = legacy ? 'legacy' : p;
   const heading = relogin ? t('relogin.title', { name: relogin.name }) : manual ? t('login.manual', { label: prov.label }) : null;
   loginPanel(el('h3', {}, manual && heading ? heading : el('span', {}, el('span', { class: 'spin', 'aria-hidden': 'true' }), heading ? heading + ' · ' + t('login.waiting', { label: prov.label }) : t('login.waiting', { label: prov.label }))),
     relogin ? el('p', { class: 'help' }, t('relogin.want', { email: relogin.email })) : '',
-    el('ol', {}, el('li', {}, t('login.steps.' + p + '.1')), el('li', {}, t('login.steps.' + p + '.2'))),
+    el('ol', {}, el('li', {}, t('login.steps.' + stepKey + '.1')), el('li', {}, t('login.steps.' + stepKey + '.2'))),
     manual ? '' : el('p', { class: 'help' }, t('login.isolated')),
+    p === 'claude' && !manual ? el('p', { class: 'help' }, t('login.hint.browser')) : '',
     el('div', { class: 'bar' },
       manual ? btn('check', t('login.finished'), 'pri', { onclick: async e => { const r = await run(window.api.sync(p), '', e.currentTarget); if (r) { stopLogin(false); toast(r.action === 'skipped' ? t('login.nonew') : t('toast.savedSync', { name: r.name })); refresh(); } } }) : '',
+      loginState && loginState.slow && p === 'claude' && !legacy ? btn('', t('login.alt'), 'ghost', { onclick: e => startLogin(e.currentTarget, relogin ? { name: relogin.name, email: relogin.email } : null, true) }) : '',
       btn('', t('act.cancel'), '', { onclick: () => stopLogin() })));
 }
-function showDone(p, id, acc, keepName) {
-  if (loginState) { loginState.view = 'done'; loginState.acc = acc; }
-  const inp = el('input', { id: 'loginName', type: 'text', maxlength: '64', value: keepName || suggest(acc.email), autocomplete: 'off', spellcheck: 'false' });
-  const ok = btn('save', t('save.btn'), 'pri', { onclick: async e => { const r = await run(window.api.loginSave(p, id, inp.value.trim()), '', e.currentTarget); if (r) { stopLogin(false); toast(t('toast.savedFull', { name: r.name, email: r.email })); refresh(); } } });
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); });
-  loginPanel(el('h3', {}, window.icon('check', 18), ' ', t('login.signedin'), ' ', el('b', {}, acc.email), acc.plan ? ' ' + t('now.plan', { plan: acc.plan }) : ''),
-    el('label', { for: 'loginName' }, t('login.namelabel')), el('div', { class: 'bar' }, inp, ok, btn('', t('act.cancel'), '', { onclick: () => stopLogin() })));
-  if (!keepName) { inp.focus(); inp.select(); }
-}
-async function startLogin(opener, relogin) {
+// Một lần bấm: mở trình duyệt tới trang đăng nhập (điền sẵn email nếu đăng nhập lại), tự nhận ra, tự lưu với tên gợi ý không trùng.
+async function startLogin(opener, relogin, legacy) {
   const p = cur; stopLogin();
-  const d = await run(window.api.loginStart(p), '', opener); if (!d || cur !== p) return;
+  const d = await run(window.api.loginStart(p, { email: relogin ? relogin.email : '', legacy: !!legacy }), '', opener); if (!d || cur !== p) return;
   $('btnAdd').disabled = true;
   const rl = relogin ? { name: relogin.name, email: relogin.email } : null;
-  loginState = { p, id: d.id, manual: d.manual, timer: null, view: 'wait', relogin: rl }; showWaiting(p, d.manual, rl);
+  loginState = { p, id: d.id, manual: d.manual, timer: null, relogin: rl, legacy: !!legacy, slow: false }; showWaiting(p, d.manual, rl);
   if (d.manual) return;
   let ticks = 0;
   loginState.timer = setInterval(async () => {
     if (!loginState || loginState.id !== d.id) return;
     if (++ticks > 300) { stopLogin(); toast(t('login.timeout'), true); return; }
+    if (ticks === 20 && !loginState.slow) { loginState.slow = true; rerenderLogin(); }   // sau ~40 giây mới gợi ý cách khác
     const s = await window.api.loginStatus(p, d.id);
     if (!(s.ok && s.data && loginState && loginState.id === d.id)) return;
     clearInterval(loginState.timer);
-    if (!rl) { showDone(p, d.id, s.data); return; }
-    // Đăng nhập lại: ghi đè đúng profile, từ chối nếu nhầm tài khoản.
-    const r = await run(window.api.loginSave(p, d.id, rl.name, true));
-    stopLogin(!r); if (r) { toast(t('toast.relogged', { name: rl.name })); refresh(); }
+    if (rl) {   // đăng nhập lại: ghi đè đúng profile, từ chối nếu nhầm tài khoản
+      const r = await run(window.api.loginSave(p, d.id, rl.name, true));
+      stopLogin(!r); if (r) { flashName = rl.name; toast(t('toast.relogged', { name: rl.name })); refresh(); }
+      return;
+    }
+    // tài khoản mới: tự lưu với tên gợi ý không trùng, không hỏi thêm
+    const taken = (lastOverview ? lastOverview.profiles : []).map(x => x.name.toLowerCase());
+    let name = suggest(s.data.email), i = 2; const base = name.slice(0, 60); while (taken.includes(name.toLowerCase())) name = base + '-' + i++;
+    const r = await run(window.api.loginSave(p, d.id, name));
+    stopLogin(!r); if (r) { flashName = r.name; toast(t('login.autosaved', { name: r.name, email: r.email })); refresh(); }
   }, 2000);
 }
-$('btnAdd').addEventListener('click', e => startLogin(e.currentTarget, null));
+$('btnAdd').addEventListener('click', e => startLogin(e.currentTarget, null, false));
 
 // ---- Khởi động ----
 (async () => {
