@@ -25,7 +25,8 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 ```
 
 - Mọi kênh IPC trả `{ ok: true, data }` hoặc `{ ok: false, error, code, params }`. Giao diện dịch lỗi theo `code` (`err.<code>` trong `i18n.js`); `error` (tiếng Việt) là dự phòng.
-- Kênh: `providers`, `overview`, `save`, `use`, `sync`, `rename`, `remove`, `launch`, `login-start`, `login-status`, `login-save`, `login-cancel`, `ui-export`, `ui-import`.
+- Kênh: `providers`, `overview`, `save`, `dedupe-plan`, `dedupe`, `use`, `sync`, `rename`, `remove`, `launch`, `login-start`, `login-status`, `login-save` (tham số `relogin`), `login-cancel`, `ui-export`, `ui-import-pick`, `ui-import-apply`.
+- Xác nhận (xoá, dọn trùng, nhập giao diện) là hộp thoại **trong ứng dụng** (`<dialog>`, theo theme và ngôn ngữ, Esc để huỷ), không dùng hộp thoại hệ thống. Nhập giao diện gồm hai bước: `ui-import-pick` (chọn file, trả danh sách file sẽ ghi) rồi `ui-import-apply` (kèm mã phiên).
 - `main.js` kiểm tra mọi đối số (tên nhà cung cấp theo danh sách cố định, tên profile theo regex) trước khi gọi `core`.
 
 ## 3. Dữ liệu và nơi lưu
@@ -41,6 +42,13 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 - **Đăng nhập mới** (`login-start`): tạo thư mục tạm `<store>/.pending/<12 hex>` và mở terminal chạy `claude` (hoặc `codex login`) với `CLAUDE_CONFIG_DIR`/`CODEX_HOME` trỏ vào đó, nên **không đụng tài khoản chính**. Ứng dụng hỏi `login-status` mỗi 2 giây; khi thấy tài khoản thì cho đặt tên và `login-save` (chép sang profile, **xoá thư mục tạm**). Thư mục tạm quá 24 giờ bị dọn khi khởi động. Gemini không có chế độ riêng: đăng nhập thẳng ở tài khoản chính rồi bấm "Tôi đã đăng nhập xong".
 - **Mở song song** (`cc -s` cũ): thư mục config riêng `<profile>/side` (Claude, Codex).
 - Cài đặt giao diện (theme, ngôn ngữ) lưu ở `localStorage` của ứng dụng (`aisw.prefs`).
+
+### Tình trạng đăng nhập và bản trùng
+
+- `list()` trả thêm `health` cho mỗi profile, đánh giá **ngoại tuyến** (không gọi mạng, vì làm mới token sẽ xoay refresh token và có thể làm hỏng bản của CLI): `relogin` (file thiếu, hỏng, hoặc không có refresh token) báo đỏ và có nút **Đăng nhập lại**; `check` (lưu quá 30 ngày chưa làm mới) báo vàng; còn lại là `ok`. Ứng dụng **không** biết được token đã bị thu hồi phía máy chủ, chỉ biết khi CLI báo lỗi.
+- Profile cùng một tài khoản (cùng mã tài khoản) được **gom thành một thẻ**: giữ bản đang dùng, nếu không thì bản lưu mới nhất; tên còn lại hiện ở "Cũng lưu thành". Nút "Dọn bản trùng" xoá các bản thừa sau khi xác nhận. `save()` từ chối lưu một tài khoản dưới tên thứ hai. CLI `cswitch` cũ cho phép việc này nên dữ liệu cũ có thể còn bản trùng.
+- **Đăng nhập lại** dùng chính luồng đăng nhập mới nhưng ghi đè đúng profile, và **từ chối nếu đăng nhập nhầm tài khoản khác** (`wrongAccount`).
+- Với Claude Code, một profile chỉ có `mcpOAuth` (không có `claudeAiOauth`) bị coi là thiếu phiên làm mới và báo cần đăng nhập lại.
 
 ## 4. Bảo mật (bất biến, đừng phá)
 
@@ -58,7 +66,7 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 cd tools/ai-switch
 npm install          # lần đầu; nếu thiếu file chạy Electron: node node_modules/electron/install.js
 npm start            # chạy ứng dụng
-npm test             # 20 test, dùng thư mục tạm và dữ liệu giả
+npm test             # 24 test, dùng thư mục tạm và dữ liệu giả
 npm run icons        # sinh lại icon.png/icon.ico từ assets/icon.svg
 npm run dist:win     # Windows: dist/AI-Switch-Setup-<version>.exe (NSIS)
 npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (CHỈ chạy được trên macOS)
@@ -87,6 +95,7 @@ npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (C
 
 ## 8. Checklist kiểm thử thủ công trên máy thật (cần 2 tài khoản Claude)
 
+0. Mở ứng dụng với dữ liệu thật: tài khoản trùng phải hiện một thẻ, profile thiếu phiên làm mới phải hiện "Cần đăng nhập lại".
 1. Thoát mọi phiên Claude. `npm start`, tab Claude Code.
 2. Đang đăng nhập tài khoản A: bấm "Lưu ngay" → lưu thành profile `a`. Kiểm tra `claude` vẫn dùng được.
 3. "Thêm tài khoản mới": cửa sổ terminal mở, đăng nhập tài khoản B trong trình duyệt. Ứng dụng phải tự hiện "Đã đăng nhập: B". Đặt tên `b`, lưu. Xác nhận tài khoản chính vẫn là A (`claude` → `/status`).

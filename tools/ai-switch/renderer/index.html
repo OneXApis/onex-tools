@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip" href="#panel" data-i18n="skip"></a>
-<header>
+<header class="top">
   <div class="brand"><img class="logo" src="../assets/icon.svg" alt="" width="34" height="34"><h1>AI Switch</h1></div>
   <nav id="tabs" role="tablist" data-i18n-attr="aria-label:tabs.label"></nav>
   <div class="prefs">
@@ -19,48 +19,60 @@
     <div class="seg" id="segLang" role="radiogroup" data-i18n-attr="aria-label:set.lang"></div>
   </div>
 </header>
-<main id="panel" role="tabpanel" tabindex="-1">
-  <section id="accounts">
+
+<div id="toolbar" class="toolbar">
+  <div class="wrap row">
     <div class="now" id="now" aria-live="polite"></div>
-    <div id="warn" class="warn" role="note" hidden></div>
-    <div class="head"><h2 id="listTitle" data-i18n="list.title"></h2><button id="btnAdd" class="primary" type="button"><span data-i18n="btn.add"></span></button></div>
-    <div id="login" class="login" hidden></div>
-    <p id="hint" class="hint"></p>
-    <ul id="list" class="list" aria-labelledby="listTitle"></ul>
-    <div id="empty" class="empty" hidden>
-      <p class="big" data-i18n="empty.title"></p>
-      <ol><li id="empty1"></li><li data-i18n="empty.2"></li><li data-i18n="empty.3"></li></ol>
+    <div class="tools">
+      <button id="btnSync" type="button"><span data-i18n="save.sync"></span></button>
+      <button id="btnAdd" class="primary" type="button"><span data-i18n="btn.add"></span></button>
     </div>
+  </div>
+</div>
+<div id="loginWrap" class="loginwrap" hidden><div class="wrap"><div id="login" class="login" aria-live="polite"></div></div></div>
 
-    <div class="save">
-      <label for="newName" data-i18n="save.title"></label>
-      <div class="bar">
-        <input id="newName" type="text" maxlength="64" data-i18n-attr="placeholder:save.placeholder" autocomplete="off" spellcheck="false" aria-describedby="nameHelp">
-        <button id="btnSave" class="strong" type="button"><span data-i18n="save.btn"></span></button>
-        <button id="btnSync" type="button" aria-describedby="syncHelp"><span data-i18n="save.sync"></span></button>
+<main id="panel" class="scroll" role="tabpanel" tabindex="-1">
+  <div class="wrap">
+    <section id="accounts">
+      <div id="warn" class="note warn" role="note" hidden></div>
+      <div id="banners"></div>
+      <h2 id="listTitle" data-i18n="list.title"></h2>
+      <p id="hint" class="hint"></p>
+      <ul id="list" class="list" aria-labelledby="listTitle"></ul>
+      <div id="empty" class="empty" hidden>
+        <p class="big" data-i18n="empty.title"></p>
+        <ol><li id="empty1"></li><li data-i18n="empty.2"></li><li data-i18n="empty.3"></li></ol>
       </div>
-      <p id="nameHelp" class="help" data-i18n="save.help.name"></p>
-      <p id="syncHelp" class="help" data-i18n="save.help.sync"></p>
-    </div>
-  </section>
+      <p class="help foot" data-i18n="health.note"></p>
+    </section>
 
-  <section id="sync" hidden aria-labelledby="syncTitle">
-    <h2 id="syncTitle" data-i18n="sync.title"></h2>
-    <p class="muted" data-i18n="sync.sub"></p>
-    <div class="two">
-      <div class="card">
-        <h3 data-i18n="sync.1"></h3>
-        <p class="muted" data-i18n="sync.1d"></p>
-        <button id="btnExport" class="primary" type="button"><span data-i18n="sync.export"></span></button>
+    <section id="sync" hidden aria-labelledby="syncTitle">
+      <h2 id="syncTitle" data-i18n="sync.title"></h2>
+      <p class="muted" data-i18n="sync.sub"></p>
+      <div class="two">
+        <div class="card">
+          <h3 data-i18n="sync.1"></h3>
+          <p class="muted" data-i18n="sync.1d"></p>
+          <button id="btnExport" class="primary" type="button"><span data-i18n="sync.export"></span></button>
+        </div>
+        <div class="card">
+          <h3 data-i18n="sync.2"></h3>
+          <p class="muted" data-i18n="sync.2d"></p>
+          <button id="btnImport" type="button"><span data-i18n="sync.import"></span></button>
+        </div>
       </div>
-      <div class="card">
-        <h3 data-i18n="sync.2"></h3>
-        <p class="muted" data-i18n="sync.2d"></p>
-        <button id="btnImport" type="button"><span data-i18n="sync.import"></span></button>
-      </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </main>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm">
+    <h2 id="dlgTitle"></h2>
+    <div id="dlgBody"></div>
+    <label id="dlgCheckRow" class="check" hidden><input type="checkbox" id="dlgCheck"> <span id="dlgCheckText"></span></label>
+    <div class="bar end"><button type="button" id="dlgCancel"></button><button type="button" id="dlgOk" class="primary"></button></div>
+  </form>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="i18n.js"></script>
 <script src="icons.js"></script>
