@@ -112,3 +112,46 @@ test('gemini: lưu và chuyển 2 file, không hỗ trợ chạy song song', () 
   assert.strictEqual(core.current('gemini').email, 'g1@x.com');
   assert.throws(() => core.side('gemini', 'g1'), /song song/);
 });
+
+test('đăng nhập mới (claude): thư mục tạm, lưu thành profile, xoá thư mục tạm, không đụng tài khoản chính', () => {
+  const { home, core } = setup();
+  loginClaude(home, 'main', 'chinh@x.com', 'MAIN_TOKEN');
+  core.save('claude', 'chinh');
+  const { id, dir } = core.pendingStart('claude');
+  assert.strictEqual(core.pendingStatus('claude', id), null);           // chưa đăng nhập
+  w(path.join(dir, '.credentials.json'), { tok: 'NEW_TOKEN' });
+  w(path.join(dir, '.claude.json'), { oauthAccount: { accountUuid: 'new', emailAddress: 'moi@x.com', planDisplayName: 'Pro' } });
+  assert.deepStrictEqual(core.pendingStatus('claude', id), { email: 'moi@x.com', plan: 'Pro' });
+  assert.ok(!JSON.stringify(core.pendingStatus('claude', id)).includes('NEW_TOKEN'));
+  core.pendingSave('claude', id, 'moi');
+  assert.strictEqual(r(path.join(home, '.claude-profiles', 'moi', 'credentials.json')).tok, 'NEW_TOKEN');
+  assert.ok(!fs.existsSync(dir), 'thư mục tạm phải bị xoá');
+  assert.strictEqual(r(path.join(home, '.claude', '.credentials.json')).tok, 'MAIN_TOKEN');   // tài khoản chính nguyên vẹn
+  assert.deepStrictEqual(core.list('claude').map(x => x.name), ['chinh', 'moi']);              // .pending không lọt vào danh sách
+});
+
+test('đăng nhập mới: chặn lưu trùng tài khoản, tên trùng, mã phiên giả, và chưa đăng nhập', () => {
+  const { home, core } = setup();
+  loginClaude(home, 'u1', 'a@x.com', 'T');
+  core.save('claude', 'a');
+  const mk = (uuid) => { const { id, dir } = core.pendingStart('claude'); w(path.join(dir, '.credentials.json'), { t: 1 }); w(path.join(dir, '.claude.json'), { oauthAccount: { accountUuid: uuid, emailAddress: uuid + '@x.com' } }); return id; };
+  assert.throws(() => core.pendingSave('claude', mk('u1'), 'b'), /đã được lưu thành 'a'/);
+  assert.throws(() => core.pendingSave('claude', mk('u2'), 'a'), /đã tồn tại/);
+  for (const bad of ['../x', '', 'zz', 'a'.repeat(12) + '/..']) assert.throws(() => core.pendingStatus('claude', bad), /không hợp lệ/);
+  const { id } = core.pendingStart('claude');
+  assert.throws(() => core.pendingSave('claude', id, 'c'), /Chưa thấy đăng nhập mới/);
+  core.pendingCancel('claude', id);
+  assert.throws(() => core.pendingStart('gemini'), /chưa hỗ trợ/);
+});
+
+test('đăng nhập mới (codex) và dọn thư mục tạm quá hạn', () => {
+  const { home, core } = setup();
+  const { id, dir } = core.pendingStart('codex');
+  w(path.join(dir, 'auth.json'), { OPENAI_API_KEY: null, tokens: { id_token: jwt('cx@x.com'), account_id: 'cx' } });
+  assert.strictEqual(core.pendingStatus('codex', id).email, 'cx@x.com');
+  core.pendingSave('codex', id, 'cx');
+  assert.ok(fs.existsSync(path.join(home, '.codex-profiles', 'cx', 'auth.json')));
+  const old = core.pendingStart('codex'); const t = (Date.now() - 48 * 3600 * 1000) / 1000;
+  fs.utimesSync(old.dir, t, t); core.pendingSweep();
+  assert.ok(!fs.existsSync(old.dir));
+});

@@ -4,62 +4,65 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>AI Switch</title>
 <link rel="stylesheet" href="style.css">
+<script src="theme-init.js"></script>
 </head>
 <body>
-<a class="skip" href="#panel">Bỏ qua tới nội dung</a>
+<a class="skip" href="#panel" data-i18n="skip"></a>
 <header>
   <div class="brand"><img class="logo" src="../assets/icon.svg" alt="" width="34" height="34"><h1>AI Switch</h1></div>
-  <nav id="tabs" role="tablist" aria-label="Chọn công cụ"></nav>
+  <nav id="tabs" role="tablist" data-i18n-attr="aria-label:tabs.label"></nav>
+  <div class="prefs">
+    <div class="seg" id="segTheme" role="radiogroup" data-i18n-attr="aria-label:set.theme"></div>
+    <div class="seg" id="segLang" role="radiogroup" data-i18n-attr="aria-label:set.lang"></div>
+  </div>
 </header>
 <main id="panel" role="tabpanel" tabindex="-1">
-  <section id="accounts" aria-labelledby="tabs">
+  <section id="accounts">
     <div class="now" id="now" aria-live="polite"></div>
     <div id="warn" class="warn" role="note" hidden></div>
-    <h2 id="listTitle">Tài khoản đã lưu</h2>
+    <div class="head"><h2 id="listTitle" data-i18n="list.title"></h2><button id="btnAdd" class="primary" type="button"><span data-i18n="btn.add"></span></button></div>
+    <div id="login" class="login" hidden></div>
     <p id="hint" class="hint"></p>
     <ul id="list" class="list" aria-labelledby="listTitle"></ul>
     <div id="empty" class="empty" hidden>
-      <p class="big">Chưa có tài khoản nào được lưu</p>
-      <ol>
-        <li>Đăng nhập bằng công cụ dòng lệnh của <span id="emptyName"></span> (một lần).</li>
-        <li>Quay lại đây, đặt tên và bấm <b>Lưu profile</b>.</li>
-        <li>Lặp lại với tài khoản khác, rồi bấm <b>Chuyển sang</b> khi cần đổi.</li>
-      </ol>
+      <p class="big" data-i18n="empty.title"></p>
+      <ol><li id="empty1"></li><li data-i18n="empty.2"></li><li data-i18n="empty.3"></li></ol>
     </div>
 
     <div class="save">
-      <label for="newName">Thêm tài khoản: lưu tài khoản đang đăng nhập</label>
+      <label for="newName" data-i18n="save.title"></label>
       <div class="bar">
-        <input id="newName" type="text" maxlength="64" placeholder="Ví dụ: cong-ty, ca-nhan" autocomplete="off" spellcheck="false" aria-describedby="nameHelp">
-        <button id="btnSave" class="primary" type="button">Lưu profile</button>
-        <button id="btnSync" type="button" aria-describedby="syncHelp">Cập nhật phiên đăng nhập</button>
+        <input id="newName" type="text" maxlength="64" data-i18n-attr="placeholder:save.placeholder" autocomplete="off" spellcheck="false" aria-describedby="nameHelp">
+        <button id="btnSave" class="strong" type="button"><span data-i18n="save.btn"></span></button>
+        <button id="btnSync" type="button" aria-describedby="syncHelp"><span data-i18n="save.sync"></span></button>
       </div>
-      <p id="nameHelp" class="help">Tên gồm chữ, số, dấu gạch ngang hoặc gạch dưới, tối đa 64 ký tự.</p>
-      <p id="syncHelp" class="help">"Cập nhật phiên đăng nhập" lưu lại phiên mới nhất của tài khoản đang dùng, hoặc tạo profile nếu đó là tài khoản mới.</p>
+      <p id="nameHelp" class="help" data-i18n="save.help.name"></p>
+      <p id="syncHelp" class="help" data-i18n="save.help.sync"></p>
     </div>
-
   </section>
 
   <section id="sync" hidden aria-labelledby="syncTitle">
-    <h2 id="syncTitle">Đồng bộ giao diện giữa hai máy</h2>
-    <p class="muted">Mang cách hiển thị Claude Code của bạn sang máy khác trong hai bước.</p>
+    <h2 id="syncTitle" data-i18n="sync.title"></h2>
+    <p class="muted" data-i18n="sync.sub"></p>
     <div class="two">
       <div class="card">
-        <h3>1. Xuất từ máy này</h3>
-        <p class="muted">Gồm status line, bảng Ticket &amp; Deploy và theme. Không gồm phiên đăng nhập, cấu hình riêng tư hay dữ liệu ticket.</p>
-        <button id="btnExport" class="primary" type="button">Xuất ra file</button>
+        <h3 data-i18n="sync.1"></h3>
+        <p class="muted" data-i18n="sync.1d"></p>
+        <button id="btnExport" class="primary" type="button"><span data-i18n="sync.export"></span></button>
       </div>
       <div class="card">
-        <h3>2. Nhập vào máy kia</h3>
-        <p class="muted">Ứng dụng cho bạn xem danh sách file sẽ ghi và hỏi xác nhận. File cũ được sao lưu với đuôi <code>.bak</code>.</p>
-        <button id="btnImport" type="button">Nhập từ file</button>
+        <h3 data-i18n="sync.2"></h3>
+        <p class="muted" data-i18n="sync.2d"></p>
+        <button id="btnImport" type="button"><span data-i18n="sync.import"></span></button>
       </div>
     </div>
   </section>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="i18n.js"></script>
 <script src="icons.js"></script>
 <script src="app.js"></script>
 </body>
