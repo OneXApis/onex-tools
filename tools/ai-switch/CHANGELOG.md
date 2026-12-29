@@ -5,6 +5,7 @@
 ## Chưa phát hành
 
 ### Thêm
+- `npm run e2e` (`scripts/e2e.js`, `test/e2e/flows.js`): kiểm thử giao diện đi qua từng nút trong ứng dụng thật bằng dữ liệu giả và CLI giả (78 bước, 6 kịch bản).
 - **Đăng nhập từ xa** (Claude Code): lấy liên kết đăng nhập để chủ tài khoản mở ở nơi khác rồi gửi lại mã; ứng dụng dán mã, hiện email và chỉ lưu sau khi người dùng xác nhận. Tắt được bằng `disableRemoteLogin` trong `policy.json`.
 - **Biểu tượng thương hiệu thật** của Claude, Codex (OpenAI) và Gemini ở thanh bên và tiêu đề trang.
 - **Responsive:** kiểm tra ở 10 kích thước từ 320 đến 2560 px; cửa sổ tối thiểu 320 px; thanh công cụ thành lưới ở màn hẹp, phần đầu cuộn cùng danh sách khi màn vừa hẹp vừa thấp; nút 44 px trên thiết bị cảm ứng.
@@ -21,6 +22,7 @@
 - Quy trình Codemagic `ai-switch-cli-compat` + `scripts/check-cli-flags.js`: kiểm tra các tuỳ chọn của `claude` mà ứng dụng dựa vào.
 
 ### Sửa
+- **Đổi tên profile:** sau khi đổi tên thành công, danh sách không làm mới nên dòng cũ vẫn hiện và lần đổi tên kế tiếp báo "Không có profile". Nay đổi tên trả về tên mới, mọi thao tác thành công đều làm mới danh sách, và thao tác trên dòng đã cũ (đổi tên/xoá từ bên ngoài) báo lỗi rõ rồi tự làm mới.
 - Hộp thoại: đầu và chân cố định, chỉ phần thân cuộn (tiêu đề và nút luôn thấy, kể cả cửa sổ thấp).
 - Hết cảnh báo Node DEP0190 khi đọc phiên bản CLI; ô nhập đủ 44 px ở cửa sổ hẹp; thanh công cụ không còn xuống hàng lộn xộn.
 - File băm SHA256 tách theo hệ điều hành (`SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt`) để hai bản dựng không ghi đè nhau.

@@ -15,7 +15,8 @@
     "smoke": "node scripts/smoke.js",
     "release:check": "node scripts/check-release.js",
     "release:publish": "node scripts/publish-release.js",
-    "cli:check": "node scripts/check-cli-flags.js"
+    "cli:check": "node scripts/check-cli-flags.js",
+    "e2e": "node scripts/e2e.js"
   },
   "devDependencies": {
     "electron": "^45.8.2",

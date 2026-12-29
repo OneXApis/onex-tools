@@ -114,6 +114,8 @@ Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầ
 
 ## 5. Chạy, test, đóng gói
 
+- **Kiểm thử giao diện từng nút:** `npm run e2e` (cần bản đóng gói trong `dist/` hoặc electron đã cài; hoặc `--exe`/`--app`). Chạy 6 kịch bản (main, addnew, reloginOk, reloginWrong, remote, chrome) trên dữ liệu giả; không đụng tài khoản thật. Mọi lỗi giao diện từng gặp nên được thêm một bước vào `test/e2e/flows.js` (ví dụ lỗi đổi tên không làm mới danh sách). Chưa tự động hoá được: hộp chọn file hệ điều hành (xuất/nhập giao diện, chọn thư mục), mở trình duyệt/terminal thật, khay hệ thống, thông báo hệ điều hành.
+
 ```
 cd tools/ai-switch
 npm install          # lần đầu; nếu thiếu file chạy Electron: node node_modules/electron/install.js

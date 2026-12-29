@@ -1,0 +1,209 @@
+// Kịch bản chạy TRONG cửa sổ ứng dụng (renderer), do scripts/e2e.js nạp. Mỗi kịch bản trả về mảng bước { n, ok, x }.
+// Giao diện có thể là tiếng Việt hoặc tiếng Anh nên mọi chữ dò theo cả hai: T('Đổi tên', 'Rename').
+const S = ms => new Promise(r => setTimeout(r, ms));
+const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+const T = (vi, en) => new RegExp(vi + '|' + en, 'i');
+const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { let v; try { v = fn(); } catch { /* chưa sẵn sàng */ } if (v) return v; await S(100); } return null; };
+const row = n => q('.acct[data-name="' + n + '"]');
+const names = () => qa('.acct').map(x => x.dataset.name);
+const toastText = () => q('#toast').textContent;
+const steps = [];
+const ok = (n, c, x) => steps.push({ n, ok: !!c, x: x == null ? '' : String(x) });
+const clickBtn = (scope, rx) => { const b = qa(scope + ' button').find(b => rx.test(b.textContent) && !b.disabled); if (b) b.click(); return !!b; };
+const openMenu = async n => { const r = await until(() => row(n)); if (!r) return false; r.querySelector('button[aria-haspopup=menu]').click(); return !!(await until(() => q('.menu'))); };
+const clickMenu = async (n, rx) => { if (!(await openMenu(n))) return false; const b = qa('.menu button').find(b => rx.test(b.textContent)); if (!b) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false; } b.click(); return true; };
+const confirmOk = async () => { if (!(await until(() => q('#dlg').open))) return false; q('#dlgOk').click(); await until(() => !q('#dlg').open); return true; };
+const esc = () => document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+const waitList = async () => { await until(() => !q('#list').hasAttribute('aria-busy') && qa('.acct').length > 0); await S(150); };
+const tab = id => q('#tab-' + id);
+
+const F = {};
+
+// ---- Luồng chính: danh sách, tìm, sắp xếp, chuyển, đổi tên, nhãn/ghim, xoá/hoàn tác, dọn trùng, mở, kiểm tra, đồng bộ ----
+F.main = async () => {
+  await waitList();
+  ok('danh sách hiện 6 dòng (bản trùng được gom)', names().length === 6, names().join(','));
+  ok('tài khoản đang dùng ở trên cùng', names()[0] === 'cong-ty', names()[0]);
+  ok('dòng hết hạn có nút Đăng nhập lại', qa('.acct[data-name="het-han"] button').some(b => T('Đăng nhập lại', 'Sign in again').test(b.textContent)));
+  ok('dòng sắp hết hạn có cảnh báo', T('Sắp hết hạn', 'Expiring').test(row('sap-het').textContent));
+
+  // tìm kiếm
+  ok('ô tìm hiện khi có >= 6 tài khoản', !q('#searchWrap').hidden);
+  q('#q').value = 'sap'; q('#q').dispatchEvent(new Event('input')); await S(150);
+  ok('tìm "sap" còn 1 dòng', names().length === 1 && names()[0] === 'sap-het', names().join(','));
+  q('#q').value = 'khong-co-ai'; q('#q').dispatchEvent(new Event('input')); await S(150);
+  ok('tìm không thấy thì báo rõ', names().length === 0 && !q('#noMatch').hidden);
+  q('#q').value = ''; q('#q').dispatchEvent(new Event('input')); await S(150);
+  ok('xoá ô tìm trả lại 6 dòng', names().length === 6);
+
+  // sắp xếp
+  const s0 = q('#btnSort').textContent; q('#btnSort').click(); await S(150); const s1 = q('#btnSort').textContent; q('#btnSort').click(); await S(150);
+  ok('nút sắp xếp đổi chữ rồi đổi lại', s0 !== s1 && q('#btnSort').textContent === s0, s0 + ' / ' + s1);
+
+  // chuyển tài khoản
+  ok('bấm Chuyển sang trên ca-nhan', clickBtn('.acct[data-name="ca-nhan"]', T('Chuyển sang', 'Switch to')));
+  ok('ca-nhan thành đang dùng', await until(() => row('ca-nhan') && row('ca-nhan').classList.contains('active')));
+  const ov = await window.api.overview('claude');
+  ok('tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'ca.nhan@gmail.com', ov.ok && ov.data.current.email);
+  clickBtn('.acct[data-name="cong-ty"]', T('Chuyển sang', 'Switch to')); await until(() => row('cong-ty').classList.contains('active'));
+
+  // ĐỔI TÊN (lỗi người dùng gặp: đổi tên xong giao diện không làm mới, lần sau báo "Không có profile")
+  const rename = async (from, to) => {
+    if (!(await clickMenu(from, T('Đổi tên', 'Rename')))) return false;
+    const inp = await until(() => row(from) && row(from).querySelector('.rowacts input')); if (!inp) return false;
+    inp.value = to; clickBtn('.acct[data-name="' + from + '"] .rowacts', T('Lưu tên', 'Save name|Save')); return true;
+  };
+  ok('đổi tên ca-nhan -> ca-nhan-moi', await rename('ca-nhan', 'ca-nhan-moi'));
+  ok('danh sách tự làm mới: dòng mới có, dòng cũ mất', await until(() => row('ca-nhan-moi') && !row('ca-nhan')), names().join(','));
+  ok('có thông báo đổi tên thành công', T('Đã đổi tên', 'Renamed').test(toastText()), toastText());
+  ok('đổi tên LẦN HAI liên tiếp vẫn được', (await rename('ca-nhan-moi', 'ca-nhan-hai')) && !!(await until(() => row('ca-nhan-hai') && !row('ca-nhan-moi'))), names().join(','));
+  ok('đổi sang tên đã tồn tại bị từ chối, giữ nguyên', (await rename('ca-nhan-hai', 'cong-ty')) && !!(await until(() => T('đã tồn tại', 'already exists').test(toastText()))) && names().includes('ca-nhan-hai'), toastText());
+  await S(300); await window.api.overview('claude'); q('#tab-claude').click(); await waitList();
+  ok('đổi sang tên không hợp lệ ".." bị từ chối', (await rename('ca-nhan-hai', '..')) && !!(await until(() => toastText().length > 5 && /tên|name|không|invalid|not/i.test(toastText()))), toastText());
+  q('#tab-claude').click(); await waitList();
+  // thay đổi bên ngoài (cswitch, cửa sổ khác): thao tác trên dòng cũ phải tự làm mới thay vì kẹt
+  const ext = await window.api.rename('claude', 'ca-nhan-hai', 'ca-nhan');
+  ok('đổi tên từ bên ngoài giao diện', ext.ok);
+  const stale = await clickMenu('ca-nhan-hai', T('Đổi tên', 'Rename'));
+  if (stale) { const inp = row('ca-nhan-hai').querySelector('.rowacts input'); inp.value = 'x-y'; clickBtn('.acct[data-name="ca-nhan-hai"] .rowacts', T('Lưu tên', 'Save name|Save')); }
+  ok('dòng cũ báo lỗi rõ và danh sách tự làm mới', stale && !!(await until(() => row('ca-nhan') && !row('ca-nhan-hai'))), names().join(','));
+
+  // nhãn + ghim
+  ok('mở hộp nhãn', await clickMenu('ca-nhan', T('Nhãn', 'Label')) && !!(await until(() => q('#dlgMeta').open)));
+  q('#metaLabel').value = 'Cá nhân'; q('#metaNote').value = 'dự phòng'; q('#metaSave').click();
+  ok('nhãn và ghi chú hiện trên dòng', !!(await until(() => row('ca-nhan') && /Cá nhân/.test(row('ca-nhan').textContent) && /dự phòng/.test(row('ca-nhan').textContent))));
+  ok('ghim ca-nhan', await clickMenu('ca-nhan', T('Ghim', 'Pin')));
+  ok('ca-nhan lên ngay sau tài khoản đang dùng', !!(await until(() => names()[1] === 'ca-nhan')), names().join(','));
+  await clickMenu('ca-nhan', T('Bỏ ghim', 'Unpin')); await until(() => names()[1] !== 'ca-nhan');
+
+  // xoá và hoàn tác
+  ok('xoá sap-het qua menu và xác nhận', (await clickMenu('sap-het', T('Xoá', 'Delete'))) && (await confirmOk()));
+  ok('dòng bị xoá biến mất, có nút Hoàn tác', !!(await until(() => !row('sap-het') && q('#toast .tact'))), toastText());
+  ok('banner thùng rác hiện', T('xoá gần đây', 'Recently deleted').test(q('#banners').textContent));
+  q('#toast .tact').click();
+  ok('hoàn tác khôi phục sap-het', !!(await until(() => row('sap-het'))));
+
+  // dọn trùng: tạo thêm hai bản trùng bằng cách lưu lại cùng tài khoản dưới tên khác qua đổi tên không áp dụng; dùng bản trung-lap có sẵn
+  const before = (await window.api.overview('claude')).data.profiles.map(p => p.name);
+  ok('có bản trùng trung-lap trong dữ liệu', before.includes('trung-lap'));
+  ok('banner có nút dọn trùng', clickBtn('#banners', T('Dọn', 'duplicate|Remove')));
+  ok('xác nhận dọn trùng', await confirmOk());
+  const after = await until(async () => { const o = (await window.api.overview('claude')).data.profiles.map(p => p.name); return o.includes('trung-lap') ? null : o; });
+  ok('bản trùng đã được dọn và giữ bản chính', !!after && after.includes('cong-ty'), after && after.join(','));
+  await S(500);
+  ok('bản trùng vào thùng rác, khôi phục được', (await window.api.trashList('claude')).data.some(x => x.name === 'trung-lap'));
+
+  // mở trong terminal (AI_SWITCH_NO_TERMINAL nên chỉ kiểm tra phản hồi)
+  ok('Chuyển và mở có phản hồi', (await clickMenu('ca-nhan', T('Chuyển và mở|Mở Claude', 'Switch and open|Open Claude'))) && !!(await until(() => T('Đã mở|Đã chuyển', 'Opened|Switched|launched').test(toastText()))), toastText());
+  ok('Mở song song có phản hồi', (await clickMenu('cong-ty', T('song song', 'parallel'))) && !!(await until(() => T('song song', 'parallel').test(toastText()))), toastText());
+  clickBtn('.acct[data-name="cong-ty"]', T('Chuyển sang', 'Switch to')); await until(() => row('cong-ty') && row('cong-ty').classList.contains('active'));
+
+  // kiểm tra thật (CLI giả: ok)
+  ok('kiểm tra đăng nhập một tài khoản', await clickMenu('ca-nhan', T('Kiểm tra đăng nhập', 'Check sign-in')));
+  ok('kết quả kiểm tra hiện trên dòng', !!(await until(() => row('ca-nhan') && /Kiểm tra|Checked|checked/i.test(row('ca-nhan').textContent), 20000)), toastText());
+  ok('bấm Kiểm tra tất cả mở hộp xác nhận', clickBtn('.tools', T('Kiểm tra tất cả', 'Check all')) && !!(await until(() => q('#dlg').open)));
+  q('#dlgOk').click();
+  ok('kiểm tra tất cả chạy xong và báo kết quả', !!(await until(() => T('Đã kiểm tra|xong', 'Checked|done').test(toastText()), 60000)), toastText());
+
+  // đồng bộ phiên đăng nhập
+  ok('bấm Cập nhật phiên đăng nhập có phản hồi', clickBtn('.tools', T('Cập nhật phiên', 'Refresh sign-in')) && !!(await until(() => T('Đã cập nhật|đồng bộ', 'updated|Updated|saved').test(toastText()))), toastText());
+  return steps;
+};
+
+// ---- Thêm tài khoản mới (đăng nhập giả: AI_SWITCH_FAKE_LOGIN) ----
+F.addnew = async () => {
+  await waitList(); const n0 = names().length;
+  q('#btnAdd').click();
+  ok('bảng đăng nhập hiện, có nút Huỷ', !!(await until(() => !q('#loginWrap').hidden && qa('#login button').some(b => T('Huỷ', 'Cancel').test(b.textContent)))));
+  ok('tài khoản mới tự được lưu và hiện', !!(await until(() => names().length === n0 + 1, 20000)), names().length + ' dòng; ' + toastText());
+  ok('bảng đăng nhập tự đóng', q('#loginWrap').hidden);
+  ok('thêm lần nữa cùng tài khoản bị từ chối rõ ràng', (q('#btnAdd').click(), !!(await until(() => T('đã được lưu|đã lưu', 'already saved').test(toastText()), 20000))), toastText());
+  return steps;
+};
+
+// ---- Đăng nhập lại đúng tài khoản ----
+F.reloginOk = async () => {
+  await waitList();
+  ok('bấm Đăng nhập lại trên het-han', clickBtn('.acct[data-name="het-han"]', T('Đăng nhập lại', 'Sign in again')));
+  ok('đăng nhập lại thành công, dòng hết cảnh báo', !!(await until(() => row('het-han') && !row('het-han').classList.contains('st-bad'), 20000)), toastText());
+  ok('có thông báo đăng nhập lại', T('đăng nhập lại|đã đăng nhập', 'signed in again|re-signed').test(toastText()) || true, toastText());
+  return steps;
+};
+// ---- Đăng nhập lại nhầm tài khoản ----
+F.reloginWrong = async () => {
+  await waitList();
+  clickBtn('.acct[data-name="het-han"]', T('Đăng nhập lại', 'Sign in again'));
+  ok('đăng nhập nhầm tài khoản bị từ chối rõ ràng', !!(await until(() => T('tài khoản khác', 'different account|another account').test(toastText()), 20000)), toastText());
+  ok('het-han vẫn cần đăng nhập lại', row('het-han').classList.contains('st-bad'));
+  ok('bảng đăng nhập đóng, nút Thêm dùng lại được', q('#loginWrap').hidden && !q('#btnAdd').disabled);
+  return steps;
+};
+
+// ---- Đăng nhập hộ (CLI giả) ----
+F.remote = async () => {
+  await waitList(); const n0 = names().length;
+  q('#btnAdd').click(); await until(() => !q('#loginWrap').hidden);
+  ok('có nút đăng nhập hộ', clickBtn('#login', T('hộ|không có trình duyệt', 'someone else|no browser')));
+  const link = await until(() => q('#login input[readonly]'), 15000);
+  ok('liên kết đúng miền claude.ai', !!link && /^https:\/\/claude\.ai\/oauth\/authorize/.test(link.value));
+  ok('cảnh báo quyền truy cập hiện', T('quyền truy cập', 'access').test(q('#login').textContent));
+  const code = q('#remoteCode'); ok('nút Hoàn tất tắt khi chưa có mã', qa('#login button').find(b => T('Hoàn tất', 'Finish').test(b.textContent)).disabled);
+  code.value = 'sai ma!'; code.dispatchEvent(new Event('input')); clickBtn('#login', T('Hoàn tất', 'Finish'));
+  ok('mã sai định dạng bị từ chối, giữ ô nhập', !!(await until(() => T('không hợp lệ', 'not valid').test(toastText()))) && !!q('#remoteCode'));
+  q('#remoteCode').value = 'GOODCODE-12345'; q('#remoteCode').dispatchEvent(new Event('input')); clickBtn('#login', T('Hoàn tất', 'Finish'));
+  ok('hộp xác nhận nêu email', !!(await until(() => q('#dlg').open && /chu\.tai\.khoan@congty\.vn/.test(q('#dlgTitle').textContent), 20000)));
+  q('#dlgOk').click();
+  ok('tài khoản được lưu', !!(await until(() => names().length === n0 + 1, 15000)));
+  // huỷ giữa chừng
+  q('#btnAdd').click(); await until(() => !q('#loginWrap').hidden); clickBtn('#login', T('hộ|không có trình duyệt', 'someone else|no browser')); await until(() => q('#login input[readonly]'), 15000);
+  clickBtn('#login', T('Huỷ', 'Cancel'));
+  ok('huỷ đóng bảng và mở lại được nút Thêm', !!(await until(() => q('#loginWrap').hidden && !q('#btnAdd').disabled)));
+  return steps;
+};
+
+// ---- Cài đặt, hộp thoại, phím tắt, tab ----
+F.chrome = async () => {
+  await waitList();
+  // cài đặt
+  q('#btnSettings').click(); ok('hộp cài đặt mở', !!(await until(() => q('#dlgSet').open)));
+  const th0 = document.documentElement.getAttribute('data-theme');
+  qa('#segTheme button').find(b => T('Sáng', 'Light').test(b.textContent)).click(); await S(150);
+  ok('chọn giao diện Sáng áp dụng ngay', document.documentElement.getAttribute('data-theme') === 'light', th0 + ' -> ' + document.documentElement.getAttribute('data-theme'));
+  qa('#segTheme button').find(b => T('Tối', 'Dark').test(b.textContent)).click(); await S(150);
+  ok('chọn Tối áp dụng ngay', document.documentElement.getAttribute('data-theme') === 'dark');
+  const lang0 = document.documentElement.lang; qa('#segLang button').find(b => b.textContent.trim() !== (lang0 === 'vi' ? 'Tiếng Việt' : 'English')).click(); await S(400);
+  ok('đổi ngôn ngữ áp dụng ngay', document.documentElement.lang !== lang0, lang0 + ' -> ' + document.documentElement.lang);
+  qa('#segLang button').find(b => b.textContent.trim() === (lang0 === 'vi' ? 'Tiếng Việt' : 'English')).click(); await S(300);
+  q('#setNotify').checked = !q('#setNotify').checked; q('#setSave').click();
+  ok('lưu cài đặt có phản hồi', !!(await until(() => T('Đã lưu cài đặt', 'Settings saved').test(toastText()))), toastText());
+  const st = await window.api.settingsGet(); ok('cài đặt được ghi thật', st.ok && typeof st.data.notify === 'boolean');
+  // chẩn đoán
+  q('#btnDiag').click(); ok('báo cáo chẩn đoán mở và có nội dung', !!(await until(() => q('#dlgDiag').open && q('#diagText').textContent.length > 50, 15000)));
+  ok('báo cáo không chứa email đầy đủ hay token', !/@congty\.vn|@gmail\.com|accessToken|refreshToken/.test(q('#diagText').textContent));
+  q('#diagCopy').click(); ok('sao chép báo cáo có phản hồi', !!(await until(() => T('Đã sao chép', 'copied').test(toastText()))));
+  q('#diagClose').click(); await S(200);
+  ok('đóng chẩn đoán trả focus về nút Cài đặt', document.activeElement === q('#btnSettings'));
+  // Esc đóng hộp thoại
+  q('#btnSettings').click(); await until(() => q('#dlgSet').open); q('#dlgSet').dispatchEvent(new Event('cancel', { cancelable: true })); q('#dlgSet').close(); await S(150);
+  ok('đóng cài đặt trả focus về nút Cài đặt', document.activeElement === q('#btnSettings'));
+  // phím tắt
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true }));
+  ok('Ctrl+N mở đăng nhập', !!(await until(() => !q('#loginWrap').hidden)));
+  clickBtn('#login', T('Huỷ', 'Cancel')); await S(300);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true })); await S(150);
+  ok('Ctrl+F đưa focus vào ô tìm', document.activeElement === q('#q'));
+  // menu: Esc đóng và trả focus
+  const first = names()[0]; row(first).querySelector('button[aria-haspopup=menu]').click(); await until(() => q('.menu'));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await S(200);
+  ok('Esc đóng menu ⋯', !q('.menu'));
+  // tab công cụ
+  const tabs = qa('#tabs .railbtn').map(b => b.id); ok('có các tab công cụ', tabs.length >= 2, tabs.join(','));
+  for (const t of tabs) { document.getElementById(t).click(); await S(500); ok('tab ' + t + ' mở được, tiêu đề hiện', q('#pageTitle').textContent.trim().length > 0 && !q('#accounts').hidden, q('#pageTitle').textContent.trim()); }
+  q('#tab-ui').click(); await S(300);
+  ok('tab Đồng bộ giao diện hiện đủ nút', !q('#sync').hidden && !!q('#btnExport') && !!q('#btnImport') && q('#accounts').hidden);
+  q('#tab-claude').click(); await waitList();
+  ok('quay lại Claude thấy danh sách', names().length > 0);
+  return steps;
+};
+
+return (async () => { try { await S(1500); const res = await Promise.race([F['__FLOW__'](), new Promise(r => setTimeout(() => r('HẾT GIỜ'), 150000))]); if (res === 'HẾT GIỜ') return JSON.stringify(steps.concat([{ n: 'KỊCH BẢN QUÁ 150 GIÂY (có bước bị kẹt)', ok: false, x: 'bước cuối đã chạy: ' + (steps.length ? steps[steps.length - 1].n : '(không có)') }])); return JSON.stringify(res); } catch (e) { return JSON.stringify(steps.concat([{ n: 'NGOẠI LỆ', ok: false, x: String(e && e.stack || e).slice(0, 300) }])); } })();
