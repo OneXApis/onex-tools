@@ -1,0 +1,35 @@
+# Build AI Switch (tools/ai-switch) trên Codemagic. Hiện chỉ có Windows (exe); macOS làm sau.
+# Chạy khi gắn thẻ  ai-switch-v<phiên bản>  (ví dụ ai-switch-v0.1.0), hoặc bấm "Start new build" trên Codemagic.
+# Bản này KHÔNG ký số: Windows SmartScreen sẽ cảnh báo lần đầu ("Thông tin thêm" -> "Vẫn chạy").
+# Khi có chứng chỉ ký mã Windows: thêm vào Codemagic, bỏ CSC_IDENTITY_AUTO_DISCOVERY và khai báo CSC_LINK / CSC_KEY_PASSWORD
+# trong nhóm biến của Codemagic, không ghi vào file này.
+# Không có secret nào trong file này. Chưa được chạy thử trên Codemagic: kiểm tra bằng trình soạn YAML của Codemagic trước khi dùng.
+# macOS (sau này): thêm workflow dùng instance_type mac_mini_m2 và chạy "npm run dist:mac" (xem docs/HANDOVER.md).
+
+workflows:
+  ai-switch-win:
+    name: AI Switch (Windows)
+    instance_type: windows_x2
+    max_build_duration: 30
+    environment:
+      node: 20.18.0
+      vars:
+        CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "ai-switch-v*"
+          include: true
+    scripts:
+      - name: Cài thư viện
+        script: npm ci
+        working_directory: tools/ai-switch
+      - name: Chạy test
+        script: npm test
+        working_directory: tools/ai-switch
+      - name: Đóng gói Windows (exe)
+        script: npm run dist:win
+        working_directory: tools/ai-switch
+    artifacts:
+      - tools/ai-switch/dist/*.exe
