@@ -5,8 +5,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { makeUiSync } = require('../uisync');
+const tmp = require('./tmp');
 
-const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aiui-'));
+const mk = () => tmp.mk('aiui-');
 const w = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
 
 test('xuất rồi nhập sang máy khác: viết lại đường dẫn home, không mang dữ liệu ticket/token', () => {

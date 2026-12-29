@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const tmp = require('./tmp');
 const { makeCore } = require('../core');
 
 const w = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof o === 'string' ? o : JSON.stringify(o)); };
@@ -11,7 +12,7 @@ const r = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const jwt = email => 'h.' + Buffer.from(JSON.stringify({ email, 'https://api.openai.com/auth': { chatgpt_plan_type: 'plus' } })).toString('base64url') + '.s';
 
 function setup() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aisw-'));
+  const home = tmp.mk('aisw-');
   return { home, core: makeCore(home, {}) };
 }
 const loginClaude = (home, uuid, email, tok) => {

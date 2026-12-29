@@ -43,13 +43,29 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 - **Mở song song** (`cc -s` cũ): thư mục config riêng `<profile>/side` (Claude, Codex).
 - Cài đặt giao diện (theme, ngôn ngữ) lưu ở `localStorage` của ứng dụng (`aisw.prefs`).
 
-### Tình trạng đăng nhập và bản trùng
+### Tình trạng đăng nhập: ba tầng, nói rõ cái nào chắc, cái nào đoán
 
-- `list()` trả thêm `health` cho mỗi profile, đánh giá **ngoại tuyến** (không gọi mạng, vì làm mới token sẽ xoay refresh token và có thể làm hỏng bản của CLI): `relogin` (file thiếu, hỏng, hoặc không có refresh token) báo đỏ và có nút **Đăng nhập lại**; `check` (lưu quá 30 ngày chưa làm mới) báo vàng; còn lại là `ok`. Ứng dụng **không** biết được token đã bị thu hồi phía máy chủ, chỉ biết khi CLI báo lỗi.
-- Profile cùng một tài khoản (cùng mã tài khoản) được **gom thành một thẻ**: giữ bản đang dùng, nếu không thì bản lưu mới nhất; tên còn lại hiện ở "Cũng lưu thành". Nút "Dọn bản trùng" xoá các bản thừa sau khi xác nhận. `save()` từ chối lưu một tài khoản dưới tên thứ hai. CLI `cswitch` cũ cho phép việc này nên dữ liệu cũ có thể còn bản trùng.
-- **Đăng nhập lại** dùng chính luồng đăng nhập mới nhưng ghi đè đúng profile, và **từ chối nếu đăng nhập nhầm tài khoản khác** (`wrongAccount`).
-- Với Claude Code, một profile chỉ có `mcpOAuth` (không có `claudeAiOauth`) bị coi là thiếu phiên làm mới và báo cần đăng nhập lại.
+1. **Cấu trúc file (chắc chắn, ngoại tuyến, miễn phí).** `list()` trả `health`: file thiếu/hỏng/không có refresh token → `relogin`.
+2. **Hạn đăng nhập thật (chắc chắn về hạn, ngoại tuyến, miễn phí).** Claude Code ghi `claudeAiOauth.refreshTokenExpiresAt` (ms), trượt khoảng 28 ngày kể từ lần làm mới gần nhất (`claude auth status --json` báo cùng giá trị ở `loginExpiresAt`). Đã hết hạn → `relogin` (`expired`); còn ≤ 7 ngày → `check` (`expiring`, kèm số ngày, gợi ý dùng một lần để gia hạn); còn lại hiện "đăng nhập còn N ngày". Tài khoản **đang dùng** đọc file đang dùng thật (CLI làm mới ở đó, bản trong profile có thể cũ). Codex/Gemini chưa có hạn nên chỉ có heuristic "lưu quá 30 ngày chưa làm mới".
+3. **Kiểm tra thật bằng một prompt "hi" (health check, chỉ khi người dùng bấm).** `healthCheck(p, name)` chạy `claude -p "hi" --output-format json --model haiku --tools "" --no-session-persistence --disable-slash-commands --strict-mcp-config --setting-sources project` rồi phân loại bằng `health.js: classifyCheck`: `ok` / `limited` (đăng nhập tốt, hết hạn mức) / `relogin` (máy chủ từ chối) / `unknown` (mạng, quá 60 giây, không có CLI; **không kết luận là hỏng**). Kết quả lưu ở `<profile>/.check.json`, hiệu lực 24 giờ và tự mất hiệu lực khi profile được lưu/đăng nhập lại sau đó.
+   - Profile **không phải tài khoản đang dùng**: chạy trong thư mục cấu hình tạm chỉ có file đăng nhập của nó, cwd là thư mục trống, môi trường đã bỏ `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`/`CLAUDE_CODE_OAUTH_TOKEN`/Bedrock/Vertex/`CLAUDE_CONFIG_DIR` (nếu không sẽ che mất trạng thái đăng nhập thật). Nếu Claude Code **xoay refresh token** thì file mới được chép ngược vào profile (nếu hợp lệ); không chép khi bị từ chối. Thư mục tạm chứa bản sao token nên được xoá có thử lại và quét lại khi khởi động (`sweepTemp`).
+   - Tài khoản **đang dùng**: chạy trên cấu hình thật (CLI tự quản lý file, không ghi đè file đang dùng), rồi `sync()` về profile.
+   - **Chi phí:** mỗi lần là một lượt rất nhỏ trong hạn mức của tài khoản đó; "Kiểm tra tất cả" có hộp xác nhận nêu rõ và chạy lần lượt từng tài khoản. Không bao giờ tự chạy khi mở ứng dụng. Chỉ một lượt kiểm tra tại một thời điểm (`checkBusy`).
+   - **Chưa từng chạy với token thật** trong lúc phát triển (test dùng Claude giả `test/fake-claude.js`). Các mẫu thông báo lỗi trong `classifyCheck` là suy đoán từ thông báo phổ biến của Claude Code, nên khi gặp trường hợp "từ chối" mà ứng dụng báo `unknown/other`, hãy bổ sung mẫu.
 
+### Bản trùng
+
+- Profile cùng một tài khoản (cùng mã tài khoản) được **gom thành một dòng**: giữ bản đang dùng, nếu không thì bản lưu mới nhất; tên còn lại hiện ở "Cũng lưu thành". "Dọn bản trùng" xoá các bản thừa sau khi xác nhận. `save()` và đăng nhập mới từ chối lưu một tài khoản dưới tên thứ hai (so theo mã tài khoản **và theo email không phân biệt hoa thường**). CLI `cswitch` cũ cho phép việc này nên dữ liệu cũ có thể còn bản trùng.
+- Xoá profile / dọn trùng là **nguyên khối** (đổi tên rồi mới xoá). Nếu có cửa sổ đang giữ file bên trong thì bị chặn (`inUse`) chứ không xoá nửa chừng.
+
+### Đăng nhập tài khoản mới và đăng nhập lại (đã làm cho tiện)
+
+- **Một lần bấm** "Thêm tài khoản mới": mở trình duyệt tới trang đăng nhập bằng `claude auth login` (Codex: `codex login`) trong thư mục cấu hình tạm, **bỏ qua các bước chọn giao diện/onboarding** của `claude` tương tác. Cửa sổ terminal kèm theo **tự đóng khi thành công, giữ lại khi lỗi** để đọc (`cmd /c "... & if errorlevel 1 pause"`).
+- Ứng dụng **tự nhận ra** khi đăng nhập xong rồi **tự lưu** với tên gợi ý từ email, không trùng (`an`, `an-2`...); dòng mới được cuộn tới và nháy nhẹ. Không còn bước nhập tên bắt buộc; đổi tên bằng menu ⋯.
+- **Đăng nhập lại** gọi `claude auth login --email <email của profile>` nên trang đăng nhập **điền sẵn đúng email**; ghi đè đúng profile và từ chối nếu đăng nhập nhầm tài khoản (`wrongAccount`).
+- Nếu sau ~40 giây chưa nhận ra, hiện nút "Thử cách khác" chạy `claude` tương tác như bản cũ (dự phòng).
+- **Chưa kiểm chứng:** chưa chạy `claude auth login` thật. Ứng dụng nhận ra đăng nhập khi trong thư mục tạm có `.credentials.json` **và** `.claude.json` chứa `oauthAccount`; nếu `auth login` không ghi `oauthAccount` thì sẽ không nhận ra và nút "Thử cách khác" là lối thoát. Cần thử một lần trên máy thật (mục 8).
+- Email truyền vào lệnh được kiểm tra chặt (`EMAIL_RE`) và mọi tham số lệnh phải khớp `^[\w@.+:=\\/-]+$` trước khi ghép vào cửa sổ terminal (chống chèn lệnh).
 ## Thiết kế giao diện (từ bản redesign)
 
 Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầng bằng độ sáng, "đừng tranh sự chú ý khi chưa xứng đáng"), Windows Settings (danh sách + chi tiết).
@@ -77,7 +93,7 @@ Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầ
 cd tools/ai-switch
 npm install          # lần đầu; nếu thiếu file chạy Electron: node node_modules/electron/install.js
 npm start            # chạy ứng dụng
-npm test             # 24 test, dùng thư mục tạm và dữ liệu giả
+npm test             # 38 test, dùng thư mục tạm và dữ liệu giả
 npm run icons        # sinh lại icon.png/icon.ico từ assets/icon.svg
 npm run dist:win     # Windows: dist/AI-Switch-Setup-<version>.exe (NSIS)
 npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (CHỈ chạy được trên macOS)
@@ -85,7 +101,7 @@ npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (C
 
 - **Mỗi hệ điều hành phải tự đóng gói trên chính nó** (macOS không build được trên Windows). Hiện CI GitHub-hosted của tổ chức không chạy được (hết quota), nên đóng gói thủ công trên máy Windows và máy Mac.
 - **Chưa ký số** cả hai bản: Windows hiện SmartScreen ("Windows đã bảo vệ PC của bạn" → Thông tin thêm → Vẫn chạy); macOS Gatekeeper chặn ("không thể xác minh nhà phát triển"): chuột phải vào app → Mở, hoặc `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`. Muốn hết cảnh báo cần chứng chỉ ký (Windows code signing, Apple Developer ID + notarize), chưa có.
-- Kiểm thử giao diện bằng ảnh chụp (chỉ dùng khi phát triển): `AI_SWITCH_HOME=<thư mục giả>` đổi thư mục người dùng (và `userData`), `AI_SWITCH_SHOT=<file.png>` chụp rồi thoát, `AI_SWITCH_THEME=dark|light`, `AI_SWITCH_W/H`, `AI_SWITCH_EVAL=<js>`, `AI_SWITCH_NO_TERMINAL=1`, `AI_SWITCH_FAKE_LOGIN=<email>` (chỉ có tác dụng khi có `AI_SWITCH_HOME`). **Không đổi `USERPROFILE`**: Chromium crash.
+- Kiểm thử giao diện bằng ảnh chụp (chỉ dùng khi phát triển): `AI_SWITCH_HOME=<thư mục giả>` đổi thư mục người dùng (và `userData`), `AI_SWITCH_SHOT=<file.png>` chụp rồi thoát, `AI_SWITCH_THEME=dark|light`, `AI_SWITCH_W/H`, `AI_SWITCH_EVAL=<js>`, `AI_SWITCH_NO_TERMINAL=1`, `AI_SWITCH_CLAUDE_BIN` + `AI_SWITCH_CLAUDE_BASEARGS` (JSON, ví dụ `["đường dẫn/fake-claude.js"]`; trỏ health check vào Claude giả, ví dụ `node` + `test/fake-claude.js`), `AI_SWITCH_FAKE_LOGIN=<email>` (chỉ có tác dụng khi có `AI_SWITCH_HOME`). **Không đổi `USERPROFILE`**: Chromium crash.
 
 ## 6. Mở rộng
 
@@ -106,6 +122,8 @@ npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (C
 
 ## 8. Checklist kiểm thử thủ công trên máy thật (cần 2 tài khoản Claude)
 
+0a. **Health check thật:** trên một tài khoản ít quan trọng, menu ⋯ → "Kiểm tra đăng nhập" phải ra "dùng được"; kiểm tra file đăng nhập của profile vẫn mở được bằng `claude` (token xoay đã được chép ngược). Ghi lại nếu thông báo lỗi thật của một tài khoản bị từ chối không được nhận là "từ chối".
+0b. **Đăng nhập một lần bấm:** "Thêm tài khoản mới" → trình duyệt mở, terminal tự đóng sau khi đăng nhập, ứng dụng tự lưu. Nếu không nhận ra, ghi lại `.claude.json` trong thư mục tạm có `oauthAccount` hay không.
 0. Mở ứng dụng với dữ liệu thật: tài khoản trùng phải hiện một thẻ, profile thiếu phiên làm mới phải hiện "Cần đăng nhập lại".
 1. Thoát mọi phiên Claude. `npm start`, tab Claude Code.
 2. Đang đăng nhập tài khoản A: bấm "Lưu ngay" → lưu thành profile `a`. Kiểm tra `claude` vẫn dùng được.
