@@ -17,8 +17,9 @@ function defaultExe() {
 }
 const fail = m => { console.error('SMOKE THẤT BẠI: ' + m); process.exitCode = 1; };
 
-const noImage = process.argv.includes('--no-image');   // bản Tauri không có API chụp cửa sổ: bỏ qua kiểm tra ảnh, vẫn kiểm tra giao diện qua DOM
-const exe = process.argv.slice(2).find(a => !a.startsWith('--')) || defaultExe();
+const tauriDefault = process.argv.includes('--tauri');   // dùng file chạy của bản Tauri vừa dựng (rust/target/release/ai-switch[.exe]) và bỏ qua kiểm tra ảnh
+const noImage = process.argv.includes('--no-image') || tauriDefault;   // bản Tauri không có API chụp cửa sổ: bỏ qua kiểm tra ảnh, vẫn kiểm tra giao diện qua DOM
+const exe = process.argv.slice(2).find(a => !a.startsWith('--')) || (tauriDefault ? path.join(root, 'rust', 'target', 'release', process.platform === 'win32' ? 'ai-switch.exe' : 'ai-switch') : defaultExe());
 if (!fs.existsSync(exe)) { fail('không thấy file chạy: ' + exe + ' (hãy dựng bộ cài trước)'); return; }
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aisw-smoke-'));
