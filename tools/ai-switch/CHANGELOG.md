@@ -2,6 +2,11 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
+## Chưa phát hành
+
+### Thêm
+- Chuẩn bị bản **Tauri cho macOS** (thử nghiệm, chưa dựng trên Mac): bộ biểu tượng `.icns`, cấu hình dmg, `npm run tauri:build` dựng dmg trên macOS, quy trình Codemagic `ai-switch-tauri-mac-verify` (chạy tay), `smoke --tauri`, và phần "Bản Tauri trên macOS" trong `docs/MAC-CHECKLIST.md`. Lõi và CLI đã biên dịch thử cho `aarch64` và `x86_64-apple-darwin` từ Windows (qua); crate ứng dụng không kiểm tra chéo được nên cần Mac thật.
+
 ## 0.5.0 - 2026-12-30
 
 ### Thay đổi lớn

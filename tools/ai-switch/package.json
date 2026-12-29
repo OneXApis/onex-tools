@@ -22,7 +22,7 @@
     "tauri:ui": "node scripts/prepare-tauri-ui.js",
     "tauri:build": "node scripts/tauri-build.js",
     "e2e:tauri": "node scripts/e2e.js --tauri",
-    "smoke:tauri": "node scripts/smoke.js rust/target/release/ai-switch.exe --no-image"
+    "smoke:tauri": "node scripts/smoke.js --tauri"
   },
   "devDependencies": {
     "electron": "^45.8.2",

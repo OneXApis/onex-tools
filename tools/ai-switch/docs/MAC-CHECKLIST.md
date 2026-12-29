@@ -30,3 +30,32 @@ Chế độ thư mục riêng của Claude Code trên macOS **đã được vi�
 ## Ghi lại
 - Phiên bản macOS, chip (Apple Silicon/Intel), `claude --version`.
 - Bước nào hỏng, thông báo trên màn hình, và (nếu có) nội dung từ **Trợ giúp → Báo cáo chẩn đoán** (báo cáo đã che email và đường dẫn, không có token).
+
+---
+
+# Bản Tauri trên macOS (thử nghiệm, chưa dựng lần nào)
+
+Bản Windows 0.5.0 đã chuyển sang Tauri (lõi Rust). Bản Mac bằng Tauri **đã được cấu hình và biên dịch thử phần lõi cho macOS từ Windows** (`cargo check --target aarch64-apple-darwin` và `x86_64-apple-darwin` cho lõi và CLI đều qua), nhưng **chưa dựng, chưa chạy** lần nào. Phần ứng dụng Tauri không kiểm tra chéo được từ Windows nên có thể còn lỗi biên dịch.
+
+## Dựng (cần Xcode Command Line Tools, Node 20+, Rust)
+```
+xcode-select --install                                   # nếu chưa có
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . "$HOME/.cargo/env"
+cd tools/ai-switch && npm ci
+npm test                      # 98 test JS (cái nào hỏng thì ghi lại, đó là phát hiện cho macOS)
+npm run rust:parity           # test Rust + đối chiếu CLI Rust với bản JS
+npm run tauri:build           # -> dist-tauri/AI-Switch-<v>-<arm64|x64>.dmg
+npm run smoke:tauri && npm run e2e:tauri
+```
+Hoặc chạy quy trình Codemagic `ai-switch-tauri-mac-verify` (báo cáo ở artifact `report/*.txt`).
+
+## Cần xem kỹ (khác với Windows)
+1. Biên dịch được không? Nếu lỗi, gửi nguyên văn dòng lỗi đầu tiên (thường ở `rust/app` hoặc `rust/core/src/terminal.rs`).
+2. Cửa sổ mở được và giao diện vẽ đúng (WKWebView, khác Chromium): chữ, nút, cuộn, hộp thoại có tiêu đề/chân dính, sáng/tối.
+3. Kênh IPC hoạt động (CSP cho `ipc:`): danh sách tài khoản hiện ra; nếu trang trống, mở Safari → Develop để xem lỗi CSP.
+4. Mở Terminal bằng `osascript` (nút "Mở ... bằng tài khoản này") và macOS hỏi quyền **Automation**: cho phép; ghi lại nếu bị chặn.
+5. Khay (menu bar) và thông báo: bật trong Cài đặt; biểu tượng có hiện, macOS có hỏi quyền thông báo không.
+6. Hộp thoại chọn thư mục, lưu/nhập file giao diện, nút Báo lỗi (chép vào bộ nhớ tạm, mở trình duyệt).
+7. Gatekeeper: bản chưa ký bị chặn, chuột phải → Mở.
+8. Toàn bộ mục 6–15 của phần Claude Code ở trên (thư mục riêng, Keychain, đăng nhập, xoá/hoàn tác).
+9. Sao lưu: nếu bản Tauri lỗi nặng, bản Electron cũ vẫn dựng được bằng `npm run dist:mac`.

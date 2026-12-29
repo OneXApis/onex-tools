@@ -153,6 +153,50 @@ workflows:
       - tools/ai-switch/dist/*.dmg
       - tools/ai-switch/dist/*.zip
 
+  # Bản Tauri (lõi Rust) trên macOS: CHẠY TAY, không phát hành. Dựng dmg, chạy test Rust, đối chiếu CLI Rust với bản JS, smoke và e2e trên Mac thật.
+  # Chưa từng chạy trên Codemagic hay Mac thật (xem tools/ai-switch/docs/MAC-CHECKLIST.md, phần Tauri).
+  ai-switch-tauri-mac-verify:
+    name: AI Switch (Tauri) - dựng và kiểm chứng macOS (không phát hành)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      node: 20.18.0
+    scripts:
+      - name: Thông tin máy và cài Rust
+        script: |
+          mkdir -p report
+          { sw_vers; uname -m; node -v; } 2>&1 | tee report/00-may.txt
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"; rustc -V | tee -a report/00-may.txt
+      - name: Cài thư viện và test JS
+        script: |
+          cd tools/ai-switch && npm ci
+          npm test 2>&1 | tee ../../report/01-test-js.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+      - name: Test Rust và đối chiếu CLI Rust với bản JS
+        script: |
+          . "$HOME/.cargo/env"; cd tools/ai-switch
+          npm run rust:parity 2>&1 | tee ../../report/02-rust.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+      - name: Dựng dmg (Tauri)
+        script: |
+          . "$HOME/.cargo/env"; cd tools/ai-switch
+          npm run tauri:build 2>&1 | tee ../../report/03-tauri-build.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+      - name: Smoke và e2e trên bản vừa dựng (cần phiên có màn hình)
+        script: |
+          cd tools/ai-switch
+          npm run smoke:tauri 2>&1 | tee ../../report/04-smoke.txt
+          npm run e2e:tauri 2>&1 | tee ../../report/05-e2e.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+    artifacts:
+      - report/*.txt
+      - tools/ai-switch/dist-tauri/*.dmg
+
   # Kiểm tra định kỳ (đặt lịch hằng đêm trong giao diện Codemagic: App settings > Build triggers > Scheduled builds, chọn workflow này).
   # Cài bản Claude Code mới nhất rồi kiểm tra các tuỳ chọn mà "kiểm tra thật" và đăng nhập dựa vào còn tồn tại không. Không cần token.
   # Thất bại = Claude Code vừa đổi, cần sửa health.js trước khi người dùng gặp lỗi. Chưa từng chạy trên Codemagic.
