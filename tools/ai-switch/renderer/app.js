@@ -40,9 +40,13 @@ async function run(promise, okMsg, b) {
   if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
   try {
     const r = await promise;
-    if (!r.ok) { toast(errText(r), true); return null; }
+    if (!r.ok) {
+      toast(errText(r), true);
+      if (r.code === 'noProfile' || r.code === 'gone') setTimeout(() => { if (cur && cur !== 'ui') refresh(); }, 0);   // danh sách đã cũ (đổi tên hoặc xoá từ bên ngoài): làm mới thay vì để người dùng kẹt
+      return null;
+    }
     if (okMsg) toast(okMsg);
-    return r.data;
+    return r.data === undefined || r.data === null ? true : r.data;   // thành công mà không có dữ liệu vẫn phải là giá trị thật, để nơi gọi làm mới danh sách
   } finally { if (b && b.isConnected) { b.disabled = false; b.removeAttribute('aria-busy'); } }
 }
 function age(ts) {
@@ -398,7 +402,7 @@ async function doDedupe(b) {
 function doRename(name, rowEl) {
   const acts = rowEl.querySelector('.rowacts');
   const inp = el('input', { type: 'text', maxlength: '64', value: name, 'aria-label': t('aria.newname', { name }), autocomplete: 'off' });
-  const ok = btn('save', t('act.savename'), 'pri', { onclick: async e => { if (await run(window.api.rename(cur, name, inp.value.trim()), t('toast.renamed'), e.currentTarget)) refresh(); } });
+  const ok = btn('save', t('act.savename'), 'pri', { onclick: async e => { const nn = inp.value.trim(); if (await run(window.api.rename(cur, name, nn), t('toast.renamed'), e.currentTarget)) { flashName = nn; refresh(); } } });
   const no = btn('', t('act.cancel'), '', { onclick: renderOverview });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); if (e.key === 'Escape') renderOverview(); });
   acts.replaceChildren(inp, ok, no); inp.focus(); inp.select();

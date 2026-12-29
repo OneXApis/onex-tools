@@ -129,3 +129,17 @@ test('mở terminal ở thư mục chọn: macOS thêm cd, từ chối ký tự 
   for (const bad of ["/x'; rm -rf ~; '", '/x"y', '/x`y', '/x$(y)', '/x\ny']) assert.throws(() => terminalSpawn('darwin', 'Claude', ['claude'], {}, bad), /không an toàn/);
   assert.strictEqual(terminalSpawn('win32', 'Claude', ['claude'], {}, 'C:\\du an').options.cwd, 'C:\\du an');
 });
+
+test('đổi tên: trả về tên mới (để giao diện làm mới), từ chối tên trùng/không hợp lệ/không tồn tại, giữ nhãn và thùng rác độc lập', () => {
+  const home = mk('aisw-rn-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
+  core.setAppMeta('claude', 'a', { label: 'Giữ', pinned: true });
+  assert.deepStrictEqual(core.rename('claude', 'a', 'a2'), { name: 'a2' });
+  assert.deepStrictEqual(core.rename('claude', 'a2', 'a3'), { name: 'a3' });   // đổi tên liên tiếp
+  assert.deepStrictEqual(core.list('claude').map(x => x.name), ['a3', 'b']);
+  assert.strictEqual(core.list('claude')[0].label, 'Giữ');
+  assert.throws(() => core.rename('claude', 'a3', 'b'), e => e.code === 'exists');
+  assert.throws(() => core.rename('claude', 'a3', '..'));
+  assert.throws(() => core.rename('claude', 'a3', 'x/y'));
+  assert.throws(() => core.rename('claude', 'a', 'z'), e => e.code === 'noProfile');   // dòng cũ sau khi đổi tên từ bên ngoài
+  assert.deepStrictEqual(core.list('claude').map(x => x.name), ['a3', 'b']);            // lỗi không làm hỏng gì
+});

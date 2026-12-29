@@ -289,7 +289,11 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(a); checkName(b);
     if (!exists(pdir(p, a))) throw fail('noProfile', `Không có profile '${a}'`, { name: a });
     if (exists(pdir(p, b))) throw fail('exists', `Profile '${b}' đã tồn tại`, { name: b });
-    fs.renameSync(pdir(p, a), pdir(p, b));
+    try { fs.renameSync(pdir(p, a), pdir(p, b)); } catch (e) {
+      if (e && /^(EBUSY|EPERM|EACCES|ENOTEMPTY)$/.test(e.code)) throw fail('inUse', `Profile '${a}' đang được một cửa sổ khác sử dụng. Hãy đóng cửa sổ đó rồi thử lại.`, { name: a });
+      throw e;
+    }
+    return { name: b };
   }
   function remove(p, name) {
     checkName(name);
