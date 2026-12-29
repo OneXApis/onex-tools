@@ -206,4 +206,86 @@ F.chrome = async () => {
   return steps;
 };
 
+// ---- Tài khoản đang dùng chưa được lưu: banner "Lưu" ----
+F.unsaved = async () => {
+  await waitList();
+  ok('banner lưu tài khoản đang dùng hiện', !!(await until(() => q('#newName'))), q('#banners').textContent.slice(0, 80));
+  q('#newName').value = ''; clickBtn('#banners', T('Lưu', 'Save'));
+  ok('tên rỗng bị từ chối, giữ ô nhập', !!(await until(() => q('#nameErr') && !q('#nameErr').hidden)) && !!q('#newName'));
+  q('#newName').value = 'tai-khoan-chinh'; clickBtn('#banners', T('Lưu', 'Save'));
+  ok('lưu thành công: dòng mới là tài khoản đang dùng', !!(await until(() => row('tai-khoan-chinh') && row('tai-khoan-chinh').classList.contains('active'))), toastText());
+  ok('banner biến mất sau khi lưu', !q('#newName'));
+  return steps;
+};
+
+// ---- Codex và Gemini: lưu, chuyển, đổi tên, xoá/hoàn tác, mở song song, đăng nhập thủ công ----
+F.providers = async () => {
+  q('#tab-codex').click(); await waitList();
+  ok('Codex: hiện cx-1 và banner lưu tài khoản đang dùng', !!row('cx-1') && !!q('#newName'));
+  ok('Codex: không có nút Kiểm tra tất cả (chỉ Claude hỗ trợ)', q('#btnCheck').hidden);
+  q('#newName').value = 'cx-live'; clickBtn('#banners', T('Lưu', 'Save'));
+  ok('Codex: lưu tài khoản đang dùng', !!(await until(() => row('cx-live') && row('cx-live').classList.contains('active'))), toastText());
+  ok('Codex: chuyển sang cx-1', clickBtn('.acct[data-name="cx-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('cx-1') && row('cx-1').classList.contains('active'))));
+  const ov = await window.api.overview('codex'); ok('Codex: tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'cx1@x.vn', ov.ok && ov.data.current.email);
+  ok('Codex: menu không có Kiểm tra đăng nhập', (await openMenu('cx-live')) && !qa('.menu button').some(b => T('Kiểm tra đăng nhập', 'Check sign-in').test(b.textContent)));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await S(200);
+  ok('Codex: Mở song song có phản hồi', (await clickMenu('cx-live', T('song song', 'parallel'))) && !!(await until(() => T('song song', 'parallel').test(toastText()))), toastText());
+  ok('Codex: đổi tên cx-live -> cx-moi', (await clickMenu('cx-live', T('Đổi tên', 'Rename'))) && (() => { const i = row('cx-live').querySelector('.rowacts input'); i.value = 'cx-moi'; return clickBtn('.acct[data-name="cx-live"] .rowacts', T('Lưu tên', 'Save name|Save')); })() && !!(await until(() => row('cx-moi') && !row('cx-live'))));
+  ok('Codex: xoá cx-moi rồi hoàn tác', (await clickMenu('cx-moi', T('Xoá', 'Delete'))) && (await confirmOk()) && !!(await until(() => !row('cx-moi') && q('#toast .tact'))) && (q('#toast .tact').click(), !!(await until(() => row('cx-moi')))));
+
+  q('#tab-gemini').click(); await waitList();
+  ok('Gemini: hiện gem-1, có gợi ý riêng, banner lưu', !!row('gem-1') && !q('#hint').hidden && !!q('#newName'));
+  q('#newName').value = 'g-live'; clickBtn('#banners', T('Lưu', 'Save'));
+  ok('Gemini: lưu tài khoản đang dùng', !!(await until(() => row('g-live') && row('g-live').classList.contains('active'))), toastText());
+  ok('Gemini: chuyển sang gem-1', clickBtn('.acct[data-name="gem-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('gem-1') && row('gem-1').classList.contains('active'))));
+  ok('Gemini: menu không có Mở song song', (await openMenu('g-live')) && !qa('.menu button').some(b => T('song song', 'parallel').test(b.textContent)));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await S(200);
+  q('#btnAdd').click();
+  ok('Gemini: đăng nhập thủ công có nút Đã đăng nhập xong', !!(await until(() => qa('#login button').some(b => T('xong', 'finished|done').test(b.textContent)))));
+  clickBtn('#login', T('xong', 'finished|done'));
+  ok('Gemini: bấm xong thì báo kết quả, bảng đóng', !!(await until(() => q('#loginWrap').hidden && toastText().length > 3)), toastText());
+  return steps;
+};
+
+// ---- Nút dùng hộp chọn file/thư mục của hệ điều hành và mở trình duyệt (đã thay bằng móc kiểm thử) ----
+F.native = async () => {
+  await waitList();
+  const dirTxt = () => (row('ca-nhan').textContent.match(/thu-muc-lam-viec/) || [])[0];
+  ok('mở hộp nhãn, chọn thư mục làm việc', (await clickMenu('ca-nhan', T('Nhãn', 'Label'))) && !!(await until(() => q('#dlgMeta').open)));
+  q('#metaPick').click(); ok('thư mục đã chọn hiện trong hộp', !!(await until(() => /thu-muc-lam-viec/.test(q('#metaDir').textContent))), q('#metaDir').textContent);
+  q('#metaSave').click(); ok('thư mục mặc định hiện trên dòng', !!(await until(() => dirTxt())));
+  ok('Chuyển và mở dùng thư mục mặc định', (await clickMenu('ca-nhan', T('Chuyển và mở|Mở Claude', 'Switch and open|Open Claude'))) && !!(await until(() => T('Đã mở|Đã chuyển', 'Opened|Switched|launched').test(toastText()))), toastText());
+  ok('Mở trong thư mục khác báo đúng thư mục', (await clickMenu('ca-nhan', T('thư mục khác', 'another folder'))) && !!(await until(() => /thu-muc-lam-viec/.test(toastText()))), toastText());
+  ok('bỏ thư mục mặc định', (await clickMenu('ca-nhan', T('Nhãn', 'Label'))) && !!(await until(() => q('#dlgMeta').open)) && (q('#metaClear').click(), true) && (q('#metaSave').click(), !!(await until(() => !dirTxt()))));
+  // xuất / nhập giao diện
+  q('#tab-ui').click(); await S(400);
+  q('#btnExport').click(); ok('Xuất giao diện báo thành công', !!(await until(() => T('Đã xuất', 'Exported').test(toastText()))), toastText());
+  q('#btnImport').click(); ok('Nhập giao diện mở hộp xác nhận có danh sách file', !!(await until(() => q('#dlg').open && q('#dlgBody li'))), q('#dlgTitle').textContent);
+  ok('hộp nhập có ô tuỳ chọn status line và nút Huỷ', !q('#dlgCheckRow').hidden && !!q('#dlgCancel'));
+  q('#dlgCancel').click(); await until(() => !q('#dlg').open);
+  ok('Huỷ nhập không ghi gì', !T('Đã ghi', 'Wrote').test(toastText()));
+  q('#btnImport').click(); await until(() => q('#dlg').open && q('#dlgBody li')); q('#dlgOk').click();
+  ok('Nhập giao diện xác nhận xong báo thành công', !!(await until(() => T('Đã ghi', 'Wrote').test(toastText()))), toastText());
+  q('#tab-claude').click(); await waitList();
+  // chẩn đoán: lưu file, báo lỗi
+  q('#btnSettings').click(); await until(() => q('#dlgSet').open); q('#btnDiag').click(); await until(() => q('#dlgDiag').open && q('#diagText').textContent.length > 50, 15000);
+  q('#diagSave').click(); ok('Lưu báo cáo chẩn đoán ra file', !!(await until(() => T('Đã lưu', 'saved|Saved').test(toastText()))), toastText());
+  q('#diagClose').click(); await S(300);
+  q('#btnSettings').click(); await until(() => q('#dlgSet').open); q('#btnReport').click();
+  ok('Báo lỗi: chép báo cáo và mở trang issue', !!(await until(() => T('Đã chép báo cáo', 'Report copied').test(toastText()))), toastText());
+  return steps;
+};
+
+// ---- Báo bản mới và nút Xem bản mới ----
+F.update = async () => {
+  await waitList();
+  ok('mặc định không có banner bản mới (tuỳ chọn tắt)', !T('bản mới', 'new version').test(q('#banners').textContent));
+  q('#btnSettings').click(); await until(() => q('#dlgSet').open);
+  q('#setUpdate').checked = true; q('#setSave').click(); await until(() => T('Đã lưu cài đặt', 'Settings saved').test(toastText())); q('#setClose').click(); await S(200);
+  ok('bật báo bản mới: banner hiện đúng phiên bản mới nhất của AI Switch (bỏ thẻ công cụ khác)', !!(await until(() => /9\.9\.9/.test(q('#banners').textContent) && !/99\.0\.0/.test(q('#banners').textContent))), q('#banners').textContent.slice(0, 80));
+  ok('nút Xem bản mới bấm được', clickBtn('#banners', T('Xem bản mới', 'View release')));
+  await S(400);
+  return steps;
+};
+
 return (async () => { try { await S(1500); const res = await Promise.race([F['__FLOW__'](), new Promise(r => setTimeout(() => r('HẾT GIỜ'), 150000))]); if (res === 'HẾT GIỜ') return JSON.stringify(steps.concat([{ n: 'KỊCH BẢN QUÁ 150 GIÂY (có bước bị kẹt)', ok: false, x: 'bước cuối đã chạy: ' + (steps.length ? steps[steps.length - 1].n : '(không có)') }])); return JSON.stringify(res); } catch (e) { return JSON.stringify(steps.concat([{ n: 'NGOẠI LỆ', ok: false, x: String(e && e.stack || e).slice(0, 300) }])); } })();

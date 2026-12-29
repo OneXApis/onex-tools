@@ -11,7 +11,13 @@ Quy ước: tool không chứa secret, không đụng vào repo sản phẩm, c�
 
 ## Tải bản cài sẵn (không cần clone, không cần build)
 
-Tool có giao diện (hiện là [ai-switch](tools/ai-switch/README.md)) được phát hành dưới dạng file cài ở trang **[Releases](https://github.com/OneXApis/onex-tools/releases)**: tải đúng file cho hệ điều hành của bạn rồi chạy. Mỗi bản kèm file băm SHA256 (`SHA256SUMS-<hệ điều hành>.txt`) để kiểm tra file. Bản dựng sẵn **chưa ký số** nên Windows/macOS sẽ cảnh báo lần đầu; hướng dẫn nằm trong README của từng tool.
+Tool có giao diện (hiện là [ai-switch](tools/ai-switch/README.md)) được phát hành dưới dạng file cài ở trang **[Releases](https://github.com/OneXApis/onex-tools/releases)**. Trạng thái hiện tại: **Windows có bản cài (chưa ký số); macOS chưa có bản dựng sẵn** (cần máy Mac hoặc Codemagic, xem [tools/ai-switch/docs/RELEASE.md](tools/ai-switch/docs/RELEASE.md)). Nếu trang Releases chưa có bản nào thì bản cài chưa được phát hành: lúc đó hãy chạy từ mã nguồn theo README của tool.
+
+## claude-switch và ai-switch: khác nhau thế nào?
+
+- **claude-switch** (`cswitch`, `cc`): dòng lệnh (PowerShell/bash), chạy cả Linux và máy chủ không có giao diện; có hook tự lưu token và tự chuyển tài khoản khi hết limit.
+- **ai-switch**: ứng dụng desktop (Windows; macOS chưa dựng được); thêm kiểm tra hạn đăng nhập, đăng nhập một lần bấm, nhãn/ghim/hoàn tác xoá, hỗ trợ cả Codex và Gemini CLI.
+- Hai tool **dùng chung kho profile `~/.claude-profiles`**, nên có thể dùng song song. Nếu bật hook `cswitch sync`, ai-switch sẽ cảnh báo vì hai bên cùng ghi vào kho đó. Việc gộp thành một tool (lõi dùng chung, có cả CLI và giao diện) đang được cân nhắc.
 
 ## Cài nhanh bằng Claude
 

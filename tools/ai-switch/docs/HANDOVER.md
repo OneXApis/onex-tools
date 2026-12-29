@@ -114,7 +114,7 @@ Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầ
 
 ## 5. Chạy, test, đóng gói
 
-- **Kiểm thử giao diện từng nút:** `npm run e2e` (cần bản đóng gói trong `dist/` hoặc electron đã cài; hoặc `--exe`/`--app`). Chạy 6 kịch bản (main, addnew, reloginOk, reloginWrong, remote, chrome) trên dữ liệu giả; không đụng tài khoản thật. Mọi lỗi giao diện từng gặp nên được thêm một bước vào `test/e2e/flows.js` (ví dụ lỗi đổi tên không làm mới danh sách). Chưa tự động hoá được: hộp chọn file hệ điều hành (xuất/nhập giao diện, chọn thư mục), mở trình duyệt/terminal thật, khay hệ thống, thông báo hệ điều hành.
+- **Kiểm thử giao diện từng nút:** `npm run e2e` (cần bản đóng gói trong `dist/` hoặc electron đã cài; hoặc `--exe`/`--app`). Chạy 10 kịch bản (main, addnew, reloginOk, reloginWrong, remote, chrome, unsaved, providers, native, update; 120 bước) trên dữ liệu giả; không đụng tài khoản thật. Mọi lỗi giao diện từng gặp nên được thêm một bước vào `test/e2e/flows.js` (ví dụ lỗi đổi tên không làm mới danh sách). Hộp chọn file/thư mục/lưu của hệ điều hành và việc mở trình duyệt được thay bằng móc `AI_SWITCH_TEST_DIALOGS`, `AI_SWITCH_TEST_OPENED`, `AI_SWITCH_TEST_RELEASES` (xem `main.js`, bị gỡ khỏi bản đóng gói trừ khi `AI_SWITCH_ALLOW_TEST_HOOKS=1`). Chưa tự động hoá được: hộp thoại thật của hệ điều hành, mở trình duyệt/terminal thật, khay hệ thống, thông báo hệ điều hành.
 
 ```
 cd tools/ai-switch

@@ -2,10 +2,11 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
-## Chưa phát hành
+## 0.3.0 - 2026-12-29
 
 ### Thêm
-- `npm run e2e` (`scripts/e2e.js`, `test/e2e/flows.js`): kiểm thử giao diện đi qua từng nút trong ứng dụng thật bằng dữ liệu giả và CLI giả (78 bước, 6 kịch bản).
+- Móc kiểm thử (chỉ bật qua biến môi trường, bị gỡ khỏi bản đóng gói thông thường) cho hộp chọn file, hộp lưu file, việc mở liên kết và nguồn bản phát hành, để e2e chạy được các nút dùng hộp thoại của hệ điều hành.
+- `npm run e2e` (`scripts/e2e.js`, `test/e2e/flows.js`): kiểm thử giao diện đi qua từng nút trong ứng dụng thật bằng dữ liệu giả và CLI giả (120 bước, 10 kịch bản: danh sách, đổi tên, nhãn/ghim, xoá/hoàn tác, dọn trùng, kiểm tra, đăng nhập mới/lại/hộ, Codex và Gemini, xuất/nhập giao diện, chẩn đoán, báo lỗi, báo bản mới, cài đặt, phím tắt).
 - **Đăng nhập từ xa** (Claude Code): lấy liên kết đăng nhập để chủ tài khoản mở ở nơi khác rồi gửi lại mã; ứng dụng dán mã, hiện email và chỉ lưu sau khi người dùng xác nhận. Tắt được bằng `disableRemoteLogin` trong `policy.json`.
 - **Biểu tượng thương hiệu thật** của Claude, Codex (OpenAI) và Gemini ở thanh bên và tiêu đề trang.
 - **Responsive:** kiểm tra ở 10 kích thước từ 320 đến 2560 px; cửa sổ tối thiểu 320 px; thanh công cụ thành lưới ở màn hẹp, phần đầu cuộn cùng danh sách khi màn vừa hẹp vừa thấp; nút 44 px trên thiết bị cảm ứng.
