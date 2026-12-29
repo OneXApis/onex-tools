@@ -62,10 +62,18 @@ for (const [name, sc] of Object.entries(SCEN)) {
     const env = { ...process.env, AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_W: '1000', AI_SWITCH_H: '760', AI_SWITCH_EVAL: src, ...sc.env };
     delete env.ELECTRON_RUN_AS_NODE;
     for (const k of Object.keys(env)) if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH)/.test(k)) delete env[k];
-    const r = spawnSync(chosen.exe, chosen.args, { env, timeout: 240000, windowsHide: true, stdio: 'ignore' });
-    let res = null; try { res = JSON.parse(fs.readFileSync(shot + '.txt', 'utf8')); } catch { /* không có kết quả */ }
+    // Chạy tối đa 2 lần: lần đầu sau khi dựng có thể chậm vì quét virus, hoặc máy đang bận. Lỗi chuẩn của ứng dụng được ghi để chẩn đoán.
+    let res = null, r = null, attempt = 0;
+    while (!Array.isArray(res) && attempt < 2) {
+      attempt++; fs.rmSync(shot + '.txt', { force: true });
+      const errFd = fs.openSync(path.join(home, 'stderr.txt'), 'w');
+      r = spawnSync(chosen.exe, chosen.args, { env, timeout: 240000, windowsHide: true, stdio: ['ignore', 'ignore', errFd] });
+      fs.closeSync(errFd);
+      try { res = JSON.parse(fs.readFileSync(shot + '.txt', 'utf8')); } catch { /* không có kết quả */ }
+      if (!Array.isArray(res) && attempt < 2) console.log('  (' + name + ': không có kết quả ở lần 1, mã thoát ' + r.status + ', thử lại)');
+    }
     console.log('\n== ' + name);
-    if (!Array.isArray(res)) { console.log('  KHÔNG CÓ KẾT QUẢ (mã thoát ' + r.status + ')'); failed++; total++; continue; }
+    if (!Array.isArray(res)) { let se = ''; try { se = fs.readFileSync(path.join(home, 'stderr.txt'), 'utf8').trim().split('\n').slice(-3).join(' | ').slice(0, 300); } catch { /* không có */ } console.log('  KHÔNG CÓ KẾT QUẢ sau 2 lần (mã thoát ' + r.status + ')' + (se ? ' lỗi: ' + se : '')); failed++; total++; continue; }
     for (const s of res) { total++; if (!s.ok) failed++; console.log('  ' + (s.ok ? 'ĐẠT ' : 'HỎNG ') + s.n + (s.x && !s.ok ? '  → ' + s.x : '')); }
   } finally { try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* dọn sau */ } }
 }

@@ -66,9 +66,10 @@ test('đăng nhập từ xa: huỷ dừng tiến trình CLI; mã cho phiên khô
 
 test('đăng nhập từ xa: phiên hết hạn tự dọn (tiến trình và thư mục tạm)', async () => {
   const home = mk('aisw-r2-'), core = makeCore(home, {});
-  const remote = makeRemote({ core, env: { ...process.env, FAKE_MODE: 'ok' }, lifeMs: 300, launch: (_a, { env }) => spawn(process.execPath, [FAKE], { env, stdio: ['pipe', 'pipe', 'pipe'] }) });
+  const remote = makeRemote({ core, env: { ...process.env, FAKE_MODE: 'ok' }, lifeMs: 2500,   // đủ dài để khởi động tiến trình giả kịp trên máy bận, đủ ngắn để test không lâu
+     launch: (_a, { env }) => spawn(process.execPath, [FAKE], { env, stdio: ['pipe', 'pipe', 'pipe'] }) });
   const { id } = await remote.start('claude', {});
   const child = remote._sessions.get(id).child;
-  assert.ok(await until(() => remote._sessions.size === 0 && (child.exitCode !== null || child.signalCode !== null)));
+  assert.ok(await until(() => remote._sessions.size === 0 && (child.exitCode !== null || child.signalCode !== null), 15000));
   assert.ok(!fs.existsSync(path.join(home, '.claude-profiles', '.pending', id)));
 });
