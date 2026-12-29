@@ -2,7 +2,7 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
-## Chưa phát hành
+## 0.4.0 - 2026-12-30
 
 ### Thêm
 - Chế độ "thư mục cấu hình riêng" cho Claude Code, mặc định bật trên macOS (thử nghiệm, chưa kiểm chứng trên Mac thật): mỗi tài khoản là một thư mục `CLAUDE_CONFIG_DIR` do chính CLI đăng nhập và tự lưu token (Keychain); ứng dụng chỉ hỏi `claude auth status --json`, không đọc hay chép token. Nút "Mở … bằng tài khoản này" thay cho "Chuyển sang"; `aisw use/save/sync` báo rõ là không dùng cho Claude ở chế độ này. Có kiểm thử với CLI giả kiểu Keychain (11 test + kịch bản e2e `managed`).
