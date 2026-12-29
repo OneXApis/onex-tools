@@ -22,13 +22,40 @@ npm run smoke           # mở bản ĐÓNG GÓI với dữ liệu giả, đọc
 
 macOS: `npm run dist:mac` chỉ chạy được trên macOS; chưa có quy trình đã kiểm chứng (xem "Việc chưa làm").
 
-## Phát hành qua Codemagic
+## Đưa bộ cài lên Releases (để người dùng tải về, không cần clone hay build)
 
-1. Merge vào `main`.
-2. Gắn thẻ `ai-switch-v<phiên bản>` (ví dụ `ai-switch-v0.2.0`) và đẩy thẻ. Codemagic chạy: `npm ci`, `npm test`, `npm run release:check` (thẻ phải khớp `package.json` và có mục CHANGELOG), `npm run dist:win`, `npm run smoke`. Tệp `.exe` là artifact.
-3. Tải artifact, kiểm tra SHA256, đưa lên nơi team chia sẻ, kèm đoạn trích CHANGELOG và `docs/GUIDE.md`.
+Người dùng tải file ở trang **Releases** của repo (README đã hướng dẫn). Mỗi bản phát hành là một release theo thẻ `ai-switch-vX.Y.Z`, gồm file cho từng hệ điều hành và file băm SHA256 riêng cho từng hệ điều hành (`SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt`). Release được đánh dấu **tiền phát hành** vì chưa ký số.
 
-Cấu hình ở `codemagic.yaml` (gốc repo). **Chưa từng chạy trên Codemagic**: lần đầu cần thêm repo vào Codemagic, kiểm tra YAML bằng trình soạn của nó, và xác nhận máy `windows_x2` chạy được bước smoke (cần cửa sổ để chụp).
+> **Repo này công khai**: file trên Releases ai cũng tải được, kể cả người ngoài công ty.
+
+### Cách 1: qua Codemagic (khuyến nghị, có cả macOS)
+
+Làm một lần:
+1. Thêm repo `OneXApis/onex-tools` vào Codemagic.
+2. Tạo nhóm biến **bí mật** `github_release` chứa `GITHUB_TOKEN` (token chi tiết, chỉ repo này, quyền **Contents: Read and write**), rồi bỏ chú thích hai dòng `groups` trong `codemagic.yaml`. Không bao giờ dán token vào chat, file hay commit; nếu lỡ lộ, thu hồi và tạo lại.
+
+Mỗi lần phát hành:
+1. Merge vào `main`, đảm bảo phiên bản và `CHANGELOG.md` đúng.
+2. Gắn thẻ `ai-switch-v<phiên bản>` và đẩy thẻ. Hai quy trình chạy song song: `ai-switch-win` (exe) và `ai-switch-mac` (dmg, zip). Mỗi quy trình: `npm ci`, `npm test`, `npm run release:check` (thẻ phải khớp `package.json` và có mục CHANGELOG), dựng, `npm run smoke`, `npm run release:publish`.
+3. `release:publish` tạo release (nếu chưa có) hoặc **bổ sung** vào release có sẵn, xoá file trùng tên rồi tải lại, kèm file băm của hệ điều hành đó. Không có `GITHUB_TOKEN` thì bước này tự bỏ qua và bản dựng vẫn thành công (file ở artifact của Codemagic).
+   Mỗi hệ điều hành ghi file băm riêng nên hai quy trình không ghi đè nhau.
+
+### Cách 2: thủ công (khi chưa có Codemagic, chỉ có Windows nếu làm trên Windows)
+
+```
+npm ci && npm test && npm run release:check
+npm run dist:win
+npm run smoke
+# Windows PowerShell (token lấy từ gh đã đăng nhập, không in ra):
+$env:GITHUB_TOKEN = (gh auth token); npm run release:publish -- ai-switch-vX.Y.Z; Remove-Item Env:GITHUB_TOKEN
+```
+Cùng đoạn mã với CI (đã có test): tạo release **tiền phát hành** nếu chưa có, hoặc bổ sung vào release có sẵn.
+
+### Giới hạn đã biết
+
+- **Chưa từng chạy trên Codemagic.** `codemagic.yaml` mới được viết, chưa kiểm tra bằng trình soạn YAML của Codemagic.
+- **macOS chưa từng được dựng.** `npm run dist:mac` chưa chạy lần nào; Claude Code trên macOS lưu token trong Keychain nên chưa hỗ trợ. Bản macOS (nếu dựng được) **chưa ký số/notarize**.
+- Bước smoke cần máy có màn hình để chụp cửa sổ; ở macOS đặt `ignore_failure` vì chưa biết có chạy được không.
 
 ## Việc chưa làm (cần thứ bên ngoài)
 

@@ -1,11 +1,17 @@
-# Build AI Switch (tools/ai-switch) trên Codemagic. Hiện chỉ có Windows (exe); macOS làm sau.
-# Chạy khi gắn thẻ  ai-switch-v<phiên bản>  (ví dụ ai-switch-v0.1.0), hoặc bấm "Start new build" trên Codemagic.
-# Bản này KHÔNG ký số: Windows SmartScreen sẽ cảnh báo lần đầu ("Thông tin thêm" -> "Vẫn chạy").
-# Khi có chứng chỉ ký mã Windows: thêm vào Codemagic, bỏ CSC_IDENTITY_AUTO_DISCOVERY và khai báo CSC_LINK / CSC_KEY_PASSWORD
-# trong nhóm biến của Codemagic, không ghi vào file này.
-# Bước "Tự kiểm tra bản đóng gói" cần máy có màn hình để chụp cửa sổ; nếu máy Codemagic không có, bước này sẽ thất bại và cần chuyển thành bước thủ công (xem docs/RELEASE.md).
-# Không có secret nào trong file này. Chưa được chạy thử trên Codemagic: kiểm tra bằng trình soạn YAML của Codemagic trước khi dùng.
-# macOS (sau này): thêm workflow dùng instance_type mac_mini_m2 và chạy "npm run dist:mac" (xem docs/HANDOVER.md).
+# Build AI Switch (tools/ai-switch) trên Codemagic: Windows (exe) và macOS (dmg, zip), rồi đưa lên GitHub Releases.
+# Chạy khi gắn thẻ  ai-switch-v<phiên bản>  (ví dụ ai-switch-v0.2.0), hoặc bấm "Start new build" trên Codemagic.
+# Hai quy trình cùng bổ sung file vào MỘT release theo thẻ, kèm SHA256SUMS.txt (xem tools/ai-switch/scripts/publish-release.js).
+#
+# Cần làm một lần (xem tools/ai-switch/docs/RELEASE.md):
+#   1. Thêm repo OneXApis/onex-tools vào Codemagic.
+#   2. Tạo nhóm biến BÍ MẬT tên  github_release  chứa GITHUB_TOKEN (quyền ghi "Contents" của repo này), rồi bỏ chú thích các dòng "groups" bên dưới.
+#      Không có GITHUB_TOKEN thì bước đưa lên Releases tự bỏ qua (bản dựng vẫn thành công, file nằm ở artifact của Codemagic).
+#
+# Các bản dựng KHÔNG ký số: Windows SmartScreen và macOS Gatekeeper sẽ cảnh báo lần đầu. Khi có chứng chỉ, khai báo trong nhóm biến của
+# Codemagic (CSC_LINK, CSC_KEY_PASSWORD và, với macOS, thông tin notarize), bỏ CSC_IDENTITY_AUTO_DISCOVERY; không ghi vào file này.
+# Không có secret nào trong file này. CHƯA từng chạy trên Codemagic: kiểm tra bằng trình soạn YAML của Codemagic trước khi dùng.
+# Bước "Tự kiểm tra bản đóng gói" cần máy có màn hình để chụp cửa sổ; nếu máy Codemagic không có, bước này thất bại
+# (ở macOS đã đặt ignore_failure để không chặn phát hành; xem docs/RELEASE.md).
 
 workflows:
   ai-switch-win:
@@ -13,6 +19,8 @@ workflows:
     instance_type: windows_x2
     max_build_duration: 40
     environment:
+      # groups:
+      #   - github_release
       node: 20.18.0
       vars:
         CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -38,5 +46,48 @@ workflows:
       - name: Tự kiểm tra bản đóng gói (mở ứng dụng với dữ liệu giả, đọc lại giao diện)
         script: npm run smoke
         working_directory: tools/ai-switch
+      - name: Đưa file cài lên GitHub Releases
+        script: npm run release:publish
+        working_directory: tools/ai-switch
     artifacts:
       - tools/ai-switch/dist/*.exe
+
+  ai-switch-mac:
+    name: AI Switch (macOS)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      # groups:
+      #   - github_release
+      node: 20.18.0
+      vars:
+        CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "ai-switch-v*"
+          include: true
+    scripts:
+      - name: Cài thư viện
+        script: npm ci
+        working_directory: tools/ai-switch
+      - name: Chạy test
+        script: npm test
+        working_directory: tools/ai-switch
+      - name: Kiểm tra phát hành (thẻ khớp phiên bản, có mục CHANGELOG)
+        script: npm run release:check
+        working_directory: tools/ai-switch
+      - name: Đóng gói macOS (dmg, zip; universal, chưa ký)
+        script: npm run dist:mac
+        working_directory: tools/ai-switch
+      - name: Tự kiểm tra bản đóng gói (CHƯA từng chạy trên macOS nên không chặn phát hành)
+        script: npm run smoke
+        working_directory: tools/ai-switch
+        ignore_failure: true
+      - name: Đưa file cài lên GitHub Releases
+        script: npm run release:publish
+        working_directory: tools/ai-switch
+    artifacts:
+      - tools/ai-switch/dist/*.dmg
+      - tools/ai-switch/dist/*.zip
