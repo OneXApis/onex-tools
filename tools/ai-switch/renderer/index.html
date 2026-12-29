@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Switch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>AI Switch</h1>
+  <nav id="tabs" role="tablist" aria-label="Công cụ"></nav>
+</header>
+<main>
+  <section id="accounts" aria-live="polite">
+    <div class="now" id="now"></div>
+    <div id="warn" class="warn" hidden></div>
+    <div class="bar">
+      <input id="newName" type="text" maxlength="64" placeholder="Tên để lưu (ví dụ: cong-ty, ca-nhan)" aria-label="Tên profile mới" autocomplete="off">
+      <button id="btnSave" class="primary">Lưu tài khoản đang đăng nhập</button>
+      <button id="btnSync" title="Cập nhật token của tài khoản đang dùng, tự tạo profile nếu là tài khoản mới">Tự lưu</button>
+    </div>
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="muted" hidden>Chưa có profile nào. Đăng nhập bằng CLI một lần, rồi bấm "Lưu tài khoản đang đăng nhập".</p>
+  </section>
+  <section id="sync" hidden>
+    <h2>Đồng bộ giao diện giữa hai máy</h2>
+    <p class="muted">Xuất status line, mod panel và theme ra một file, mang sang máy kia rồi nhập. File không chứa token, <code>settings.json</code> hay dữ liệu ticket. Đường dẫn thư mục người dùng được đổi theo từng máy.</p>
+    <div class="bar">
+      <button id="btnExport" class="primary">Xuất ra file</button>
+      <button id="btnImport">Nhập từ file</button>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

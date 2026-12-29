@@ -1,0 +1,15 @@
+{
+  "name": "ai-switch",
+  "version": "0.1.0",
+  "description": "Giao diện chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI và đồng bộ giao diện giữa hai máy",
+  "main": "main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}
