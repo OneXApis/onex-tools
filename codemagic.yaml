@@ -23,10 +23,13 @@ workflows:
           include: true
     scripts:
       - name: Cài thư viện
-        script: cd tools\ai-switch; npm ci
+        script: npm ci
+        working_directory: tools/ai-switch
       - name: Chạy test
-        script: cd tools\ai-switch; npm test
+        script: npm test
+        working_directory: tools/ai-switch
       - name: Đóng gói Windows (exe)
-        script: cd tools\ai-switch; npm run dist:win
+        script: npm run dist:win
+        working_directory: tools/ai-switch
     artifacts:
       - tools/ai-switch/dist/*.exe
