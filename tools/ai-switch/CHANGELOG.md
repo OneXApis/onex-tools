@@ -5,6 +5,9 @@
 ## Chưa phát hành
 
 ### Thêm
+- **Đăng nhập từ xa** (Claude Code): lấy liên kết đăng nhập để chủ tài khoản mở ở nơi khác rồi gửi lại mã; ứng dụng dán mã, hiện email và chỉ lưu sau khi người dùng xác nhận. Tắt được bằng `disableRemoteLogin` trong `policy.json`.
+- **Biểu tượng thương hiệu thật** của Claude, Codex (OpenAI) và Gemini ở thanh bên và tiêu đề trang.
+- **Responsive:** kiểm tra ở 10 kích thước từ 320 đến 2560 px; cửa sổ tối thiểu 320 px; thanh công cụ thành lưới ở màn hẹp, phần đầu cuộn cùng danh sách khi màn vừa hẹp vừa thấp; nút 44 px trên thiết bị cảm ứng.
 - Đưa file cài lên GitHub Releases từ CI (`npm run release:publish`), kèm `SHA256SUMS.txt`; thêm quy trình dựng macOS trong Codemagic.
 - README: hướng dẫn cài từ trang Releases, không cần clone hay build.
 - **Nhãn, ghi chú, ghim** cho từng tài khoản; **thư mục làm việc mặc định** (mở công cụ dòng lệnh ở đó) và "Mở trong thư mục khác…"; cột "dùng lần cuối" và nút sắp xếp theo tên / gần đây.
@@ -18,6 +21,7 @@
 - Quy trình Codemagic `ai-switch-cli-compat` + `scripts/check-cli-flags.js`: kiểm tra các tuỳ chọn của `claude` mà ứng dụng dựa vào.
 
 ### Sửa
+- Hộp thoại: đầu và chân cố định, chỉ phần thân cuộn (tiêu đề và nút luôn thấy, kể cả cửa sổ thấp).
 - Hết cảnh báo Node DEP0190 khi đọc phiên bản CLI; ô nhập đủ 44 px ở cửa sổ hẹp; thanh công cụ không còn xuống hàng lộn xộn.
 - File băm SHA256 tách theo hệ điều hành (`SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt`) để hai bản dựng không ghi đè nhau.
 

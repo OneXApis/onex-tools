@@ -16,6 +16,7 @@ const { buildReport, summarize } = require('./diagnostics');
 const { loadPolicy, policyPath } = require('./policy');
 const { checkUpdate, safeReleaseUrl } = require('./update');
 const { dueReminders, detectCswitchHook } = require('./watch');
+const { makeRemote, isAllowedLoginUrl } = require('./remote-login');
 
 const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
 const MSG = {
@@ -197,7 +198,17 @@ handle('login-start', (p, opts) => {
 handle('health-check', async (p, name) => { if (policy.disableHealthCheck) throw fail('policyOff', 'Quản trị viên đã tắt tính năng này.', {}); const r = await core.healthCheck(checkP(p), name); log.info('health-check', { p, state: r.state, reason: r.reason }); return r; });
 handle('login-status', (p, id) => core.pendingStatus(checkP(p), id));
 handle('login-save', (p, id, name, relogin) => { const r = core.pendingSave(checkP(p), id, name, !!relogin); log.info('login-save', { p, relogin: !!relogin }); return r; });
-handle('login-cancel', (p, id) => { core.pendingCancel(checkP(p), id); return true; });
+handle('login-cancel', (p, id) => { remote.cancel(id); core.pendingCancel(checkP(p), id); return true; });
+// Đăng nhập hộ: chủ tài khoản mở liên kết ở nơi khác rồi gửi lại mã. Liên kết và mã không bao giờ ghi nhật ký.
+// AI_SWITCH_REMOTE_FAKE (chỉ để kiểm thử, bị gỡ trong bản đóng gói): chạy một CLI giả thay cho claude.
+const remote = makeRemote(process.env.AI_SWITCH_REMOTE_FAKE ? { core, launch: (_argv, { env }) => spawn(process.execPath, [process.env.AI_SWITCH_REMOTE_FAKE], { env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }) } : { core });
+handle('login-remote-start', async (p, opts) => {
+  if (policy.disableRemoteLogin) throw fail('policyOff', 'Quản trị viên đã tắt tính năng này.', {});
+  const email = opts && typeof opts.email === 'string' ? opts.email.trim() : '';
+  const r = await remote.start(checkP(p), { email }); log.info('login-remote-start', { p, relogin: !!email }); return r;
+});
+handle('login-remote-code', (p, id, code) => { checkP(p); const r = remote.code(id, code); log.info('login-remote-code', { p }); return r; });
+handle('copy-link', url => { if (!isAllowedLoginUrl(url)) throw fail('noLink', 'Liên kết không hợp lệ.', {}); clipboard.writeText(String(url)); return true; });
 
 handle('ui-export', async lang => {
   const bundle = ui.exportBundle();
@@ -272,7 +283,7 @@ function runReminders() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: +process.env.AI_SWITCH_W || 1000, height: +process.env.AI_SWITCH_H || 700, minWidth: 420, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
+    width: +process.env.AI_SWITCH_W || 1000, height: +process.env.AI_SWITCH_H || 700, minWidth: 320, minHeight: 400, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   win.setMenuBarVisibility(false);
@@ -311,5 +322,5 @@ app.whenReady().then(() => {
   syncTray();
   setTimeout(runReminders, 5000); setInterval(runReminders, 6 * 3600 * 1000);
 });
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { quitting = true; try { remote.killAll(); } catch { /* đang thoát */ } });
 app.on('window-all-closed', () => { if (!(settings.tray && tray && !quitting)) app.quit(); });

@@ -80,11 +80,16 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 
 ## Tính năng cho nhóm (lớp thêm sau 0.2.0)
 - `core.js`: siêu dữ liệu riêng ở `<profile>/.meta.json` (nhãn, ghi chú, ghim, thư mục, dùng lần cuối; cswitch bỏ qua file này); thùng rác có hạn `<store>/.deleted-<ms>-<tên>` giữ 30 phút (`trashList/trashRestore`, dọn khi liệt kê và khi khởi động). Xoá và dọn trùng đều đi qua `removeProfileDir` nên đều hoàn tác được.
-- `policy.js`: quy tắc công ty đọc từ `%ProgramData%\AI Switch\policy.json` (macOS `/Library/Application Support/AI Switch/policy.json`, hoặc biến `AI_SWITCH_POLICY` khi thử). Khoá: `disableProviders` (không được tắt cả ba), `disableHealthCheck`, `lockLanguage`, `disableUpdateCheck`, `disableIssueButton`. File sai bị bỏ qua và ghi nhật ký. **Đây không phải ranh giới bảo mật**: người dùng có quyền ghi thư mục ứng dụng vẫn né được; chỉ là mặc định quản trị.
+- `policy.js`: quy tắc công ty đọc từ `%ProgramData%\AI Switch\policy.json` (macOS `/Library/Application Support/AI Switch/policy.json`, hoặc biến `AI_SWITCH_POLICY` khi thử). Khoá: `disableProviders` (không được tắt cả ba), `disableHealthCheck`, `lockLanguage`, `disableUpdateCheck`, `disableIssueButton`, `disableRemoteLogin`. File sai bị bỏ qua và ghi nhật ký. **Đây không phải ranh giới bảo mật**: người dùng có quyền ghi thư mục ứng dụng vẫn né được; chỉ là mặc định quản trị.
 - `update.js`: báo bản mới qua API phát hành công khai (chỉ khi người dùng bật); liên kết mở ra bị giới hạn trong repo này. Không tự cài.
 - `watch.js`: nhắc hết hạn (`dueReminders`) và phát hiện hook cswitch (`detectCswitchHook`). `main.js` giữ khay hệ thống, thông báo, cài đặt ứng dụng (`settings.json` trong userData: updateCheck, tray, notify, lang) và nút báo lỗi.
 - `scripts/check-cli-flags.js` + quy trình Codemagic `ai-switch-cli-compat` (đặt lịch trong giao diện Codemagic): kiểm tra các tuỳ chọn `claude` mà health check và đăng nhập dùng.
 - Cố ý **chưa làm:** hiển thị mức dùng/hạn mức theo tài khoản (cần sửa status line của người dùng, chỉ cập nhật khi tài khoản đó được dùng), hiển thị thanh toán (không có nguồn an toàn), tự cập nhật (cần ký số), tài khoản mặc định theo thư mục tự động (cần tích hợp shell), kiểm thử Playwright cho Electron, hướng dẫn lần đầu.
+
+## Đăng nhập từ xa và biểu tượng thương hiệu
+- `remote-login.js`: chạy `claude auth login` ẩn trong thư mục tạm của lần đăng nhập, lấy liên kết (chỉ nhận https của claude.ai, claude.com, anthropic.com), nhận mã qua stdin ("Paste code here if prompted"). Liên kết và mã **không bao giờ ghi nhật ký**; môi trường CLI được làm sạch trước khi đặt `CLAUDE_CONFIG_DIR`; phiên tự dọn sau 10 phút hoặc khi CLI thoát; thoát ứng dụng thì dừng mọi phiên. Cách hoạt động của lời nhắc dán mã chỉ đã được thử đến bước CLI in lời nhắc; **chưa từng hoàn tất đăng nhập thật bằng mã** (test dùng CLI giả `test/fake-claude-remote.js`).
+- Đây là nhận quyền truy cập tài khoản của người khác theo cách có chủ đích: giao diện nêu rõ cảnh báo và email trước khi lưu. Đừng bỏ bước xác nhận.
+- **Biểu tượng thương hiệu** (`renderer/icons.js`, `BRAND`): Claude và Gemini lấy từ Simple Icons (CC0), Codex (OpenAI) từ Lobe Icons (MIT; Simple Icons đã gỡ logo OpenAI). Nhãn hiệu thuộc chủ sở hữu; chỉ dùng để nhận diện công cụ được điều khiển, ứng dụng **không liên kết hay được bảo trợ** bởi Anthropic, OpenAI hay Google. Nếu chủ nhãn hiệu yêu cầu, thay bằng biểu tượng trung tính (đường vẽ cũ nằm trong lịch sử git).
 
 ## Thiết kế giao diện (từ bản redesign)
 

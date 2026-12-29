@@ -38,7 +38,7 @@ h2{font-size:16px;margin:4px 0 6px;font-weight:600}h3{font-size:15px;margin:0 0 
 .now{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;min-width:0}
 .now b{color:var(--text);font-weight:600;overflow-wrap:anywhere}
 .now .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}.now.on .dot{background:var(--ok)}
-.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 560px;justify-content:flex-end}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 600px;justify-content:flex-end}
 .loginwrap{flex:none;padding:12px 24px;border-bottom:1px solid var(--line);max-height:45vh;overflow:auto;background:var(--bg)}
 main.scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 16px 24px}
 main:focus{outline:none}
@@ -113,9 +113,15 @@ input:hover{border-color:var(--text)}input[aria-invalid=true]{border-color:var(-
 .menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:36px;padding:0 10px;border:0;border-radius:7px;background:transparent;cursor:pointer}
 .menu button:hover,.menu button:focus-visible{background:var(--s3)}
 .menu button.danger{color:var(--bad)}.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
-dialog{background:var(--s2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:18px 20px;max-width:min(520px,92vw);box-shadow:0 14px 44px rgba(0,0,0,.45)}
+dialog{background:var(--s2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:0;max-width:min(520px,92vw);max-height:calc(100vh - 32px);overflow:hidden;box-shadow:0 14px 44px rgba(0,0,0,.45)}
+/* Hộp thoại: đầu và chân cố định, chỉ phần thân cuộn, để tiêu đề và nút luôn thấy. */
+dialog[open]{display:flex;flex-direction:column}
+dialog>form{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;margin:0}
+.dhead{flex:none;padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+.dbody{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 20px;overscroll-behavior:contain}
+.dfoot{flex:none;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--line);background:var(--s2)}
 dialog::backdrop{background:rgba(0,0,0,.55)}
-dialog h2{margin:0 0 8px;font-size:17px}
+dialog h2{margin:0;font-size:17px}
 #dlgBody{color:var(--muted);margin-bottom:10px;max-height:40vh;overflow:auto;overflow-wrap:anywhere}#dlgBody ul{margin:6px 0;padding-left:20px}
 .check{display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0}.check input{width:18px;height:18px}
 .btn.danger-solid{background:var(--bad);color:var(--on);border-color:transparent;font-weight:600}
@@ -139,5 +145,25 @@ dialog h2{margin:0 0 8px;font-size:17px}
 .login .alt{margin-top:8px}
 
 dialog.wide{width:min(760px,94vw);max-width:none}
-#diagText{max-height:50vh;overflow:auto;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0 0;font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+#diagText{background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0 0;font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
 .note.info{border-left-color:var(--ink)}
+/* Màn hẹp: thanh công cụ thành lưới hai cột (ô tìm và nút chính chiếm cả hàng), đỡ tốn chiều cao. */
+@media (max-width:560px){
+  .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;flex:1 1 100%;width:100%}
+  .tools .search{grid-column:1 / -1}
+  .tools .btn{justify-content:center;min-width:0;white-space:normal;text-align:center}
+  .rail{width:56px}
+}
+/* Vừa hẹp vừa thấp (điện thoại ngang, cửa sổ nhỏ): phần đầu cuộn cùng danh sách để không chiếm hết màn hình. */
+@media (max-width:560px) and (max-height:720px),(max-height:480px){
+  .content{overflow-y:auto;overflow-x:hidden}
+  .head{position:static}
+  main.scroll{overflow:visible;flex:none}
+}
+/* Cảm ứng (máy tính bảng, màn hình cảm ứng): mục tiêu bấm tối thiểu 44 px ở mọi độ rộng. */
+@media (pointer:coarse){
+  .btn,.seg button,.menu button,input[type=text],input[type=search]{min-height:44px}
+  .btn.sq{width:44px}
+}
+.btn svg{flex:none}
+h1#pageTitle{display:flex;align-items:center;gap:10px}h1#pageTitle svg{flex:none}
