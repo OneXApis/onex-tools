@@ -104,6 +104,25 @@ function makeCore(home = os.homedir(), env = process.env) {
     return null;
   }
 
+  // Đánh giá ngoại tuyến: không gọi mạng (làm mới token sẽ xoay refresh token và có thể làm hỏng bản của CLI).
+  // 'relogin' = chắc chắn thiếu/hỏng; 'check' = lưu quá lâu nên có thể đã hết hạn; 'ok' = chưa thấy vấn đề.
+  const STALE_DAYS = 30;
+  function credHealth(p, d, live) {
+    const file = j(d, { claude: 'credentials.json', codex: 'auth.json', gemini: 'oauth_creds.json' }[p]);
+    let c; try { c = readJson(file); } catch { return { state: 'relogin', reason: exists(file) ? 'corrupt' : 'missing' }; }
+    const o = (p === 'claude' && c.claudeAiOauth) || c;
+    let refresh, exp = null;
+    if (p === 'claude') { refresh = o.refreshToken; exp = o.expiresAt || null; }
+    else if (p === 'codex') { if (c.OPENAI_API_KEY && !c.tokens) return { state: 'ok', reason: 'apikey' }; refresh = c.tokens && c.tokens.refresh_token; const jp = jwtPayload(c.tokens && c.tokens.id_token); exp = jp.exp ? jp.exp * 1000 : null; }
+    else { refresh = c.refresh_token; exp = c.expiry_date || null; }
+    if (!refresh) return { state: 'relogin', reason: 'noRefresh', expiresAt: exp };
+    if (!live) {
+      const at = syncedAt(d);
+      if (at && now() - at > STALE_DAYS * 86400) return { state: 'check', reason: 'stale', expiresAt: exp, days: Math.floor((now() - at) / 86400) };
+    }
+    return { state: 'ok', reason: 'ok', expiresAt: exp };
+  }
+
   function list(p) {
     const prov = P(p), act = activeProfile(p);
     const out = [];
@@ -111,10 +130,28 @@ function makeCore(home = os.homedir(), env = process.env) {
       for (const e of fs.readdirSync(prov.store, { withFileTypes: true })) {
         if (!e.isDirectory() || e.name.startsWith('.')) continue;
         const d = j(prov.store, e.name), m = metaOf(p, d);
-        out.push({ name: e.name, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv });
+        out.push({ name: e.name, health: credHealth(p, d, e.name === act), id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv });
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // Nhóm các profile cùng một tài khoản (cùng mã). Giữ bản đang dùng, nếu không thì bản lưu mới nhất.
+  function dupPlan(p) {
+    const groups = new Map();
+    for (const e of list(p)) if (e.id) { if (!groups.has(e.id)) groups.set(e.id, []); groups.get(e.id).push(e); }
+    const plan = [];
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const keep = g.slice().sort((x, y) => (y.active - x.active) || (y.syncedAt - x.syncedAt) || x.name.localeCompare(y.name))[0];
+      plan.push({ keep: keep.name, email: keep.email, remove: g.filter(x => x !== keep).map(x => x.name) });
+    }
+    return plan;
+  }
+  function dedupe(p) {
+    const plan = dupPlan(p), removed = [];
+    for (const g of plan) for (const n of g.remove) { fs.rmSync(pdir(p, n), { recursive: true, force: true }); removed.push(n); }
+    return { removed };
   }
 
   function writeMeta(p, d, a) {
@@ -126,6 +163,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const prov = P(p), a = prov.account();
     if (!a) throw fail('notLoggedIn', 'Chưa đăng nhập ' + prov.label + ' trên máy này. Hãy đăng nhập bằng CLI trước.', { label: prov.label });
+    for (const e of list(p)) if (e.id === a.id && e.name !== name) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name });
     const d = pdir(p, name);
     for (const [pf, src] of Object.entries(prov.files)) if (exists(src)) copyFile(src, j(d, pf));
     writeMeta(p, d, a); touch(d);
@@ -224,9 +262,17 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
   function pendingStatus(p, id) { const a = pendingAccount(p, id); return a ? { email: a.email, plan: a.plan } : null; }
   function pendingCancel(p, id) { fs.rmSync(pendingDir(p, id), { recursive: true, force: true }); }
-  function pendingSave(p, id, name) {
+  function pendingSave(p, id, name, relogin) {
     checkName(name);
     const a = pendingAccount(p, id); if (!a) throw fail('noNewLogin', 'Chưa thấy đăng nhập mới. Hãy hoàn tất đăng nhập ở cửa sổ đã mở.');
+    if (relogin) {
+      const d0 = pdir(p, name); if (!exists(d0)) throw fail('noProfile', `Không có profile '${name}'`, { name });
+      const old = metaOf(p, d0);
+      if (old.id !== a.id) throw fail('wrongAccount', `Bạn đã đăng nhập tài khoản khác (${a.email}). Hãy đăng nhập đúng tài khoản ${old.email}.`, { got: a.email, want: old.email });
+      copyFile(j(pendingDir(p, id), p === 'claude' ? '.credentials.json' : 'auth.json'), j(d0, p === 'claude' ? 'credentials.json' : 'auth.json'));
+      writeMeta(p, d0, a); touch(d0); pendingCancel(p, id);
+      return { name, email: a.email };
+    }
     for (const e of list(p)) { const m = metaOf(p, pdir(p, e.name)); if (m.id === a.id) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name }); }
     const d = pdir(p, name); if (exists(d)) throw fail('exists', `Profile '${name}' đã tồn tại`, { name });
     const src = pendingDir(p, id);
@@ -246,7 +292,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     }
   }
 
-  return { providers, current, list, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
+  return { providers, current, list, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
 }
 
 module.exports = { makeCore, NAME_RE };

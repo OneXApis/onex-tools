@@ -73,7 +73,7 @@ test('chưa đăng nhập: save báo lỗi rõ ràng', () => {
 test('đổi tên và xoá', () => {
   const { home, core } = setup();
   loginClaude(home, 'u1', 'a@x.com', 'T');
-  core.save('claude', 'a'); core.save('claude', 'b');
+  core.save('claude', 'a'); loginClaude(home, 'u2', 'b@x.com', 'T2'); core.save('claude', 'b');
   assert.throws(() => core.rename('claude', 'a', 'b'), /đã tồn tại/);
   core.rename('claude', 'a', 'c');
   core.remove('claude', 'b');
@@ -154,4 +154,62 @@ test('đăng nhập mới (codex) và dọn thư mục tạm quá hạn', () => 
   const old = core.pendingStart('codex'); const t = (Date.now() - 48 * 3600 * 1000) / 1000;
   fs.utimesSync(old.dir, t, t); core.pendingSweep();
   assert.ok(!fs.existsSync(old.dir));
+});
+
+test('lưu trùng: cùng một tài khoản không được lưu thành hai tên; gom và dọn bản trùng', () => {
+  const { home, core } = setup();
+  loginClaude(home, 'same', 'p@x.com', 'T1');
+  core.save('claude', 'a');
+  assert.throws(() => core.save('claude', 'b'), /đã được lưu thành 'a'/);
+  core.save('claude', 'a');                                   // cùng tên: cập nhật, không lỗi
+  // tạo bản trùng như công cụ dòng lệnh cũ từng làm (hai thư mục, cùng mã tài khoản)
+  fs.cpSync(path.join(home, '.claude-profiles', 'a'), path.join(home, '.claude-profiles', 'b'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude-profiles', 'b', '.synced'), '1');   // b cũ hơn
+  loginClaude(home, 'other', 'o@x.com', 'T2'); core.save('claude', 'o');
+  loginClaude(home, 'same', 'p@x.com', 'T1');
+  const plan = core.dupPlan('claude');
+  assert.deepStrictEqual(plan.map(g => [g.keep, g.remove]), [['a', ['b']]]);     // giữ bản đang dùng
+  assert.deepStrictEqual(core.dedupe('claude').removed, ['b']);
+  assert.deepStrictEqual(core.list('claude').map(x => x.name), ['a', 'o']);
+  assert.deepStrictEqual(core.dupPlan('claude'), []);
+});
+
+test('dọn trùng giữ bản mới nhất khi không bản nào đang dùng', () => {
+  const { home, core } = setup();
+  loginClaude(home, 'same', 'p@x.com', 'T1'); core.save('claude', 'cu');
+  fs.cpSync(path.join(home, '.claude-profiles', 'cu'), path.join(home, '.claude-profiles', 'moi'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude-profiles', 'cu', '.synced'), '100');
+  fs.writeFileSync(path.join(home, '.claude-profiles', 'moi', '.synced'), '999');
+  loginClaude(home, 'khac', 'k@x.com', 'T9');                                  // đang dùng tài khoản khác
+  assert.deepStrictEqual(core.dupPlan('claude').map(g => g.keep), ['moi']);
+});
+
+test('sức khoẻ đăng nhập: báo cần đăng nhập lại khi thiếu/hỏng, cảnh báo khi lưu quá lâu, không lộ token', () => {
+  const { home, core } = setup();
+  const cred = (email, uuid, extra) => { w(path.join(home, '.claude', '.credentials.json'), { claudeAiOauth: { accessToken: 'ACCESS_SECRET', refreshToken: 'REFRESH_SECRET', expiresAt: Date.now() + 3600e3, ...extra } }); w(path.join(home, '.claude.json'), { oauthAccount: { accountUuid: uuid, emailAddress: email } }); };
+  cred('a@x.com', 'ua'); core.save('claude', 'ok');
+  cred('b@x.com', 'ub'); core.save('claude', 'cu');
+  cred('c@x.com', 'uc', { refreshToken: undefined }); core.save('claude', 'thieu');
+  cred('d@x.com', 'ud'); core.save('claude', 'hong');
+  fs.writeFileSync(path.join(home, '.claude-profiles', 'hong', 'credentials.json'), '{khong phai json');
+  fs.writeFileSync(path.join(home, '.claude-profiles', 'cu', '.synced'), String(Math.floor(Date.now() / 1000) - 45 * 86400));
+  cred('z@x.com', 'uz');                                           // đang dùng một tài khoản khác
+  const h = Object.fromEntries(core.list('claude').map(x => [x.name, x.health]));
+  assert.strictEqual(h.ok.state, 'ok');
+  assert.deepStrictEqual([h.cu.state, h.cu.reason, h.cu.days], ['check', 'stale', 45]);
+  assert.deepStrictEqual([h.thieu.state, h.thieu.reason], ['relogin', 'noRefresh']);
+  assert.deepStrictEqual([h.hong.state, h.hong.reason], ['relogin', 'corrupt']);
+  const out = JSON.stringify(core.list('claude'));
+  assert.ok(!out.includes('ACCESS_SECRET') && !out.includes('REFRESH_SECRET'));
+});
+
+test('đăng nhập lại: ghi đè đúng profile, từ chối khi đăng nhập nhầm tài khoản', () => {
+  const { home, core } = setup();
+  loginClaude(home, 'u1', 'a@x.com', 'OLD'); core.save('claude', 'a');
+  const mk = (uuid, email, tok) => { const { id, dir } = core.pendingStart('claude'); w(path.join(dir, '.credentials.json'), { tok }); w(path.join(dir, '.claude.json'), { oauthAccount: { accountUuid: uuid, emailAddress: email } }); return id; };
+  assert.throws(() => core.pendingSave('claude', mk('u2', 'khac@x.com', 'X'), 'a', true), /tài khoản khác/);
+  assert.strictEqual(r(path.join(home, '.claude-profiles', 'a', 'credentials.json')).tok, 'OLD');   // không bị ghi đè
+  core.pendingSave('claude', mk('u1', 'a@x.com', 'NEW'), 'a', true);
+  assert.strictEqual(r(path.join(home, '.claude-profiles', 'a', 'credentials.json')).tok, 'NEW');
+  assert.throws(() => core.pendingSave('claude', mk('u1', 'a@x.com', 'N2'), 'khong-co', true), /Không có profile/);
 });

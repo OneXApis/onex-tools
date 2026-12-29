@@ -10,8 +10,8 @@ const { fail } = require('./errors');
 
 const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
 const MSG = {
-  vi: { cancel: 'Huỷ', del: 'Xoá', delMsg: n => `Xoá profile '${n}'?`, delDetail: 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.', saveTitle: 'Lưu cấu hình giao diện', openTitle: 'Chọn file cấu hình giao diện', imp: 'Nhập', setSl: 'Đặt cả status line nếu chưa có', impMsg: (n, th) => `Ghi ${n} file vào thư mục .claude${th ? ' và đặt theme ' + th : ''}?`, impDetail: 'File cũ sẽ được sao lưu với đuôi .bak-<thời gian>.' },
-  en: { cancel: 'Cancel', del: 'Delete', delMsg: n => `Delete profile '${n}'?`, delDetail: "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.", saveTitle: 'Save appearance settings', openTitle: 'Choose an appearance settings file', imp: 'Import', setSl: 'Also set the status line if none exists', impMsg: (n, th) => `Write ${n} files into the .claude folder${th ? ' and set the theme to ' + th : ''}?`, impDetail: 'Old files are backed up with a .bak-<time> suffix.' },
+  vi: { cancel: 'Huỷ', del: 'Xoá', delMsg: n => `Xoá profile '${n}'?`, dedupe: 'Dọn bản trùng', dedupeMsg: n => `Xoá ${n} bản lưu trùng?`, dedupeLine: (e, k, r) => `${e}: giữ '${k}', xoá ${r}`, delDetail: 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.', saveTitle: 'Lưu cấu hình giao diện', openTitle: 'Chọn file cấu hình giao diện', imp: 'Nhập', setSl: 'Đặt cả status line nếu chưa có', impMsg: (n, th) => `Ghi ${n} file vào thư mục .claude${th ? ' và đặt theme ' + th : ''}?`, impDetail: 'File cũ sẽ được sao lưu với đuôi .bak-<thời gian>.' },
+  en: { cancel: 'Cancel', del: 'Delete', delMsg: n => `Delete profile '${n}'?`, dedupe: 'Remove duplicates', dedupeMsg: n => `Delete ${n} duplicate saved copies?`, dedupeLine: (e, k, r) => `${e}: keep '${k}', delete ${r}`, delDetail: "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.", saveTitle: 'Save appearance settings', openTitle: 'Choose an appearance settings file', imp: 'Import', setSl: 'Also set the status line if none exists', impMsg: (n, th) => `Write ${n} files into the .claude folder${th ? ' and set the theme to ' + th : ''}?`, impDetail: 'Old files are backed up with a .bak-<time> suffix.' },
 };
 const L = lang => MSG[lang === 'en' ? 'en' : 'vi'];
 if (process.env.AI_SWITCH_HOME) app.setPath('userData', path.join(HOME, '.electron-data'));   // kiểm thử: không đụng cài đặt thật
@@ -41,15 +41,12 @@ function claudeRunning() {
 handle('providers', () => PROVIDERS.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv })));
 handle('overview', async p => { checkP(p); return { current: core.current(p), profiles: core.list(p), claudeRunning: p === 'claude' && await claudeRunning() }; });
 handle('save', (p, name) => core.save(checkP(p), name));
+handle('dedupe-plan', p => core.dupPlan(checkP(p)));
+handle('dedupe', p => core.dedupe(checkP(p)));
 handle('use', (p, name) => core.use(checkP(p), name));
 handle('sync', p => core.sync(checkP(p)));
 handle('rename', (p, a, b) => core.rename(checkP(p), a, b));
-handle('remove', async (p, name, lang) => {
-  checkP(p); core.checkName(name); const S = L(lang);
-  const r = await dialog.showMessageBox(win, { type: 'warning', buttons: [S.cancel, S.del], defaultId: 0, cancelId: 0, message: S.delMsg(name), detail: S.delDetail });
-  if (r.response !== 1) return { cancelled: true };
-  core.remove(p, name); return { cancelled: false };
-});
+handle('remove', (p, name) => { checkP(p); core.checkName(name); core.remove(p, name); return { cancelled: false }; });
 
 // Mở cửa sổ terminal chạy một lệnh cố định (không bao giờ ghép chuỗi từ người dùng).
 function openTerminal(prov, cmdline, env) {
@@ -87,13 +84,13 @@ handle('login-start', p => {
   if (process.env.AI_SWITCH_FAKE_LOGIN && process.env.AI_SWITCH_HOME) {   // chỉ để kiểm thử giao diện
     setTimeout(() => {
       const w = (f, o) => fs.writeFileSync(path.join(dir, f), JSON.stringify(o));
-      if (p === 'claude') { w('.credentials.json', { t: 'x' }); w('.claude.json', { oauthAccount: { accountUuid: 'fake-new', emailAddress: process.env.AI_SWITCH_FAKE_LOGIN, planDisplayName: 'Pro' } }); }
+      if (p === 'claude') { w('.credentials.json', { claudeAiOauth: { accessToken: 'x', refreshToken: 'r', expiresAt: Date.now() + 3600e3 } }); w('.claude.json', { oauthAccount: { accountUuid: process.env.AI_SWITCH_FAKE_UUID || 'fake-new', emailAddress: process.env.AI_SWITCH_FAKE_LOGIN, planDisplayName: 'Pro' } }); }
     }, 1500);
   }
   return { id, manual: false };
 });
 handle('login-status', (p, id) => core.pendingStatus(checkP(p), id));
-handle('login-save', (p, id, name) => core.pendingSave(checkP(p), id, name));
+handle('login-save', (p, id, name, relogin) => core.pendingSave(checkP(p), id, name, !!relogin));
 handle('login-cancel', (p, id) => { core.pendingCancel(checkP(p), id); return true; });
 
 handle('ui-export', async lang => {
@@ -104,20 +101,21 @@ handle('ui-export', async lang => {
   return { cancelled: false, file: r.filePath, count: Object.keys(bundle.files).length };
 });
 
-handle('ui-import', async lang => {
-  const S = L(lang);
-  const r = await dialog.showOpenDialog(win, { title: S.openTitle, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+// Nhập giao diện gồm hai bước: chọn file (hộp chọn file của hệ điều hành) rồi xác nhận trong ứng dụng.
+let pendingImport = null;
+handle('ui-import-pick', async lang => {
+  const r = await dialog.showOpenDialog(win, { title: L(lang).openTitle, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
   if (r.canceled || !r.filePaths[0]) return { cancelled: true };
   if (fs.statSync(r.filePaths[0]).size > 2 * 1024 * 1024) throw fail('tooBig', 'File quá lớn');
   const bundle = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
   const plan = ui.plan(bundle);
-  const ask = await dialog.showMessageBox(win, {
-    type: 'question', buttons: [S.cancel, S.imp], defaultId: 0, cancelId: 0, checkboxLabel: S.setSl, checkboxChecked: false,
-    message: S.impMsg(plan.files.length, plan.theme),
-    detail: plan.files.join('\n') + '\n\n' + S.impDetail,
-  });
-  if (ask.response !== 1) return { cancelled: true };
-  return { cancelled: false, ...ui.importBundle(bundle, { setStatusLine: ask.checkboxChecked }) };
+  pendingImport = { id: require('crypto').randomBytes(6).toString('hex'), bundle };
+  return { cancelled: false, id: pendingImport.id, files: plan.files, theme: plan.theme };
+});
+handle('ui-import-apply', (id, setStatusLine) => {
+  if (!pendingImport || pendingImport.id !== id) throw fail('badSession', 'Mã phiên đăng nhập không hợp lệ');
+  const b = pendingImport.bundle; pendingImport = null;
+  return ui.importBundle(b, { setStatusLine: !!setStatusLine });
 });
 
 function createWindow() {
