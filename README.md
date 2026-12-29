@@ -7,7 +7,7 @@ Các công cụ nhỏ của team OneX, mở cho mọi người dùng (giấy ph�
 | [claude-switch](tools/claude-switch/README.md) | Lưu và chuyển nhanh giữa nhiều tài khoản Claude Code, không cần login lại (Windows, macOS, Linux) |
 | [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, báo tài khoản nào cần đăng nhập lại, đăng nhập tài khoản mới chỉ một lần bấm (Windows; macOS chưa có bản dựng sẵn). **Tải bản cài ở [Releases](https://github.com/OneXApis/onex-tools/releases), không cần clone hay build** |
 
-Quy ước: tool không chứa secret, không đụng vào repo sản phẩm, có README riêng.
+Quy ước: tool không chứa secret, không đụng vào repo sản phẩm, có README riêng. Tool mới theo [chuẩn xây dựng tool](docs/TOOL-STANDARD.md) (kiến trúc lõi + CLI + GUI, kiểm thử, phát hành, đa nền tảng).
 
 ## Tải bản cài sẵn (không cần clone, không cần build)
 
