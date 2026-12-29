@@ -17,7 +17,7 @@ Tool có giao diện (hiện là [ai-switch](tools/ai-switch/README.md)) đượ
 
 - **claude-switch** (`cswitch`, `cc`): dòng lệnh (PowerShell/bash), chạy cả Linux và máy chủ không có giao diện; có hook tự lưu token và tự chuyển tài khoản khi hết limit.
 - **ai-switch**: ứng dụng desktop (Windows; macOS chưa dựng được); thêm kiểm tra hạn đăng nhập, đăng nhập một lần bấm, nhãn/ghim/hoàn tác xoá, hỗ trợ cả Codex và Gemini CLI.
-- Hai tool **dùng chung kho profile `~/.claude-profiles`**, nên có thể dùng song song. Nếu bật hook `cswitch sync`, ai-switch sẽ cảnh báo vì hai bên cùng ghi vào kho đó. Việc gộp thành một tool (lõi dùng chung, có cả CLI và giao diện) đang được cân nhắc.
+- Hai tool **dùng chung kho profile `~/.claude-profiles`**, nên có thể dùng song song. Nếu bật hook `cswitch sync`, ai-switch sẽ cảnh báo vì hai bên cùng ghi vào kho đó. ai-switch nay có cả dòng lệnh `aisw` (cùng lõi và cùng kho profile, chạy cả máy chủ không có giao diện); mục tiêu là `aisw` thay dần `cswitch`. Hiện `cswitch` vẫn giữ để dùng hook tự lưu token và tự chuyển khi hết limit, những phần `aisw` chưa có.
 
 ## Cài nhanh bằng Claude
 

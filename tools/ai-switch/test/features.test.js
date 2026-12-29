@@ -155,3 +155,25 @@ test('thùng rác: hai lần xoá cùng tên liên tiếp (cùng mili giây) kh�
     assert.strictEqual(tr[0].email, 'moi@x.vn', 'bản mới nhất phải đứng đầu');
   } finally { Date.now = realNow; }
 });
+
+test('token xoay trong thư mục riêng (side/) được chép ngược về profile; bản cũ/hỏng/không có refresh token thì không', () => {
+  const home = mk('aisw-sd-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn');
+  const pd = path.join(home, '.claude-profiles', 'a'), sf = path.join(pd, 'side', '.credentials.json'), pf = path.join(pd, 'credentials.json');
+  const cred = rt => JSON.stringify({ claudeAiOauth: { accessToken: 'x', refreshToken: rt, expiresAt: 1, refreshTokenExpiresAt: Date.now() + 27 * 864e5 } });
+  const setTime = (f, secs) => { const t = new Date(Date.now() + secs * 1000); fs.utimesSync(f, t, t); };
+  fs.mkdirSync(path.dirname(sf), { recursive: true });
+  fs.writeFileSync(sf, cred('XOAY-1')); setTime(sf, 60);
+  assert.strictEqual(core.list('claude')[0].name, 'a');
+  assert.ok(fs.readFileSync(pf, 'utf8').includes('XOAY-1'), 'bản mới hơn ở side phải được chép về');
+  // cũ hơn: không chép
+  fs.writeFileSync(sf, cred('CU')); setTime(sf, -600); core.list('claude');
+  assert.ok(!fs.readFileSync(pf, 'utf8').includes('CU'));
+  // hỏng hoặc thiếu refresh token: không chép dù mới hơn
+  fs.writeFileSync(sf, '{hỏng'); setTime(sf, 120); core.list('claude');
+  assert.ok(fs.readFileSync(pf, 'utf8').includes('XOAY-1'));
+  fs.writeFileSync(sf, JSON.stringify({ claudeAiOauth: { accessToken: 'x' } })); setTime(sf, 180); core.list('claude');
+  assert.ok(fs.readFileSync(pf, 'utf8').includes('XOAY-1'));
+  // use() cũng chép trước khi áp profile lên tài khoản chính
+  fs.writeFileSync(sf, cred('XOAY-2')); setTime(sf, 240); core.use('claude', 'a');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(home, '.claude', '.credentials.json'), 'utf8')).claudeAiOauth.refreshToken === 'XOAY-2');
+});
