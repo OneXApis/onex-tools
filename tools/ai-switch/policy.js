@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const KNOWN = ['claude', 'codex', 'gemini'];
-const DEFAULT = Object.freeze({ disableProviders: [], disableHealthCheck: false, lockLanguage: null, disableUpdateCheck: false, disableIssueButton: false });
+const DEFAULT = Object.freeze({ disableProviders: [], disableHealthCheck: false, lockLanguage: null, disableUpdateCheck: false, disableIssueButton: false, disableRemoteLogin: false });
 
 function policyPath(platform, env) {
   if (env.AI_SWITCH_POLICY) return env.AI_SWITCH_POLICY;
@@ -30,7 +30,7 @@ function loadPolicy(file) {
       else out.problems.push('disableProviders: chỉ nhận ' + KNOWN.join(', '));
     } else if (k === 'lockLanguage') {
       if (v === 'vi' || v === 'en' || v === null) out.policy.lockLanguage = v; else out.problems.push("lockLanguage: 'vi', 'en' hoặc null");
-    } else if (k === 'disableHealthCheck' || k === 'disableUpdateCheck' || k === 'disableIssueButton') {
+    } else if (k === 'disableHealthCheck' || k === 'disableUpdateCheck' || k === 'disableIssueButton' || k === 'disableRemoteLogin') {
       if (typeof v === 'boolean') out.policy[k] = v; else out.problems.push(k + ': true hoặc false');
     } else out.problems.push('khoá lạ: ' + k);
   }

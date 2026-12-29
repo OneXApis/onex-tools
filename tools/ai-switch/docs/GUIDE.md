@@ -54,6 +54,14 @@ Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn m�
 - **Nhắc trước khi đăng nhập hết hạn:** thông báo của hệ điều hành khi một tài khoản còn ≤ 3 ngày hoặc đã hết hạn. Mặc định bật.
 - **Báo lỗi trên GitHub:** chép báo cáo chẩn đoán (đã che) và mở trang tạo issue; bạn dán và đọc lại trước khi gửi.
 
+## Đăng nhập hộ / máy không có trình duyệt
+Dùng khi chủ tài khoản không ngồi ở máy này (hoặc máy này không có trình duyệt):
+1. "Thêm tài khoản mới" (hoặc "Đăng nhập lại" ở một tài khoản), rồi bấm **"Đăng nhập hộ / máy không có trình duyệt"**.
+2. Gửi **liên kết** cho chủ tài khoản. Họ đăng nhập và sao chép **mã** hiện ra.
+3. Dán mã vào ô, bấm "Hoàn tất", xem email rồi xác nhận lưu.
+
+Cần biết: máy này sẽ nhận quyền truy cập tài khoản đó, nên chỉ làm khi chủ tài khoản biết và đồng ý (hoặc là tài khoản của chính bạn ở máy khác). Liên kết dùng được khoảng 10 phút và một lần; đừng đăng liên kết hoặc mã nơi công khai. Hiện chỉ hỗ trợ Claude Code. Quản trị viên có thể tắt tính năng này (`disableRemoteLogin`).
+
 ## Tài khoản trùng
 
 Nếu thấy chữ "Cũng lưu thành: …" thì cùng một tài khoản đang được lưu dưới nhiều tên. Bấm **Dọn bản trùng**, ứng dụng giữ bản đang dùng (hoặc mới nhất) và hỏi xác nhận trước khi xoá.

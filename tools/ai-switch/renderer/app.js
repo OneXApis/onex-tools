@@ -187,7 +187,7 @@ function fillStatic() {
   const prov = providers.find(x => x.id === cur);
   const h = $('hint'); h.hidden = !(prov && cur === 'gemini'); h.textContent = cur === 'gemini' ? t('hint.gemini') : '';
   $('empty1').textContent = prov ? t('empty.1', { name: prov.label }) : '';
-  $('pageTitle').textContent = cur === 'ui' ? t('tabs.sync') : prov ? prov.label : '';
+  const pt = $('pageTitle'); pt.textContent = ''; if (prov && PROV_ICON[prov.id]) pt.append(window.icon(PROV_ICON[prov.id], 26), ' '); pt.append(cur === 'ui' ? t('tabs.sync') : prov ? prov.label : '');
 }
 
 async function select(id) {
@@ -427,7 +427,7 @@ function stopLogin(cancelRemote = true) {
   $('login').textContent = ''; $('loginWrap').hidden = true; $('btnAdd').disabled = false;
 }
 function loginPanel(...kids) { const l = $('login'); l.textContent = ''; l.append(...kids); $('loginWrap').hidden = false; }
-function rerenderLogin() { const s = loginState; if (s) showWaiting(s.p, s.manual, s.relogin); }
+function rerenderLogin() { const s = loginState; if (s) { if (s.remote) showRemote(); else showWaiting(s.p, s.manual, s.relogin); } }
 function showWaiting(p, manual, relogin) {
   const prov = providers.find(x => x.id === p);
   const legacy = !!(loginState && loginState.legacy), stepKey = legacy ? 'legacy' : p;
@@ -440,7 +440,52 @@ function showWaiting(p, manual, relogin) {
     el('div', { class: 'bar' },
       manual ? btn('check', t('login.finished'), 'pri', { onclick: async e => { const r = await run(window.api.sync(p), '', e.currentTarget); if (r) { stopLogin(false); toast(r.action === 'skipped' ? t('login.nonew') : t('toast.savedSync', { name: r.name })); refresh(); } } }) : '',
       loginState && loginState.slow && p === 'claude' && !legacy ? btn('', t('login.alt'), 'ghost', { onclick: e => startLogin(e.currentTarget, relogin ? { name: relogin.name, email: relogin.email } : null, true) }) : '',
+      p === 'claude' && !manual && !legacy && !policy.disableRemoteLogin ? btn('', t('remote.btn'), 'ghost', { onclick: e => startRemote(e.currentTarget, relogin ? { name: relogin.name, email: relogin.email } : null) }) : '',
       btn('', t('act.cancel'), '', { onclick: () => stopLogin() })));
+}
+// ---- Đăng nhập hộ: chủ tài khoản mở liên kết ở nơi khác rồi gửi lại mã; máy này dán mã, xem email rồi mới xác nhận lưu ----
+function showRemote() {
+  const s = loginState; if (!s || !s.remote) return;
+  const link = el('input', { type: 'text', readonly: true, value: s.url, 'aria-label': t('remote.link'), spellcheck: 'false' });
+  const code = el('input', { type: 'text', id: 'remoteCode', autocomplete: 'off', spellcheck: 'false', maxlength: '600', 'aria-label': t('remote.code'), placeholder: t('remote.code') });
+  const done = btn('check', t('remote.done'), 'pri', { disabled: true, onclick: e => submitRemoteCode(code.value.trim(), e.currentTarget) });
+  code.addEventListener('input', () => { done.disabled = !code.value.trim() || !!s.checking; });
+  code.addEventListener('keydown', e => { if (e.key === 'Enter' && !done.disabled) done.click(); });
+  loginPanel(el('h3', {}, s.relogin ? t('remote.title.re', { name: s.relogin.name }) : t('remote.title')),
+    el('p', { class: 'help' }, t('remote.warn')),
+    el('ol', {}, el('li', {}, t('remote.s1')), el('li', {}, t('remote.s2')), el('li', {}, t('remote.s3'))),
+    el('div', { class: 'bar' }, link, btn('copy', t('remote.copy'), '', { onclick: async () => { if (await run(window.api.copyLink(s.url), t('toast.linkCopied'))) { /* ok */ } } })),
+    el('div', { class: 'bar' }, code, done),
+    s.checking ? el('p', { class: 'help', role: 'status' }, el('span', { class: 'spin', 'aria-hidden': 'true' }), ' ', t('remote.checking')) : el('p', { class: 'help' }, t('remote.expire')),
+    el('div', { class: 'bar' }, btn('', t('act.cancel'), '', { onclick: () => stopLogin() })));
+  if (!s.checking) code.focus();
+}
+async function startRemote(opener, relogin) {
+  const p = cur; stopLogin();
+  const d = await run(window.api.loginRemoteStart(p, { email: relogin ? relogin.email : '' }), '', opener); if (!d || cur !== p) return;
+  $('btnAdd').disabled = true;
+  loginState = { p, id: d.id, remote: true, url: d.url, manual: false, timer: null, relogin: relogin ? { name: relogin.name, email: relogin.email } : null, legacy: false, slow: false, checking: false };
+  showRemote();
+}
+async function submitRemoteCode(code, b) {
+  const s = loginState; if (!s || !s.remote || !code) return;
+  const sent = await run(window.api.loginRemoteCode(s.p, s.id, code), '', b); if (!sent) return;   // mã sai định dạng: giữ nguyên ô nhập để sửa
+  s.checking = true; showRemote();
+  let ticks = 0;
+  s.timer = setInterval(async () => {
+    if (loginState !== s) { clearInterval(s.timer); return; }
+    if (++ticks > 40) { stopLogin(); toast(t('remote.timeout'), true); return; }   // khoảng 60 giây
+    const st = await window.api.loginStatus(s.p, s.id);
+    if (!(st.ok && st.data && loginState === s)) return;
+    clearInterval(s.timer);
+    const c = await confirmBox({ title: t('remote.confirm.title', { email: st.data.email }), body: t('remote.confirm.body'), okLabel: t('remote.confirm.ok') });
+    if (!c.ok) { stopLogin(); return; }
+    const taken = (lastOverview ? lastOverview.profiles : []).map(x => x.name.toLowerCase());
+    let name = s.relogin ? s.relogin.name : suggest(st.data.email), i = 2; const base = name.slice(0, 60);
+    if (!s.relogin) while (taken.includes(name.toLowerCase())) name = base + '-' + i++;
+    const r = await run(window.api.loginSave(s.p, s.id, name, !!s.relogin));
+    stopLogin(!r); if (r) { flashName = r.name; toast(s.relogin ? t('toast.relogged', { name }) : t('login.autosaved', { name: r.name, email: r.email })); refresh(); }
+  }, 1500);
 }
 // Một lần bấm: mở trình duyệt tới trang đăng nhập (điền sẵn email nếu đăng nhập lại), tự nhận ra, tự lưu với tên gợi ý không trùng.
 async function startLogin(opener, relogin, legacy) {

@@ -96,6 +96,13 @@ const DICT = {
     'set.update': 'Báo khi có bản mới', 'set.update.help': 'Hỏi trang phát hành công khai trên GitHub mỗi lần mở; không gửi dữ liệu của bạn.', 'set.tray': 'Chạy nền ở khay hệ thống', 'set.tray.help': 'Đóng cửa sổ chỉ thu nhỏ vào khay; bấm biểu tượng để đổi tài khoản nhanh.', 'set.notify': 'Nhắc trước khi đăng nhập hết hạn', 'set.notify.help': 'Thông báo của hệ điều hành, tối đa một lần mỗi ngày cho mỗi tài khoản.', 'set.save': 'Lưu cài đặt', 'toast.setSaved': 'Đã lưu cài đặt',
     'set.report': 'Báo lỗi', 'set.report.btn': 'Báo lỗi trên GitHub…', 'set.report.help': 'Chép báo cáo chẩn đoán (đã che) vào bộ nhớ tạm và mở trang tạo issue. Bạn dán và đọc lại trước khi gửi.', 'toast.reported': 'Đã chép báo cáo (đã che). Dán vào trang vừa mở và đọc lại trước khi gửi.',
     'policy.note': 'Một số tuỳ chọn do quản trị viên công ty quản lý.',
+    'err.noRemote': 'Đăng nhập từ xa hiện chỉ hỗ trợ Claude Code.', 'err.noLink': 'Không lấy được liên kết đăng nhập. Hãy thử lại hoặc dùng cách thông thường.', 'err.badCode': 'Mã không hợp lệ. Hãy sao chép lại đầy đủ, không có khoảng trắng ở giữa.',
+    'remote.btn': 'Đăng nhập hộ / máy không có trình duyệt', 'remote.title': 'Đăng nhập từ xa', 'remote.title.re': 'Đăng nhập lại từ xa: {name}',
+    'remote.warn': 'Máy này sẽ nhận quyền truy cập tài khoản được đăng nhập. Chỉ làm khi chủ tài khoản biết và đồng ý, hoặc đó là tài khoản của chính bạn ở máy khác.',
+    'remote.s1': 'Gửi liên kết bên dưới cho chủ tài khoản (hoặc mở nó trên máy khác của bạn).', 'remote.s2': 'Họ đăng nhập, rồi sao chép mã hiện ra ở cuối trang.', 'remote.s3': 'Dán mã vào ô bên dưới và bấm "Hoàn tất".',
+    'remote.link': 'Liên kết đăng nhập', 'remote.copy': 'Sao chép liên kết', 'toast.linkCopied': 'Đã sao chép liên kết', 'remote.code': 'Mã xác nhận', 'remote.done': 'Hoàn tất', 'remote.checking': 'Đang kiểm tra mã…',
+    'remote.expire': 'Liên kết dùng được trong khoảng 10 phút và chỉ một lần. Không đăng liên kết hoặc mã ở nơi công khai.', 'remote.timeout': 'Chưa thấy đăng nhập hoàn tất. Mã có thể sai hoặc đã hết hạn; hãy bắt đầu lại.',
+    'remote.confirm.title': 'Nhận quyền truy cập tài khoản {email}?', 'remote.confirm.body': 'Máy này sẽ lưu đăng nhập của tài khoản này. Chỉ tiếp tục nếu chủ tài khoản đã đồng ý.', 'remote.confirm.ok': 'Lưu tài khoản',
   },
   en: {
     'skip': 'Skip to content', 'tabs.label': 'Choose a tool', 'tabs.sync': 'Sync appearance',
@@ -191,6 +198,13 @@ const DICT = {
     'set.update': 'Tell me about new versions', 'set.update.help': "Asks GitHub's public releases page each time the app opens; sends none of your data.", 'set.tray': 'Run in the system tray', 'set.tray.help': 'Closing the window only minimizes to the tray; click the icon to switch accounts quickly.', 'set.notify': 'Remind me before a sign-in expires', 'set.notify.help': 'Operating-system notification, at most once a day per account.', 'set.save': 'Save settings', 'toast.setSaved': 'Settings saved',
     'set.report': 'Report a problem', 'set.report.btn': 'Report on GitHub…', 'set.report.help': 'Copies the diagnostics report (redacted) to the clipboard and opens the new-issue page. You paste it and review it before sending.', 'toast.reported': 'Report copied (redacted). Paste it into the page that just opened and review it before sending.',
     'policy.note': 'Some options are managed by your company administrator.',
+    'err.noRemote': 'Remote sign-in is only supported for Claude Code.', 'err.noLink': 'Could not get a sign-in link. Try again or use the normal way.', 'err.badCode': 'The code is not valid. Copy it again in full, with no spaces in the middle.',
+    'remote.btn': 'Sign in for someone else / no browser here', 'remote.title': 'Remote sign-in', 'remote.title.re': 'Remote sign-in again: {name}',
+    'remote.warn': 'This computer will get access to the account that signs in. Only do this when the account owner knows and agrees, or it is your own account on another computer.',
+    'remote.s1': 'Send the link below to the account owner (or open it on another computer of yours).', 'remote.s2': 'They sign in, then copy the code shown at the end.', 'remote.s3': 'Paste the code below and click "Finish".',
+    'remote.link': 'Sign-in link', 'remote.copy': 'Copy link', 'toast.linkCopied': 'Link copied', 'remote.code': 'Confirmation code', 'remote.done': 'Finish', 'remote.checking': 'Checking the code…',
+    'remote.expire': 'The link works for about 10 minutes and only once. Do not post the link or the code anywhere public.', 'remote.timeout': 'Sign-in has not completed. The code may be wrong or expired; start again.',
+    'remote.confirm.title': 'Get access to the account {email}?', 'remote.confirm.body': 'This computer will save the sign-in of this account. Continue only if the account owner agreed.', 'remote.confirm.ok': 'Save account',
   },
 };
 const PREFS_KEY = 'aisw.prefs';
