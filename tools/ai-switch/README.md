@@ -22,7 +22,7 @@
 
 | Hệ điều hành | File | Trạng thái |
 |---|---|---|
-| Windows 10/11 (64-bit) | `AI-Switch-Setup-<phiên bản>.exe` | Có bản dựng sẵn |
+| Windows 10/11 (64-bit) | `AI-Switch-Setup-<phiên bản>-x64.exe` (từ 0.5.0, bản Tauri nhỏ, cần WebView2 có sẵn trên Windows 11) | Có bản dựng sẵn |
 | macOS (Apple Silicon và Intel) | `AI-Switch-<phiên bản>-universal.dmg` hoặc `.zip` | **Chưa có bản dựng sẵn.** macOS chỉ dựng được trên máy Mac hoặc Codemagic (xem [docs/RELEASE.md](docs/RELEASE.md)) |
 | Linux | — | Chưa hỗ trợ |
 
@@ -67,7 +67,8 @@ Kiểm thử: `npm test` (đơn vị, dữ liệu giả và CLI giả, không đ
 
 | Hệ điều hành | Lệnh (chạy trên chính hệ điều hành đó) | Kết quả |
 |---|---|---|
-| Windows | `npm run dist:win` | `dist/AI-Switch-Setup-<phiên bản>.exe` |
+| Windows (Tauri, khuyên dùng) | `npm run tauri:build` | `dist-tauri/AI-Switch-Setup-<phiên bản>-x64.exe` |
+| Windows (Electron, bản cũ) | `npm run dist:win` | `dist/AI-Switch-Setup-<phiên bản>.exe` |
 | macOS | `npm run dist:mac` | `dist/AI-Switch-<phiên bản>-universal.dmg` và `.zip` |
 
 Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [docs/RELEASE.md](docs/RELEASE.md). macOS chưa từng được dựng thử.

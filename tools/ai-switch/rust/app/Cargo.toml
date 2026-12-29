@@ -1,0 +1,21 @@
+[package]
+name = "ai-switch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AI Switch: ứng dụng desktop (Tauri 2) dùng lõi Rust aisw-core"
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aisw-core = { path = "../core" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }

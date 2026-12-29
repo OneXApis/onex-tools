@@ -1,0 +1,15 @@
+{
+  "productName": "AI Switch",
+  "version": "0.5.0",
+  "identifier": "com.onexapis.ai-switch",
+  "build": { "frontendDist": "./ui-dist" },
+  "app": { "withGlobalTauri": true, "windows": [], "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "copyright": "OneXApis",
+    "publisher": "OneXApis",
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "ai-switch",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Giao diện chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI và đồng bộ giao diện giữa hai máy",
   "main": "main.js",
   "license": "MIT",
@@ -18,7 +18,11 @@
     "cli:check": "node scripts/check-cli-flags.js",
     "e2e": "node scripts/e2e.js",
     "rust:parity": "node scripts/rust-parity.js",
-    "rust:build": "cargo build --release --manifest-path rust/Cargo.toml"
+    "rust:build": "cargo build --release --manifest-path rust/Cargo.toml",
+    "tauri:ui": "node scripts/prepare-tauri-ui.js",
+    "tauri:build": "node scripts/tauri-build.js",
+    "e2e:tauri": "node scripts/e2e.js --tauri",
+    "smoke:tauri": "node scripts/smoke.js rust/target/release/ai-switch.exe --no-image"
   },
   "devDependencies": {
     "electron": "^45.8.2",

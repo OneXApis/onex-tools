@@ -17,14 +17,25 @@ function check({ version, tag, changelog }) {
   return errors;
 }
 
-module.exports = { check };
+// Phiên bản ở bản Rust/Tauri phải khớp package.json (một nguồn sự thật cho số phiên bản).
+function checkVersions({ version, cargoToml, tauriConf }) {
+  const errors = [];
+  const m = /^\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/m.exec(cargoToml || '');
+  if (!m || m[1] !== version) errors.push(`rust/Cargo.toml: phiên bản ${m ? m[1] : '(không thấy)'} không khớp package.json (${version})`);
+  let t = {}; try { t = JSON.parse(tauriConf); } catch { /* báo bên dưới */ }
+  if (t.version !== version) errors.push(`rust/app/tauri.conf.json: phiên bản ${t.version} không khớp package.json (${version})`);
+  return errors;
+}
+
+module.exports = { check, checkVersions };
 
 if (require.main === module) {
   const root = path.join(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const tag = process.argv[2] || process.env.CM_TAG || '';
-  const errors = check({ version: pkg.version, tag, changelog });
+  const rd = f => { try { return fs.readFileSync(path.join(root, 'rust', f), 'utf8'); } catch { return ''; } };
+  const errors = [...check({ version: pkg.version, tag, changelog }), ...checkVersions({ version: pkg.version, cargoToml: rd('Cargo.toml'), tauriConf: rd('app/tauri.conf.json') })];
   if (errors.length) { console.error('Kiểm tra phát hành thất bại:\n- ' + errors.join('\n- ')); process.exit(1); }
   console.log(`Kiểm tra phát hành đạt: phiên bản ${pkg.version}${tag ? ', thẻ ' + tag : ' (không có thẻ, chỉ kiểm tra CHANGELOG)'}`);
 }

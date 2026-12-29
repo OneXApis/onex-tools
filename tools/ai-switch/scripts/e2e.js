@@ -11,6 +11,8 @@ const { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
 const arg = n => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : null; };
 function defaultExe() {
+  const tauri = path.join(root, 'rust', 'target', 'release', process.platform === 'win32' ? 'ai-switch.exe' : 'ai-switch');
+  if (process.argv.includes('--tauri')) return fs.existsSync(tauri) ? { exe: tauri, args: [] } : null;   // bản Tauri (npm run tauri:build hoặc cargo build --release -p ai-switch)
   const packaged = process.platform === 'win32' ? path.join(root, 'dist', 'win-unpacked', 'AI Switch.exe') : null;
   if (packaged && fs.existsSync(packaged)) return { exe: packaged, args: [] };
   try { const e = require('electron'); if (typeof e === 'string' && fs.existsSync(e)) return { exe: e, args: [root] }; } catch { /* chưa cài electron */ }
