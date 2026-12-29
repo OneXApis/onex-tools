@@ -72,7 +72,7 @@ function resolveBin(p) {
   const exts = process.platform === 'win32' ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';').filter(Boolean) : [''];
   for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
-    for (const ext of ['', ...exts]) {
+    for (const ext of (process.platform === 'win32' && !path.extname(name) ? exts : ['', ...exts])) {   // Windows: bỏ file không đuôi (script shell của npm không chạy được)
       const f = path.join(dir, name + ext);
       try { if (fs.statSync(f).isFile()) return { file: f, base }; } catch { /* không có */ }
     }
@@ -177,11 +177,20 @@ async function cmdHealth(p, name, o) {
   if (jsonMode) out({ ok: worst === EXIT.ok, provider: p, results });
   process.exit(worst);
 }
+// Phiên bản CLI: chạy "<cli> --version". File .cmd/.bat trên Windows phải đi qua cmd.exe (Node không chạy trực tiếp), đối số cố định nên an toàn.
+function versionOf(r) {
+  try {
+    const win = process.platform === 'win32' && /\.(cmd|bat)$/i.test(r.file);
+    const out = win ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${r.file}" --version`], { encoding: 'utf8', timeout: 8000, windowsHide: true, windowsVerbatimArguments: true })
+      : execFileSync(r.file, [...r.base, '--version'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+    return out.trim().split('\n')[0].trim() || null;
+  } catch { return null; }
+}
 function cmdDoctor() {
   const items = [];
   for (const p of PROVIDERS) {
     const r = resolveBin(p); let version = null;
-    if (r) { try { version = execFileSync(r.file, [...r.base, '--version'], { encoding: 'utf8', timeout: 8000, windowsHide: true, shell: false }).trim(); } catch { /* không đọc được */ } }
+    if (r) version = versionOf(r);
     const cs = r ? compatState(p, version || '', true) : null;
     items.push({ provider: p, installed: !!r, version, compat: cs ? cs.state : 'missing', accounts: core.list(p).length });
   }
