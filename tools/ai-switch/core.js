@@ -150,7 +150,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
   function dedupe(p) {
     const plan = dupPlan(p), removed = [];
-    for (const g of plan) for (const n of g.remove) { fs.rmSync(pdir(p, n), { recursive: true, force: true }); removed.push(n); }
+    for (const g of plan) for (const n of g.remove) { removeProfileDir(p, n); removed.push(n); }
     return { removed };
   }
 
@@ -159,6 +159,15 @@ function makeCore(home = os.homedir(), env = process.env) {
     else writeFileAtomic(j(d, 'account.json'), JSON.stringify({ id: a.id, email: a.email, plan: a.plan }));
   }
 
+  // Xoá một profile nguyên khối: rename (atomic, thất bại nếu đang bị giữ) rồi xoá thư mục tạm.
+  function removeProfileDir(p, name) {
+    const d = pdir(p, name), trash = j(P(p).store, '.trash-' + require('crypto').randomBytes(6).toString('hex'));
+    try { fs.renameSync(d, trash); } catch (e) {
+      if (e && /^(EBUSY|EPERM|EACCES|ENOTEMPTY)$/.test(e.code)) throw fail('inUse', `Profile '${name}' đang được một cửa sổ khác sử dụng. Hãy đóng cửa sổ đó rồi thử lại.`, { name });
+      throw e;
+    }
+    try { fs.rmSync(trash, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}   // còn sót thì lần khởi động sau dọn
+  }
   function save(p, name) {
     checkName(name);
     const prov = P(p), a = prov.account();
@@ -214,7 +223,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   function remove(p, name) {
     checkName(name);
     if (!exists(pdir(p, name))) throw fail('noProfile', `Không có profile '${name}'`, { name });
-    fs.rmSync(pdir(p, name), { recursive: true, force: true });
+    removeProfileDir(p, name);
   }
 
   // Thư mục config riêng để chạy song song (claude, codex)
@@ -284,6 +293,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   // Dọn thư mục đăng nhập dở dang quá 24 giờ (có chứa token).
   function pendingSweep() {
     for (const p of Object.keys(providers)) {
+      try { for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) if (e.isDirectory() && e.name.startsWith('.trash-')) fs.rmSync(j(P(p).store, e.name), { recursive: true, force: true }); } catch {}
       const root = pendingRoot(p); if (!exists(root)) continue;
       for (const e of fs.readdirSync(root, { withFileTypes: true })) {
         const full = j(root, e.name);

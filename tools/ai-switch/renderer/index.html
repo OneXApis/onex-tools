@@ -11,68 +11,84 @@
 </head>
 <body>
 <a class="skip" href="#panel" data-i18n="skip"></a>
-<header class="top">
-  <div class="brand"><img class="logo" src="../assets/icon.svg" alt="" width="34" height="34"><h1>AI Switch</h1></div>
-  <nav id="tabs" role="tablist" data-i18n-attr="aria-label:tabs.label"></nav>
-  <div class="prefs">
-    <div class="seg" id="segTheme" role="radiogroup" data-i18n-attr="aria-label:set.theme"></div>
-    <div class="seg" id="segLang" role="radiogroup" data-i18n-attr="aria-label:set.lang"></div>
-  </div>
-</header>
-
-<div id="toolbar" class="toolbar">
-  <div class="wrap row">
-    <div class="now" id="now" aria-live="polite"></div>
-    <div class="tools">
-      <button id="btnSync" type="button"><span data-i18n="save.sync"></span></button>
-      <button id="btnAdd" class="primary" type="button"><span data-i18n="btn.add"></span></button>
+<div class="app">
+  <nav class="rail" aria-label="AI Switch">
+    <img class="logo" src="../assets/icon.svg" alt="AI Switch" width="40" height="40">
+    <div id="tabs" class="railtabs" role="tablist" aria-orientation="vertical" data-i18n-attr="aria-label:tabs.label"></div>
+    <div class="railend">
+      <button id="btnSyncTab" class="railbtn" type="button" role="tab" aria-controls="panel"></button>
+      <button id="btnSettings" class="railbtn" type="button" aria-haspopup="dialog"></button>
     </div>
+  </nav>
+
+  <div class="content">
+    <header class="head">
+      <div class="titles">
+        <h1 id="pageTitle"></h1>
+        <div class="now" id="now" aria-live="polite"></div>
+      </div>
+      <div class="tools" id="tools">
+        <div class="search" id="searchWrap" hidden>
+          <label for="q" class="sr" data-i18n="search.label"></label>
+          <input id="q" type="search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:search.placeholder">
+        </div>
+        <button id="btnSync" type="button" class="btn"><span data-i18n="save.sync"></span></button>
+        <button id="btnAdd" type="button" class="btn pri"><span data-i18n="btn.add"></span></button>
+      </div>
+    </header>
+
+    <div id="loginWrap" class="loginwrap" hidden><div id="login" class="login" aria-live="polite"></div></div>
+
+    <main id="panel" class="scroll" role="tabpanel" tabindex="-1">
+      <section id="accounts">
+        <div id="warn" class="note" role="note" hidden></div>
+        <div id="banners"></div>
+        <p id="hint" class="hint" hidden></p>
+        <ul id="list" class="list" data-i18n-attr="aria-label:list.title"></ul>
+        <p id="noMatch" class="muted pad" role="status" hidden></p>
+        <div id="empty" class="empty" hidden>
+          <p class="big" data-i18n="empty.title"></p>
+          <ol><li id="empty1"></li><li data-i18n="empty.2"></li><li data-i18n="empty.3"></li></ol>
+        </div>
+        <p class="help foot" data-i18n="health.note"></p>
+      </section>
+
+      <section id="sync" hidden aria-labelledby="syncTitle">
+        <h2 id="syncTitle" data-i18n="sync.title"></h2>
+        <p class="muted" data-i18n="sync.sub"></p>
+        <div class="two">
+          <div class="panelbox">
+            <h3 data-i18n="sync.1"></h3>
+            <p class="muted" data-i18n="sync.1d"></p>
+            <button id="btnExport" class="btn pri" type="button"><span data-i18n="sync.export"></span></button>
+          </div>
+          <div class="panelbox">
+            <h3 data-i18n="sync.2"></h3>
+            <p class="muted" data-i18n="sync.2d"></p>
+            <button id="btnImport" class="btn" type="button"><span data-i18n="sync.import"></span></button>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
 </div>
-<div id="loginWrap" class="loginwrap" hidden><div class="wrap"><div id="login" class="login" aria-live="polite"></div></div></div>
-
-<main id="panel" class="scroll" role="tabpanel" tabindex="-1">
-  <div class="wrap">
-    <section id="accounts">
-      <div id="warn" class="note warn" role="note" hidden></div>
-      <div id="banners"></div>
-      <h2 id="listTitle" data-i18n="list.title"></h2>
-      <p id="hint" class="hint"></p>
-      <ul id="list" class="list" aria-labelledby="listTitle"></ul>
-      <div id="empty" class="empty" hidden>
-        <p class="big" data-i18n="empty.title"></p>
-        <ol><li id="empty1"></li><li data-i18n="empty.2"></li><li data-i18n="empty.3"></li></ol>
-      </div>
-      <p class="help foot" data-i18n="health.note"></p>
-    </section>
-
-    <section id="sync" hidden aria-labelledby="syncTitle">
-      <h2 id="syncTitle" data-i18n="sync.title"></h2>
-      <p class="muted" data-i18n="sync.sub"></p>
-      <div class="two">
-        <div class="card">
-          <h3 data-i18n="sync.1"></h3>
-          <p class="muted" data-i18n="sync.1d"></p>
-          <button id="btnExport" class="primary" type="button"><span data-i18n="sync.export"></span></button>
-        </div>
-        <div class="card">
-          <h3 data-i18n="sync.2"></h3>
-          <p class="muted" data-i18n="sync.2d"></p>
-          <button id="btnImport" type="button"><span data-i18n="sync.import"></span></button>
-        </div>
-      </div>
-    </section>
-  </div>
-</main>
 
 <dialog id="dlg" aria-labelledby="dlgTitle">
-  <form method="dialog" id="dlgForm">
+  <form method="dialog">
     <h2 id="dlgTitle"></h2>
     <div id="dlgBody"></div>
     <label id="dlgCheckRow" class="check" hidden><input type="checkbox" id="dlgCheck"> <span id="dlgCheckText"></span></label>
-    <div class="bar end"><button type="button" id="dlgCancel"></button><button type="button" id="dlgOk" class="primary"></button></div>
+    <div class="bar end"><button type="button" id="dlgCancel" class="btn"></button><button type="button" id="dlgOk" class="btn pri"></button></div>
   </form>
 </dialog>
+
+<dialog id="dlgSet" aria-labelledby="setTitle">
+  <h2 id="setTitle" data-i18n="set.title"></h2>
+  <div class="setrow"><span id="lblTheme" data-i18n="set.theme"></span><div class="seg" id="segTheme" role="radiogroup" aria-labelledby="lblTheme"></div></div>
+  <div class="setrow"><span id="lblLang" data-i18n="set.lang"></span><div class="seg" id="segLang" role="radiogroup" aria-labelledby="lblLang"></div></div>
+  <div class="bar end"><button type="button" id="setClose" class="btn pri" data-i18n="act.close"></button></div>
+</dialog>
+
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="i18n.js"></script>
 <script src="icons.js"></script>

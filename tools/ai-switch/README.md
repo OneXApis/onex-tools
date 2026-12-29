@@ -30,8 +30,9 @@ Bản đóng gói **chưa ký số**: Windows hiện SmartScreen, macOS Gatekeep
 1. Bấm **Thêm tài khoản mới**: cửa sổ terminal mở ra để đăng nhập (với Claude Code và Codex, tài khoản này đăng nhập **riêng**, không đổi tài khoản đang dùng của máy). Ứng dụng tự nhận ra khi đăng nhập xong, bạn đặt tên và bấm **Lưu profile**. Đã đăng nhập sẵn trên máy thì lưu bằng ô "Lưu tài khoản đang dùng".
 2. **Chuyển sang** để đổi tài khoản, **Chuyển và mở** để đổi rồi mở cửa sổ CLI mới, **Mở song song** để chạy tài khoản khác ở cửa sổ riêng mà không đổi tài khoản chính (Claude Code và Codex).
 3. **Báo hỏng và đăng nhập lại:** thẻ có nhãn đỏ "Cần đăng nhập lại" (file thiếu hoặc hỏng) hoặc vàng "Có thể đã hết hạn" (lưu lâu). Bấm **Đăng nhập lại**, ứng dụng chỉ nhận đúng tài khoản đó. Tài khoản trùng được gom một thẻ; bấm **Dọn bản trùng** để xoá bản thừa.
-4. **Cập nhật phiên đăng nhập** lưu lại phiên mới nhất của tài khoản đang dùng (refresh token có thể đã xoay) hoặc tạo profile cho tài khoản mới.
-5. Góc phải trên: chọn giao diện (theo thiết bị / sáng / tối) và ngôn ngữ (VI / EN).
+4. **Mỗi dòng** có một nút chính (Chuyển sang hoặc Đăng nhập lại); **Chuyển và mở**, **Mở song song**, **Đổi tên**, **Xoá** nằm trong menu ⋯. Cài đặt (giao diện sáng/tối/theo thiết bị, ngôn ngữ) ở thanh bên trái dưới cùng.
+5. **Cập nhật phiên đăng nhập** lưu lại phiên mới nhất của tài khoản đang dùng (refresh token có thể đã xoay) hoặc tạo profile cho tài khoản mới.
+
 
 ### Tab "Đồng bộ giao diện"
 

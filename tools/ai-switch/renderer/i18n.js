@@ -61,6 +61,10 @@ const DICT = {
     'unsaved.text': 'Tài khoản đang dùng ({email}) chưa được lưu. Đặt tên và lưu để chuyển lại sau này.',
     'del.title': "Xoá profile '{name}'?", 'del.body': 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.',
     'import.title': 'Ghi {n} file vào thư mục .claude?', 'import.theme': 'Sẽ đặt theme {theme}.', 'import.statusline': 'Đặt cả status line nếu chưa có', 'import.backup': 'File cũ được sao lưu với đuôi .bak-<thời gian>.', 'act.import': 'Nhập',
+    'rail.sync': 'Đồng bộ', 'rail.settings': 'Cài đặt', 'set.title': 'Cài đặt', 'act.close': 'Đóng',
+    'search.placeholder': 'Tìm tài khoản', 'search.label': 'Tìm tài khoản theo tên hoặc email', 'search.none': 'Không có tài khoản nào khớp "{q}".',
+    'menu.more': 'Thêm hành động cho {name}', 'now.label': 'Tài khoản đang dùng',
+    'err.inUse': "Profile '{name}' đang được một cửa sổ khác sử dụng. Hãy đóng cửa sổ đó rồi thử lại.",
     'err.noTerminal': 'Mở terminal tự động mới hỗ trợ Windows và macOS.',
   },
   en: {
@@ -122,6 +126,10 @@ const DICT = {
     'unsaved.text': "The account in use ({email}) isn't saved yet. Name and save it so you can switch back later.",
     'del.title': "Delete profile '{name}'?", 'del.body': "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.",
     'import.title': 'Write {n} files into the .claude folder?', 'import.theme': 'The theme will be set to {theme}.', 'import.statusline': 'Also set the status line if none exists', 'import.backup': 'Old files are backed up with a .bak-<time> suffix.', 'act.import': 'Import',
+    'rail.sync': 'Sync', 'rail.settings': 'Settings', 'set.title': 'Settings', 'act.close': 'Close',
+    'search.placeholder': 'Search accounts', 'search.label': 'Search accounts by name or email', 'search.none': 'No account matches "{q}".',
+    'menu.more': 'More actions for {name}', 'now.label': 'Account in use',
+    'err.inUse': "Profile '{name}' is in use by another window. Close that window and try again.",
     'err.noTerminal': 'Opening a terminal automatically is only supported on Windows and macOS.',
   },
 };

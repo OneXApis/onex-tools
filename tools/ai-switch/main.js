@@ -120,7 +120,7 @@ handle('ui-import-apply', (id, setStatusLine) => {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: +process.env.AI_SWITCH_W || 900, height: +process.env.AI_SWITCH_H || 680, minWidth: 360, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
+    width: +process.env.AI_SWITCH_W || 1000, height: +process.env.AI_SWITCH_H || 700, minWidth: 420, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   win.setMenuBarVisibility(false);
@@ -132,9 +132,9 @@ function createWindow() {
   if (process.env.AI_SWITCH_SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       try {
-        if (process.env.AI_SWITCH_EVAL) { await win.webContents.executeJavaScript(process.env.AI_SWITCH_EVAL); await new Promise(r => setTimeout(r, 700)); }
+        if (process.env.AI_SWITCH_EVAL) { const res = await win.webContents.executeJavaScript(process.env.AI_SWITCH_EVAL); if (typeof res === 'string') fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.txt', res); await new Promise(r => setTimeout(r, 700)); }
         let img, last;
-        for (let i = 0; i < 6 && !img; i++) { try { img = await win.webContents.capturePage(); if (img.isEmpty()) { last = 'ảnh rỗng'; img = null; await new Promise(r => setTimeout(r, 500)); } } catch (e) { last = String(e); await new Promise(r => setTimeout(r, 500)); } }
+        for (let i = 0; i < 6 && !img; i++) { try { win.webContents.invalidate(); await new Promise(r => setTimeout(r, 350)); img = await win.webContents.capturePage(); if (img.isEmpty()) { last = 'ảnh rỗng'; img = null; await new Promise(r => setTimeout(r, 500)); } } catch (e) { last = String(e); await new Promise(r => setTimeout(r, 500)); } }
         if (img) fs.writeFileSync(process.env.AI_SWITCH_SHOT, img.toPNG()); else fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.err', 'capturePage: ' + last);
       } catch (e) { fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.err', String((e && e.stack) || e)); } finally { app.quit(); }
     }, 1500));

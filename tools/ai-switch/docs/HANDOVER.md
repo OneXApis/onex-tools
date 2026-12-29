@@ -13,7 +13,7 @@ Liên quan: `tools/claude-switch` (bản dòng lệnh `cswitch`/`cc`, dùng chun
 | `core.js` | Logic lưu/chuyển/đăng nhập tài khoản cho 3 nhà cung cấp. **Không phụ thuộc Electron**, test được bằng Node |
 | `uisync.js` | Xuất/nhập cấu hình giao diện Claude Code. Không phụ thuộc Electron |
 | `errors.js` | `fail(code, message, params)`: lỗi có mã để giao diện dịch |
-| `renderer/` | Giao diện: `index.html`, `style.css`, `app.js`, `i18n.js` (bảng chữ vi/en), `theme-init.js`, `icons.js` |
+| `renderer/` | Giao diện: `index.html`, `style.css` (token màu), `app.js`, `i18n.js` (bảng chữ vi/en), `theme-init.js`, `icons.js` |
 | `assets/` | `icon.svg` (gốc), `icon.png`, `icon.ico` (sinh ra) |
 | `scripts/gen-icons.js` | Sinh `icon.png`/`icon.ico` từ `icon.svg` bằng Electron |
 | `test/` | `node:test`: `core`, `uisync`, `i18n` |
@@ -49,6 +49,17 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 - Profile cùng một tài khoản (cùng mã tài khoản) được **gom thành một thẻ**: giữ bản đang dùng, nếu không thì bản lưu mới nhất; tên còn lại hiện ở "Cũng lưu thành". Nút "Dọn bản trùng" xoá các bản thừa sau khi xác nhận. `save()` từ chối lưu một tài khoản dưới tên thứ hai. CLI `cswitch` cũ cho phép việc này nên dữ liệu cũ có thể còn bản trùng.
 - **Đăng nhập lại** dùng chính luồng đăng nhập mới nhưng ghi đè đúng profile, và **từ chối nếu đăng nhập nhầm tài khoản khác** (`wrongAccount`).
 - Với Claude Code, một profile chỉ có `mcpOAuth` (không có `claudeAiOauth`) bị coi là thiếu phiên làm mới và báo cần đăng nhập lại.
+
+## Thiết kế giao diện (từ bản redesign)
+
+Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầng bằng độ sáng, "đừng tranh sự chú ý khi chưa xứng đáng"), Windows Settings (danh sách + chi tiết).
+
+- **Khung:** thanh bên trái 84 px (Claude, Codex, Gemini, Đồng bộ, Cài đặt; icon + chữ, không dùng tooltip gốc) và vùng nội dung. Tiêu đề, tài khoản đang dùng, ô tìm (chỉ hiện khi từ 6 tài khoản), "Cập nhật phiên đăng nhập" và "Thêm tài khoản mới" **đứng yên**; chỉ danh sách cuộn. Cửa sổ ≤ 760 px thu thanh bên còn icon; ≤ 560 px nút cao 44 px.
+- **Dòng tài khoản** thay cho thẻ: avatar, tên + nhãn trạng thái (chữ + chấm màu), email/gói/lần lưu. **Một hành động chính** ("Chuyển sang" hoặc "Đăng nhập lại" màu cam), phần còn lại trong menu ⋯ (`role=menu`, mũi tên/Home/End, Esc, trả focus). Dòng cần chú ý có vạch màu bên trái và được xếp lên đầu; một dải tóm tắt duy nhất thay cho nhiều banner.
+- **Cài đặt** (theme theo thiết bị/sáng/tối, ngôn ngữ vi/en) là hộp thoại mở từ thanh bên, không chiếm thanh trên.
+- **Màu:** token trong `renderer/style.css`. Nền tối trung tính, phân tầng `--bg/--s1/--s2/--s3` bằng độ sáng, ít viền. Cam OneX `#ff910b` chỉ cho nút chính (chữ `#1a1204`, 8,2:1), vạch chọn và focus; ở chế độ sáng, cam dùng làm viền/chữ là `#b45309` (`--ink`). Trạng thái luôn có chữ hoặc icon, không chỉ màu.
+- **Đã đo (`node scripts/contrast.js`, 19 cặp màu × 2 chế độ + 8 màu avatar):** chữ ≥ 4,5:1, viền ô nhập/focus/vạch ≥ 3:1. Khi đổi màu phải đo lại; hai cặp từng không đạt ở chế độ sáng (nhãn xanh, nhãn vàng) đã được đậm lên.
+- **Bài học:** class `check` của ô tick trong hộp thoại từng trùng với class trạng thái của dòng (đổi khoảng cách); dùng tiền tố `st-` cho trạng thái dòng. CSP chặn thuộc tính `style`, đặt màu avatar bằng `el.style`.
 
 ## 4. Bảo mật (bất biến, đừng phá)
 
