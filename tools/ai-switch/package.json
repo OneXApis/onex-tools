@@ -16,7 +16,9 @@
     "release:check": "node scripts/check-release.js",
     "release:publish": "node scripts/publish-release.js",
     "cli:check": "node scripts/check-cli-flags.js",
-    "e2e": "node scripts/e2e.js"
+    "e2e": "node scripts/e2e.js",
+    "rust:parity": "node scripts/rust-parity.js",
+    "rust:build": "cargo build --release --manifest-path rust/Cargo.toml"
   },
   "devDependencies": {
     "electron": "^45.8.2",

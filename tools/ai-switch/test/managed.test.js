@@ -138,7 +138,7 @@ test('không managed (Windows/Linux mặc định): hành vi cũ không đổi, 
 test('aisw (managed): login lưu tài khoản, list --json không có token, use/save/sync trả mã 2, run chạy CLI trong thư mục của tài khoản', () => {
   const home = mk('mg11-'), AISW = path.join(__dirname, '..', 'bin', 'aisw.js');
   const env = { ...process.env, AI_SWITCH_HOME: home, ...mkEnv(), FAKE_EMAIL: 'cli@x.vn' };
-  const run = (args, e = env) => { const r = spawnSync(process.execPath, [AISW, ...args], { env: e, encoding: 'utf8', timeout: 60000 }); return { code: r.status, out: r.stdout, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() }; };
+  const run = (args, e = env) => { const r = process.env.AISW_NATIVE ? spawnSync(process.env.AISW_NATIVE, args, { env: e, encoding: 'utf8', timeout: 60000 }) : spawnSync(process.execPath, [AISW, ...args], { env: e, encoding: 'utf8', timeout: 60000 }); return { code: r.status, out: r.stdout, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() }; };
   const lg = run(['login', '--name', 'cli', '--json']); assert.strictEqual(lg.code, 0, lg.err + lg.out);
   const l = run(['list', '--json']); assert.strictEqual(l.code, 0);
   assert.deepStrictEqual(l.json.accounts.map(x => [x.name, x.email, x.state]), [['cli', 'cli@x.vn', 'ok']]);

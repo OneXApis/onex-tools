@@ -1,0 +1,32 @@
+aisw {VERSION}: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI
+
+Cách dùng: aisw <lệnh> [tham số] [tuỳ chọn]
+
+Lệnh
+  list                 Danh sách tài khoản đã lưu (--names chỉ in tên, để gợi ý lệnh)
+  current              Tài khoản đang dùng của máy
+  use <tên>            Đổi tài khoản CHÍNH của máy sang <tên>
+  run <tên> [-- ...]   Chạy CLI bằng <tên> trong thư mục cấu hình RIÊNG, không đổi tài khoản chính (khuyên dùng)
+  save <tên>           Lưu tài khoản đang đăng nhập thành <tên>
+  sync                 Lưu lại phiên mới nhất của tài khoản đang dùng (dùng được trong hook; --quiet im lặng)
+  login                Đăng nhập tài khoản mới ngay trong terminal (hợp với máy chủ không có giao diện)
+  rename <cũ> <mới>    Đổi tên profile
+  rm <tên>             Xoá (vào thùng rác 30 phút, khôi phục được)
+  trash                Liệt kê bản đã xoá;  restore <mã>  khôi phục
+  health [tên|--all]   Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code; gọi dịch vụ bằng token của tài khoản đó)
+  doctor               Kiểm tra máy: phiên bản CLI, xung đột cswitch, lưu ý theo hệ điều hành
+  completions <shell>  In mã gợi ý lệnh: bash | zsh | fish | powershell
+
+Tuỳ chọn chung
+  -p, --provider <p>   claude (mặc định) | codex | gemini
+  --json               In JSON (lỗi cũng ở dạng JSON), dùng cho script
+  -h, --help           Trợ giúp;   -v, --version  Phiên bản
+
+Tuỳ chọn riêng
+  run:    --dir <thư mục>   chạy ở thư mục này (mặc định: thư mục hiện tại)
+  login:  --name <tên>      đặt tên profile (mặc định lấy từ email);  --email <email> điền sẵn trang đăng nhập
+  health: --all             kiểm tra mọi tài khoản còn dùng được
+
+Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bị dùng/bận
+Ghi đè đường dẫn CLI: AI_SWITCH_CLAUDE_BIN / AI_SWITCH_CODEX_BIN / AI_SWITCH_GEMINI_BIN
+Thư mục dữ liệu khác (để thử): AI_SWITCH_HOME
