@@ -1,0 +1,69 @@
+# Kiểm chứng AI Switch trên macOS bằng máy do GitHub cung cấp. Repo công khai nên không tốn phút trả phí.
+# Chạy tay (workflow_dispatch) hoặc khi đẩy lên nhánh ci/gh-mac-verify. Không phát hành, không dùng secret.
+name: ai-switch-mac-verify
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/gh-mac-verify]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tools/ai-switch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Thông tin máy
+        run: |
+          mkdir -p ../../report
+          { sw_vers; uname -m; node -v; npm -v; } 2>&1 | tee ../../report/00-may.txt
+      - run: npm ci
+      - name: Test đơn vị
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee ../../report/01-test.txt
+      - name: Claude Code trên macOS (không đăng nhập)
+        continue-on-error: true
+        run: |
+          npm install -g @anthropic-ai/claude-code 2>&1 | tail -3
+          {
+            claude --version
+            echo "--- auth status trong thư mục cấu hình trống:"
+            D=$(mktemp -d); CLAUDE_CONFIG_DIR="$D" claude auth status --json; echo "(mã thoát $?)"
+            echo "--- thư mục cấu hình sau đó:"; ls -la "$D"
+            echo "--- aisw doctor:"; node bin/aisw.js doctor --json
+            echo "--- check-cli-flags:"; node scripts/check-cli-flags.js
+          } 2>&1 | tee ../../report/02-claude-macos.txt
+      - name: Đóng gói macOS (dmg, zip; chưa ký)
+        continue-on-error: true
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          set -o pipefail
+          npm run dist:mac 2>&1 | tee ../../report/03-dist.txt
+      - name: Smoke
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run smoke 2>&1 | tee ../../report/04-smoke.txt
+      - name: e2e giao diện trên bản đóng gói
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run e2e 2>&1 | tee ../../report/05-e2e.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-switch-mac-verify
+          path: |
+            report/*.txt
+            tools/ai-switch/dist/*.dmg
+            tools/ai-switch/dist/*.zip
+          if-no-files-found: warn
