@@ -78,6 +78,14 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 - **Phát hành:** `docs/RELEASE.md`; `CHANGELOG.md` bắt buộc có mục cho mỗi phiên bản; `npm run release:check` kiểm tra thẻ `ai-switch-vX.Y.Z` khớp `package.json`.
 - **Tài liệu người dùng:** `docs/GUIDE.md`.
 
+## Tính năng cho nhóm (lớp thêm sau 0.2.0)
+- `core.js`: siêu dữ liệu riêng ở `<profile>/.meta.json` (nhãn, ghi chú, ghim, thư mục, dùng lần cuối; cswitch bỏ qua file này); thùng rác có hạn `<store>/.deleted-<ms>-<tên>` giữ 30 phút (`trashList/trashRestore`, dọn khi liệt kê và khi khởi động). Xoá và dọn trùng đều đi qua `removeProfileDir` nên đều hoàn tác được.
+- `policy.js`: quy tắc công ty đọc từ `%ProgramData%\AI Switch\policy.json` (macOS `/Library/Application Support/AI Switch/policy.json`, hoặc biến `AI_SWITCH_POLICY` khi thử). Khoá: `disableProviders` (không được tắt cả ba), `disableHealthCheck`, `lockLanguage`, `disableUpdateCheck`, `disableIssueButton`. File sai bị bỏ qua và ghi nhật ký. **Đây không phải ranh giới bảo mật**: người dùng có quyền ghi thư mục ứng dụng vẫn né được; chỉ là mặc định quản trị.
+- `update.js`: báo bản mới qua API phát hành công khai (chỉ khi người dùng bật); liên kết mở ra bị giới hạn trong repo này. Không tự cài.
+- `watch.js`: nhắc hết hạn (`dueReminders`) và phát hiện hook cswitch (`detectCswitchHook`). `main.js` giữ khay hệ thống, thông báo, cài đặt ứng dụng (`settings.json` trong userData: updateCheck, tray, notify, lang) và nút báo lỗi.
+- `scripts/check-cli-flags.js` + quy trình Codemagic `ai-switch-cli-compat` (đặt lịch trong giao diện Codemagic): kiểm tra các tuỳ chọn `claude` mà health check và đăng nhập dùng.
+- Cố ý **chưa làm:** hiển thị mức dùng/hạn mức theo tài khoản (cần sửa status line của người dùng, chỉ cập nhật khi tài khoản đó được dùng), hiển thị thanh toán (không có nguồn an toàn), tự cập nhật (cần ký số), tài khoản mặc định theo thư mục tự động (cần tích hợp shell), kiểm thử Playwright cho Electron, hướng dẫn lần đầu.
+
 ## Thiết kế giao diện (từ bản redesign)
 
 Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầng bằng độ sáng, "đừng tranh sự chú ý khi chưa xứng đáng"), Windows Settings (danh sách + chi tiết).

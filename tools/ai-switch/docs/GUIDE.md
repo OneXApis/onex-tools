@@ -41,6 +41,19 @@ Gỡ cài đặt: Cài đặt Windows → Ứng dụng → AI Switch → Gỡ c�
 **Kiểm tra tất cả** (hoặc menu ⋯ → **Kiểm tra đăng nhập**) gọi Claude một lần với tin nhắn "hi" để máy chủ xác thực thật. Mỗi lần tốn **một lượt rất nhỏ** trong hạn mức của tài khoản đó, và Claude Code có thể làm mới phiên đăng nhập (ứng dụng tự lưu lại). Chỉ chạy khi bạn bấm.
 Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn mức*; *máy chủ từ chối, cần đăng nhập lại*; *chưa kiểm tra được* (lỗi mạng, quá giờ: **không có nghĩa là hỏng**).
 
+## Gọn gàng khi có nhiều tài khoản
+- **Nhãn và ghi chú:** menu ⋯ → "Nhãn và ghi chú…" (ví dụ nhãn "Công ty"). Nhãn hiện cạnh tên và tìm kiếm được.
+- **Ghim:** menu ⋯ → "Ghim lên đầu"; tài khoản đang dùng luôn ở trên cùng, rồi tới tài khoản đã ghim.
+- **Sắp xếp:** nút "Theo tên / Gần đây" cạnh ô tìm kiếm.
+- **Thư mục làm việc:** đặt mặc định cho tài khoản trong "Nhãn và ghi chú…", hoặc chọn một lần bằng "Mở trong thư mục khác…".
+- **Xoá nhầm?** Bấm "Hoàn tác" ở thông báo, hoặc "Khôi phục…" ở đầu danh sách. Bản xoá được giữ 30 phút rồi mất hẳn. Trong lúc đó token vẫn nằm trên đĩa.
+
+## Cài đặt tuỳ chọn (Cài đặt → Lưu cài đặt)
+- **Báo khi có bản mới:** hỏi trang phát hành công khai trên GitHub mỗi lần mở; không gửi dữ liệu của bạn. Mặc định tắt.
+- **Chạy nền ở khay hệ thống:** đóng cửa sổ chỉ thu nhỏ; bấm biểu tượng ở khay để đổi tài khoản. Mặc định tắt.
+- **Nhắc trước khi đăng nhập hết hạn:** thông báo của hệ điều hành khi một tài khoản còn ≤ 3 ngày hoặc đã hết hạn. Mặc định bật.
+- **Báo lỗi trên GitHub:** chép báo cáo chẩn đoán (đã che) và mở trang tạo issue; bạn dán và đọc lại trước khi gửi.
+
 ## Tài khoản trùng
 
 Nếu thấy chữ "Cũng lưu thành: …" thì cùng một tài khoản đang được lưu dưới nhiều tên. Bấm **Dọn bản trùng**, ứng dụng giữ bản đang dùng (hoặc mới nhất) và hỏi xác nhận trước khi xoá.

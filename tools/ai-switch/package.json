@@ -14,7 +14,8 @@
     "dist": "electron-builder",
     "smoke": "node scripts/smoke.js",
     "release:check": "node scripts/check-release.js",
-    "release:publish": "node scripts/publish-release.js"
+    "release:publish": "node scripts/publish-release.js",
+    "cli:check": "node scripts/check-cli-flags.js"
   },
   "devDependencies": {
     "electron": "^45.8.2",

@@ -1,6 +1,6 @@
 # Build AI Switch (tools/ai-switch) trên Codemagic: Windows (exe) và macOS (dmg, zip), rồi đưa lên GitHub Releases.
 # Chạy khi gắn thẻ  ai-switch-v<phiên bản>  (ví dụ ai-switch-v0.2.0), hoặc bấm "Start new build" trên Codemagic.
-# Hai quy trình cùng bổ sung file vào MỘT release theo thẻ, kèm SHA256SUMS.txt (xem tools/ai-switch/scripts/publish-release.js).
+# Hai quy trình cùng bổ sung file vào MỘT release theo thẻ, kèm SHA256SUMS-<hệ điều hành>.txt (xem tools/ai-switch/scripts/publish-release.js).
 #
 # Cần làm một lần (xem tools/ai-switch/docs/RELEASE.md):
 #   1. Thêm repo OneXApis/onex-tools vào Codemagic.
@@ -91,3 +91,21 @@ workflows:
     artifacts:
       - tools/ai-switch/dist/*.dmg
       - tools/ai-switch/dist/*.zip
+
+  # Kiểm tra định kỳ (đặt lịch hằng đêm trong giao diện Codemagic: App settings > Build triggers > Scheduled builds, chọn workflow này).
+  # Cài bản Claude Code mới nhất rồi kiểm tra các tuỳ chọn mà "kiểm tra thật" và đăng nhập dựa vào còn tồn tại không. Không cần token.
+  # Thất bại = Claude Code vừa đổi, cần sửa health.js trước khi người dùng gặp lỗi. Chưa từng chạy trên Codemagic.
+  ai-switch-cli-compat:
+    name: AI Switch - kiểm tra tuỳ chọn Claude Code
+    instance_type: linux_x2
+    max_build_duration: 15
+    environment:
+      node: 22
+    scripts:
+      - name: Cài Claude Code mới nhất
+        script: npm install -g @anthropic-ai/claude-code
+      - name: Kiểm tra tuỳ chọn
+        script: |
+          cd tools/ai-switch
+          claude --version
+          node scripts/check-cli-flags.js

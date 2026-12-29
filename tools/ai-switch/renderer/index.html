@@ -32,6 +32,7 @@
           <label for="q" class="sr" data-i18n="search.label"></label>
           <input id="q" type="search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:search.placeholder">
         </div>
+        <button id="btnSort" type="button" class="btn" hidden></button>
         <button id="btnCheck" type="button" class="btn" hidden><span data-i18n="check.all"></span></button>
         <button id="btnSync" type="button" class="btn"><span data-i18n="save.sync"></span></button>
         <button id="btnAdd" type="button" class="btn pri"><span data-i18n="btn.add"></span></button>
@@ -84,12 +85,33 @@
   </form>
 </dialog>
 
+<dialog id="dlgMeta" aria-labelledby="metaTitle">
+  <form method="dialog" id="metaForm">
+    <h2 id="metaTitle"></h2>
+    <label class="fld" for="metaLabel" data-i18n="meta.label"></label><input id="metaLabel" type="text" maxlength="40" autocomplete="off">
+    <label class="fld" for="metaNote" data-i18n="meta.note"></label><input id="metaNote" type="text" maxlength="200" autocomplete="off">
+    <span class="fld" id="metaDirLbl" data-i18n="meta.dir"></span>
+    <div class="bar"><span id="metaDir" class="muted dirtxt" aria-labelledby="metaDirLbl"></span><button type="button" id="metaPick" class="btn"></button><button type="button" id="metaClear" class="btn ghost"></button></div>
+    <p class="help" data-i18n="meta.dir.help"></p>
+    <div class="bar end"><button type="button" id="metaCancel" class="btn"></button><button type="button" id="metaSave" class="btn pri"></button></div>
+  </form>
+</dialog>
+
 <dialog id="dlgSet" aria-labelledby="setTitle">
   <h2 id="setTitle" data-i18n="set.title"></h2>
   <div class="setrow"><span id="lblTheme" data-i18n="set.theme"></span><div class="seg" id="segTheme" role="radiogroup" aria-labelledby="lblTheme"></div></div>
-  <div class="setrow"><span id="lblLang" data-i18n="set.lang"></span><div class="seg" id="segLang" role="radiogroup" aria-labelledby="lblLang"></div></div>
+  <div class="setrow" id="rowLang"><span id="lblLang" data-i18n="set.lang"></span><div class="seg" id="segLang" role="radiogroup" aria-labelledby="lblLang"></div></div>
+  <p class="help" id="policyNote" hidden data-i18n="policy.note"></p>
+  <fieldset class="setgroup">
+    <label class="check"><input type="checkbox" id="setUpdate"> <span data-i18n="set.update"></span></label><p class="help" data-i18n="set.update.help"></p>
+    <label class="check"><input type="checkbox" id="setTray"> <span data-i18n="set.tray"></span></label><p class="help" data-i18n="set.tray.help"></p>
+    <label class="check"><input type="checkbox" id="setNotify"> <span data-i18n="set.notify"></span></label><p class="help" data-i18n="set.notify.help"></p>
+    <button type="button" id="setSave" class="btn"><span data-i18n="set.save"></span></button>
+  </fieldset>
   <div class="setrow"><span data-i18n="set.version"></span><span id="appVersion" class="muted"></span></div>
   <div class="setrow"><span data-i18n="set.support"></span><button type="button" id="btnDiag" class="btn"><span data-i18n="diag.btn"></span></button></div>
+  <div class="setrow" id="rowReport"><span data-i18n="set.report"></span><button type="button" id="btnReport" class="btn"><span data-i18n="set.report.btn"></span></button></div>
+  <p class="help" id="reportHelp" data-i18n="set.report.help"></p>
   <p class="help" data-i18n="set.shortcuts"></p>
   <div class="bar end"><button type="button" id="setClose" class="btn pri" data-i18n="act.close"></button></div>
 </dialog>

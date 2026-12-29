@@ -51,6 +51,9 @@ $env:GITHUB_TOKEN = (gh auth token); npm run release:publish -- ai-switch-vX.Y.Z
 ```
 Cùng đoạn mã với CI (đã có test): tạo release **tiền phát hành** nếu chưa có, hoặc bổ sung vào release có sẵn.
 
+### Kiểm tra định kỳ tuỳ chọn Claude Code
+Quy trình `ai-switch-cli-compat` cài Claude Code mới nhất và chạy `node scripts/check-cli-flags.js`. Đặt lịch hằng đêm trong giao diện Codemagic (App settings, Build triggers, Scheduled builds). Thất bại nghĩa là một tuỳ chọn mà health check hoặc đăng nhập dùng đã biến mất; sửa `health.js` rồi cập nhật `compat.js`. Chạy tay: `npm run cli:check`.
+
 ### Giới hạn đã biết
 
 - **Chưa từng chạy trên Codemagic.** `codemagic.yaml` mới được viết, chưa kiểm tra bằng trình soạn YAML của Codemagic.

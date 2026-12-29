@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme, clipboard, shell, Tray, Menu, Notification, nativeImage } = require('electron');
 const { stripTestEnv } = require('./hooks');
 const strippedHooks = stripTestEnv(process.env, app.isPackaged);   // phải chạy trước khi nạp core.js (đọc AI_SWITCH_* khi khởi tạo)
 const { spawn, execFile } = require('child_process');
@@ -13,11 +13,14 @@ const H = require('./health');
 const { createLogger, redact } = require('./log');
 const { compatState, TESTED } = require('./compat');
 const { buildReport, summarize } = require('./diagnostics');
+const { loadPolicy, policyPath } = require('./policy');
+const { checkUpdate, safeReleaseUrl } = require('./update');
+const { dueReminders, detectCswitchHook } = require('./watch');
 
 const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
 const MSG = {
-  vi: { cancel: 'Huỷ', del: 'Xoá', delMsg: n => `Xoá profile '${n}'?`, dedupe: 'Dọn bản trùng', dedupeMsg: n => `Xoá ${n} bản lưu trùng?`, dedupeLine: (e, k, r) => `${e}: giữ '${k}', xoá ${r}`, delDetail: 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.', saveTitle: 'Lưu cấu hình giao diện', openTitle: 'Chọn file cấu hình giao diện', imp: 'Nhập', setSl: 'Đặt cả status line nếu chưa có', impMsg: (n, th) => `Ghi ${n} file vào thư mục .claude${th ? ' và đặt theme ' + th : ''}?`, impDetail: 'File cũ sẽ được sao lưu với đuôi .bak-<thời gian>.' },
-  en: { cancel: 'Cancel', del: 'Delete', delMsg: n => `Delete profile '${n}'?`, dedupe: 'Remove duplicates', dedupeMsg: n => `Delete ${n} duplicate saved copies?`, dedupeLine: (e, k, r) => `${e}: keep '${k}', delete ${r}`, delDetail: "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.", saveTitle: 'Save appearance settings', openTitle: 'Choose an appearance settings file', imp: 'Import', setSl: 'Also set the status line if none exists', impMsg: (n, th) => `Write ${n} files into the .claude folder${th ? ' and set the theme to ' + th : ''}?`, impDetail: 'Old files are backed up with a .bak-<time> suffix.' },
+  vi: { cancel: 'Huỷ', del: 'Xoá', pickDir: 'Chọn thư mục làm việc', tray: { open: 'Mở AI Switch', quit: 'Thoát', none: '(chưa lưu tài khoản)' }, due: (n, list) => `${n} tài khoản cần chú ý: ${list}`, expired: 'hết hạn', daysLeft: d => `còn ${d} ngày`, delMsg: n => `Xoá profile '${n}'?`, dedupe: 'Dọn bản trùng', dedupeMsg: n => `Xoá ${n} bản lưu trùng?`, dedupeLine: (e, k, r) => `${e}: giữ '${k}', xoá ${r}`, delDetail: 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.', saveTitle: 'Lưu cấu hình giao diện', openTitle: 'Chọn file cấu hình giao diện', imp: 'Nhập', setSl: 'Đặt cả status line nếu chưa có', impMsg: (n, th) => `Ghi ${n} file vào thư mục .claude${th ? ' và đặt theme ' + th : ''}?`, impDetail: 'File cũ sẽ được sao lưu với đuôi .bak-<thời gian>.' },
+  en: { cancel: 'Cancel', del: 'Delete', pickDir: 'Choose a working folder', tray: { open: 'Open AI Switch', quit: 'Quit', none: '(no saved accounts)' }, due: (n, list) => `${n} account(s) need attention: ${list}`, expired: 'expired', daysLeft: d => `${d} day(s) left`, delMsg: n => `Delete profile '${n}'?`, dedupe: 'Remove duplicates', dedupeMsg: n => `Delete ${n} duplicate saved copies?`, dedupeLine: (e, k, r) => `${e}: keep '${k}', delete ${r}`, delDetail: "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.", saveTitle: 'Save appearance settings', openTitle: 'Choose an appearance settings file', imp: 'Import', setSl: 'Also set the status line if none exists', impMsg: (n, th) => `Write ${n} files into the .claude folder${th ? ' and set the theme to ' + th : ''}?`, impDetail: 'Old files are backed up with a .bak-<time> suffix.' },
 };
 const L = lang => MSG[lang === 'en' ? 'en' : 'vi'];
 if (process.env.AI_SWITCH_HOME) app.setPath('userData', path.join(HOME, '.electron-data'));   // kiểm thử: không đụng cài đặt thật
@@ -30,11 +33,23 @@ process.on('unhandledRejection', e => log.error('unhandledRejection ' + ((e && e
 let win;
 
 const PROVIDERS = Object.keys(core.providers);
-const checkP = p => { if (!PROVIDERS.includes(p)) throw fail('badProvider', 'Nhà cung cấp không hợp lệ'); return p; };
+// Quy tắc công ty (tuỳ chọn): file do quản trị viên đặt, xem policy.js.
+const policyInfo = loadPolicy(policyPath(process.platform, process.env));
+const policy = policyInfo.policy;
+log.info('chính sách', { source: policyInfo.source, problems: policyInfo.problems, disableProviders: policy.disableProviders });
+const ENABLED = PROVIDERS.filter(id => !policy.disableProviders.includes(id));
+const checkP = p => { if (!ENABLED.includes(p)) throw fail('badProvider', 'Nhà cung cấp không hợp lệ'); return p; };
+
+// Cài đặt của ứng dụng (không phải của tài khoản): bật báo bản mới, chạy nền ở khay, thông báo hết hạn, ngôn ngữ cho khay.
+const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+const SETTING_KEYS = { updateCheck: 'boolean', tray: 'boolean', notify: 'boolean', lang: ['vi', 'en'] };
+let settings = { updateCheck: false, tray: false, notify: true, lang: 'vi' };
+try { const s = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); for (const [k, ty] of Object.entries(SETTING_KEYS)) if (k in s && (ty === 'boolean' ? typeof s[k] === 'boolean' : ty.includes(s[k]))) settings[k] = s[k]; } catch { /* chưa có */ }
+function saveSettings() { try { fs.mkdirSync(path.dirname(settingsFile), { recursive: true }); fs.writeFileSync(settingsFile, JSON.stringify(settings)); } catch (e) { log.warn('không ghi được cài đặt', { message: e.message }); } }
 
 // Mọi lỗi trả về dạng { ok:false, error } để giao diện hiện thông báo, không văng ra ngoài.
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => {
-  try { return { ok: true, data: await fn(...a) }; } catch (e) { log.warn('ipc ' + ch + ' lỗi', { code: e.code, message: e.message }); return { ok: false, error: e.message || String(e), code: e.code, params: e.params }; }
+  try { const data = await fn(...a); if (tray && /^(save|use|sync|rename|remove|dedupe|login-save|trash-restore|meta-set)$/.test(ch)) setTimeout(rebuildTray, 0); return { ok: true, data }; } catch (e) { log.warn('ipc ' + ch + ' lỗi', { code: e.code, message: e.message }); return { ok: false, error: e.message || String(e), code: e.code, params: e.params }; }
 });
 
 let runCache = { at: 0, v: false };
@@ -48,7 +63,7 @@ function claudeRunning() {
   });
 }
 
-handle('providers', () => PROVIDERS.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv, check: !!core.providers[id].check })));
+handle('providers', () => ENABLED.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv, check: !!core.providers[id].check })));
 // Phiên bản CLI: chạy "<lệnh> --version" (đối số cố định, không từ người dùng), nhớ 5 phút. Dòng lệnh Windows có thể là .cmd nên dùng shell ở Windows.
 const cliCache = {};
 function cliInfo(id) {
@@ -70,11 +85,12 @@ handle('overview', async p => { checkP(p); return { current: core.current(p), pr
 handle('cli-info', p => cliInfo(checkP(p)));
 handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged }));
 // Báo cáo chẩn đoán: số lượng và trạng thái, không bao giờ chứa token; email và thư mục người dùng bị che.
-handle('diagnostics', async () => {
-  const clis = {}; for (const id of PROVIDERS) { const c = await cliInfo(id); clis[id] = { version: c.version, state: c.state }; }
-  const providers = PROVIDERS.map(id => summarize(id, core.list(id), core.current(id)));
+async function makeDiagnostics() {
+  const clis = {}; for (const id of ENABLED) { const c = await cliInfo(id); clis[id] = { version: c.version, state: c.state }; }
+  const providers = ENABLED.map(id => summarize(id, core.list(id), core.current(id)));
   return buildReport({ app: { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, arch: process.arch, osVersion: os.release(), locale: app.getLocale() }, clis, providers, logTail: log.tail(80) }, HOME);
-});
+}
+handle('diagnostics', makeDiagnostics);
 handle('copy-text', text => { clipboard.writeText(redact(String(text).slice(0, 200000), HOME)); return true; });
 handle('save-text', async (text, lang) => {
   const r = await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'ai-switch-diagnostics.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
@@ -90,17 +106,26 @@ handle('rename', (p, a, b) => core.rename(checkP(p), a, b));
 handle('remove', (p, name) => { checkP(p); core.checkName(name); core.remove(p, name); return { cancelled: false }; });
 
 // Mở cửa sổ terminal chạy một lệnh cố định (không bao giờ ghép chuỗi từ người dùng).
-function openTerminal(prov, argv, extraEnv) {
+function openTerminal(prov, argv, extraEnv, cwd) {
   if (process.env.AI_SWITCH_NO_TERMINAL) return;   // chỉ để kiểm thử
   const win = process.platform === 'win32';
-  const spec = H.terminalSpawn(process.platform, prov.label, argv, win ? { ...process.env, ...extraEnv } : extraEnv, HOME);
+  const spec = H.terminalSpawn(process.platform, prov.label, argv, win ? { ...process.env, ...extraEnv } : extraEnv, cwd || HOME);
   if (!spec) throw fail('noTerminal', 'Mở terminal tự động mới hỗ trợ Windows và macOS');
   spawn(spec.file, spec.args, spec.options).unref();
 }
 
-handle('launch', (p, name, parallel) => {
+// dir: thư mục người dùng vừa chọn cho lần này; nếu không có thì dùng thư mục mặc định của tài khoản; nếu không có nữa thì thư mục người dùng.
+function launchDir(p, name, dir) {
+  const d = dir || (core.list(p).find(x => x.name === name) || {}).dir || '';
+  if (!d) return HOME;
+  let ok = false; try { ok = path.isAbsolute(d) && fs.statSync(d).isDirectory(); } catch { /* không còn */ }
+  if (!ok) throw fail('badDir', 'Thư mục không tồn tại hoặc không phải đường dẫn đầy đủ', {});
+  return d;
+}
+handle('launch', (p, name, parallel, dir) => {
   checkP(p); core.checkName(name);
   const prov = core.providers[p];
+  const cwd = launchDir(p, name, typeof dir === 'string' ? dir : '');
   const env = { ...process.env };
   if (parallel) {
     if (!prov.sideEnv) throw fail('noParallel', prov.label + ' chưa hỗ trợ chạy song song', { label: prov.label });
@@ -108,8 +133,45 @@ handle('launch', (p, name, parallel) => {
   } else {
     core.use(p, name);
   }
-  openTerminal(prov, [prov.bin], env);
+  openTerminal(prov, [prov.bin], env, cwd);
   return { launched: true };
+});
+handle('pick-folder', async lang => {
+  const r = await dialog.showOpenDialog(win, { title: L(lang).pickDir, properties: ['openDirectory'] });
+  return r.canceled || !r.filePaths[0] ? { cancelled: true } : { cancelled: false, dir: r.filePaths[0] };
+});
+handle('meta-set', (p, name, patch) => core.setAppMeta(checkP(p), name, patch && typeof patch === 'object' ? patch : {}));
+handle('trash-list', p => core.trashList(checkP(p)));
+handle('trash-restore', (p, id) => core.trashRestore(checkP(p), id));
+
+// ---- Dành cho người dùng nhóm: quy tắc công ty, cài đặt, báo bản mới, xung đột cswitch, báo lỗi ----
+handle('policy', () => ({ ...policy, problems: policyInfo.problems.length }));
+handle('settings-get', () => settings);
+handle('settings-set', patch => {
+  for (const [k, v] of Object.entries(patch && typeof patch === 'object' ? patch : {})) {
+    const ty = SETTING_KEYS[k]; if (!ty) continue;
+    if (ty === 'boolean' ? typeof v === 'boolean' : ty.includes(v)) settings[k] = v;
+  }
+  saveSettings(); syncTray(); if (settings.notify) setTimeout(runReminders, 1000);
+  return settings;
+});
+handle('update-check', async () => {
+  if (policy.disableUpdateCheck || !settings.updateCheck) return { state: 'off' };
+  return checkUpdate({ current: app.getVersion() });
+});
+handle('open-release', url => { shell.openExternal(safeReleaseUrl(url)); return true; });
+handle('env-check', () => {
+  let text = ''; try { text = fs.readFileSync(path.join(HOME, '.claude', 'settings.json'), 'utf8'); } catch { /* chưa có */ }
+  return { cswitchHook: detectCswitchHook(text) };
+});
+// Báo lỗi: chép báo cáo chẩn đoán (đã che) vào bộ nhớ tạm rồi mở trang tạo issue; người dùng tự dán và đọc lại trước khi gửi.
+handle('report-issue', async () => {
+  if (policy.disableIssueButton) throw fail('policyOff', 'Quản trị viên đã tắt tính năng này.', {});
+  clipboard.writeText(redact(String(await makeDiagnostics()).slice(0, 200000), HOME));
+  const title = encodeURIComponent('AI Switch ' + app.getVersion() + ': ');
+  const body = encodeURIComponent('Mô tả lỗi / What happened:\n\n\n---\nDán báo cáo chẩn đoán ở đây (Ctrl+V / Cmd+V). Hãy đọc lại trước khi gửi.\nPaste the diagnostics report here and review it before submitting.\n');
+  shell.openExternal(`https://github.com/OneXApis/onex-tools/issues/new?title=${title}&body=${body}`);
+  return true;
 });
 
 // Đăng nhập tài khoản mới: với Claude và Codex chạy trong thư mục tạm, không đổi tài khoản chính.
@@ -132,7 +194,7 @@ handle('login-start', (p, opts) => {
   return { id, manual: false };
 });
 // Kiểm tra thật bằng một prompt "hi" (chỉ khi người dùng bấm). Trả { state, reason, at }, không bao giờ trả token hay nội dung trả lời.
-handle('health-check', async (p, name) => { const r = await core.healthCheck(checkP(p), name); log.info('health-check', { p, state: r.state, reason: r.reason }); return r; });
+handle('health-check', async (p, name) => { if (policy.disableHealthCheck) throw fail('policyOff', 'Quản trị viên đã tắt tính năng này.', {}); const r = await core.healthCheck(checkP(p), name); log.info('health-check', { p, state: r.state, reason: r.reason }); return r; });
 handle('login-status', (p, id) => core.pendingStatus(checkP(p), id));
 handle('login-save', (p, id, name, relogin) => { const r = core.pendingSave(checkP(p), id, name, !!relogin); log.info('login-save', { p, relogin: !!relogin }); return r; });
 handle('login-cancel', (p, id) => { core.pendingCancel(checkP(p), id); return true; });
@@ -162,12 +224,60 @@ handle('ui-import-apply', (id, setStatusLine) => {
   return ui.importBundle(b, { setStatusLine: !!setStatusLine });
 });
 
+// ---- Khay hệ thống: bấm một lần chọn tài khoản, không cần mở cửa sổ (tuỳ chọn, mặc định tắt) ----
+let tray = null, quitting = false, trayTimer = null;
+function showWindow() { if (!win) createWindow(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }
+function trayMenu() {
+  const m = L(settings.lang), items = [{ label: m.tray.open, click: showWindow }, { type: 'separator' }];
+  for (const id of ENABLED) {
+    const prov = core.providers[id]; let list = []; try { list = core.list(id); } catch { /* chưa có */ }
+    const sub = list.length ? list.map(x => ({
+      label: (x.label ? x.label + ' · ' : '') + x.name + (x.email ? ' (' + x.email + ')' : '') + (x.health && x.health.state === 'relogin' ? ' ⚠' : ''),
+      type: 'radio', checked: !!x.active, enabled: !(x.health && x.health.state === 'relogin'),
+      click: () => { try { core.use(id, x.name); log.info('tray: đổi tài khoản', { p: id }); } catch (e) { log.warn('tray: lỗi', { code: e.code }); } rebuildTray(); if (win && win.isVisible()) win.webContents.send('refresh'); },
+    })) : [{ label: m.tray.none, enabled: false }];
+    items.push({ label: prov.label, submenu: sub });
+  }
+  items.push({ type: 'separator' }, { label: m.tray.quit, click: () => { quitting = true; app.quit(); } });
+  return Menu.buildFromTemplate(items);
+}
+function rebuildTray() { if (tray) tray.setContextMenu(trayMenu()); }
+function syncTray() {
+  if (settings.tray && !tray && !process.env.AI_SWITCH_SHOT) {
+    try {
+      tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 }));
+      tray.setToolTip('AI Switch'); tray.on('click', showWindow); rebuildTray();
+      trayTimer = setInterval(rebuildTray, 60 * 1000);
+    } catch (e) { log.warn('không tạo được khay', { message: e.message }); tray = null; }
+  } else if (settings.tray && tray) rebuildTray();
+  else if (!settings.tray && tray) { clearInterval(trayTimer); tray.destroy(); tray = null; if (win && !win.isVisible()) win.show(); }
+}
+
+// ---- Nhắc trước khi hết hạn đăng nhập (thông báo hệ điều hành, mỗi tài khoản tối đa một lần mỗi ngày) ----
+const notifiedFile = path.join(app.getPath('userData'), 'notified.json');
+function runReminders() {
+  if (!settings.notify || process.env.AI_SWITCH_SHOT || !Notification.isSupported()) return;
+  let notified = {}; try { notified = JSON.parse(fs.readFileSync(notifiedFile, 'utf8')); } catch { /* chưa có */ }
+  const today = new Date().toISOString().slice(0, 10);
+  const due = dueReminders(ENABLED.map(id => ({ provider: id, profiles: core.list(id) })), notified, today);
+  if (!due.length) return;
+  const m = L(settings.lang);
+  const text = m.due(due.length, due.slice(0, 4).map(d => d.name + ' (' + (d.expired ? m.expired : m.daysLeft(d.days)) + ')').join(', ') + (due.length > 4 ? '…' : ''));
+  const n = new Notification({ title: 'AI Switch', body: text }); n.on('click', showWindow); n.show();
+  for (const d of due) notified[d.key] = today;
+  const keep = {}; for (const [k, v] of Object.entries(notified)) if (v === today) keep[k] = v;   // chỉ giữ hôm nay
+  try { fs.mkdirSync(path.dirname(notifiedFile), { recursive: true }); fs.writeFileSync(notifiedFile, JSON.stringify(keep)); } catch { /* không quan trọng */ }
+  log.info('nhắc hết hạn', { n: due.length });
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: +process.env.AI_SWITCH_W || 1000, height: +process.env.AI_SWITCH_H || 700, minWidth: 420, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   win.setMenuBarVisibility(false);
+  win.on('close', e => { if (settings.tray && tray && !quitting) { e.preventDefault(); win.hide(); } });
+  win.on('closed', () => { win = null; });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
@@ -198,5 +308,8 @@ app.whenReady().then(() => {
   if (process.env.AI_SWITCH_THEME) nativeTheme.themeSource = process.env.AI_SWITCH_THEME;   // chỉ để kiểm thử
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
   createWindow();
+  syncTray();
+  setTimeout(runReminders, 5000); setInterval(runReminders, 6 * 3600 * 1000);
 });
-app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', () => { if (!(settings.tray && tray && !quitting)) app.quit(); });

@@ -7,6 +7,19 @@
 ### Thêm
 - Đưa file cài lên GitHub Releases từ CI (`npm run release:publish`), kèm `SHA256SUMS.txt`; thêm quy trình dựng macOS trong Codemagic.
 - README: hướng dẫn cài từ trang Releases, không cần clone hay build.
+- **Nhãn, ghi chú, ghim** cho từng tài khoản; **thư mục làm việc mặc định** (mở công cụ dòng lệnh ở đó) và "Mở trong thư mục khác…"; cột "dùng lần cuối" và nút sắp xếp theo tên / gần đây.
+- **Xoá có thể hoàn tác:** bản xoá (và bản trùng được dọn) được giữ 30 phút; nút "Hoàn tác" và mục "Khôi phục…". Trong thời gian đó token vẫn nằm trên đĩa trong thư mục ẩn `.deleted-*` của kho profile.
+- **Khay hệ thống** (tuỳ chọn): đổi tài khoản bằng một lần bấm, đóng cửa sổ thì thu nhỏ vào khay.
+- **Nhắc trước khi hết hạn** (thông báo hệ điều hành, tối đa một lần mỗi ngày cho mỗi tài khoản; tắt được).
+- **Báo có bản mới** (tuỳ chọn, mặc định tắt): hỏi trang phát hành công khai, không gửi dữ liệu người dùng.
+- **Cảnh báo xung đột với cswitch** khi `~/.claude/settings.json` có hook của cswitch.
+- **Nút "Báo lỗi trên GitHub"**: chép báo cáo chẩn đoán đã che rồi mở trang tạo issue; người dùng tự dán.
+- **Quy tắc công ty** (`policy.json`, tuỳ chọn): tắt Gemini/Codex, tắt kiểm tra thật, khoá ngôn ngữ, tắt báo bản mới, tắt nút báo lỗi.
+- Quy trình Codemagic `ai-switch-cli-compat` + `scripts/check-cli-flags.js`: kiểm tra các tuỳ chọn của `claude` mà ứng dụng dựa vào.
+
+### Sửa
+- Hết cảnh báo Node DEP0190 khi đọc phiên bản CLI; ô nhập đủ 44 px ở cửa sổ hẹp; thanh công cụ không còn xuống hàng lộn xộn.
+- File băm SHA256 tách theo hệ điều hành (`SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt`) để hai bản dựng không ghi đè nhau.
 
 ## 0.2.0 - 2026-12-29
 
