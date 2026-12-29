@@ -244,7 +244,7 @@ function renderOverview() {
               : el('span', {}, t('now.none', { label: prov.label })));
   const w = $('warn'); w.hidden = !d.claudeRunning; w.textContent = '';
   if (d.claudeRunning) w.append(window.icon('warning', 16), ' ', t('warn.claude'));
-  $('btnSync').disabled = !d.current; $('btnCheck').hidden = !prov.check || !d.profiles.length;
+  $('btnSync').disabled = !d.current; $('btnSync').hidden = !!prov.managed; $('btnCheck').hidden = !prov.check || !d.profiles.length;
 
   const groups = groupProfiles(d.profiles);
   const relogin = groups.filter(g => state(g) === 'relogin').length, check = groups.filter(g => state(g) === 'check').length;
@@ -264,6 +264,7 @@ function renderOverview() {
     tb.addEventListener('click', () => openMenu(tb, trash.map(x => ({ icon: 'refresh', label: t('trash.item', { name: x.label || x.name, age: age(x.at) }), run: () => doRestore(x) }))));
     bn.append(el('div', { class: 'banner', role: 'status' }, el('span', { class: 'chips' }, el('span', { class: 'chip' }, t('trash.chip', { n: trash.length }))), tb, el('p', { class: 'help' }, t('trash.note', { min: 30 }))));
   }
+  if (prov.managed) bn.append(el('p', { class: 'help', role: 'note' }, t('managed.note')));
   if (d.current && !d.profiles.some(x => x.active)) bn.append(unsavedBox(d.current));
 
   const rank = g => g.main.active ? 0 : g.main.pinned ? 1 : state(g) === 'relogin' ? 2 : state(g) === 'check' ? 3 : 4;
@@ -316,8 +317,8 @@ function row({ main: pr, also }, prov) {
   more.addEventListener('click', () => {
     if (more.getAttribute('aria-expanded') === 'true') { closeMenu(true); return; }
     const items = [];
-    if (!needs) items.push({ icon: 'play', label: t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, false, more) });
-    if (!needs && prov.parallel) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
+    if (!needs) items.push({ icon: 'play', label: prov.managed ? t('act.open', { label: prov.label }) : t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, !!prov.managed, more) });
+    if (!needs && prov.parallel && !prov.managed) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
     if (!needs) items.push({ icon: 'folder', label: t('menu.launchIn'), run: () => doLaunchIn(pr.name, more) });
     if (prov.check && !needs && !policy.disableHealthCheck) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
     if (stale) items.push({ icon: 'user', label: t('act.relogin'), run: () => startLogin(more, pr) });
@@ -326,6 +327,7 @@ function row({ main: pr, also }, prov) {
     openMenu(more, items);
   });
   const primary = needs ? btn('user', t('act.relogin'), 'pri', { onclick: e => startLogin(e.currentTarget, pr) })
+                        : prov.managed ? btn('play', t('act.open', { label: prov.label }), '', { onclick: e => doLaunch(pr.name, true, e.currentTarget) })
                         : pr.active ? '' : btn('switch', t('act.switch'), '', { onclick: e => doUse(pr.name, e.currentTarget) });
   return el('li', { class: 'acct' + (pr.active ? ' active' : '') + (needs ? ' st-bad' : '') + (stale ? ' st-warn' : ''), 'data-name': pr.name },
     avatar(pr, (pr.email || pr.name).trim()[0].toUpperCase()),

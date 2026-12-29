@@ -218,6 +218,28 @@ F.unsaved = async () => {
   return steps;
 };
 
+
+// ---- Chế độ thư mục riêng (macOS): không đổi tài khoản chính, mở bằng thư mục riêng, trạng thái lấy từ CLI ----
+F.managed = async () => {
+  await waitList();
+  ok('hiện 3 tài khoản từ thư mục riêng', names().join(',') === 'an,binh,cuong' || names().slice().sort().join(',') === 'an,binh,cuong', names().join(','));
+  ok('có ghi chú chế độ thư mục riêng', T('thư mục đăng nhập riêng', 'own sign-in folder').test(q('#banners').textContent));
+  ok('KHÔNG có nút Đồng bộ và không có nút Chuyển sang', q('#btnSync').hidden && !qa('.acct button').some(b => T('^Chuyển sang', '^Switch to').test(b.textContent.trim())));
+  ok('có nút mở bằng tài khoản này', qa('.acct[data-name="an"] button').some(b => T('Mở .* bằng tài khoản này', 'Open .* with this account').test(b.textContent)));
+  ok('email lấy từ CLI', row('an').textContent.includes('an@congty.vn'));
+  ok('tài khoản đã đăng xuất ngoài ứng dụng hiện Đăng nhập lại', qa('.acct[data-name="binh"] button').some(b => T('Đăng nhập lại', 'Sign in again').test(b.textContent)));
+  ok('tài khoản sắp hết hạn có cảnh báo', T('Sắp hết hạn', 'Expiring').test(row('cuong').textContent));
+  clickBtn('.acct[data-name="an"]', T('Mở .* bằng tài khoản này', 'Open .* with this account')); await S(500);
+  ok('bấm mở: báo đã mở', T('Đã mở', 'Opened|launched').test(toastText()) || toastText().length > 0, toastText());
+  ok('menu không có "mở song song" riêng', await openMenu('an') && !qa('.menu button').some(b => T('song song', 'parallel').test(b.textContent)));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await S(200);
+  ok('đổi tên chạy được và danh sách cập nhật', (await clickMenu('an', T('Đổi tên', 'Rename'))) && (() => { const i = q('.acct input'); if (!i) return false; i.value = 'an-moi'; return true; })());
+  clickBtn('.acct', T('Lưu', 'Save')); await until(() => row('an-moi'));
+  ok('tên mới hiện, tên cũ biến mất', !!row('an-moi') && !row('an'), names().join(','));
+  ok('kiểm tra thật (hi) chạy và báo kết quả', (await clickMenu('an-moi', T('Kiểm tra', 'Check'))) && !!(await until(() => /works|hoạt động|dùng được/i.test(toastText()), 15000)), toastText());
+  return steps;
+};
+
 // ---- Codex và Gemini: lưu, chuyển, đổi tên, xoá/hoàn tác, mở song song, đăng nhập thủ công ----
 F.providers = async () => {
   q('#tab-codex').click(); await waitList();

@@ -150,7 +150,7 @@ npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (C
 - **Chưa thử với CLI thật** sau khi khôi phục token (Claude Code, Codex, Gemini). Hãy thử trên tài khoản phụ (mục 8).
 - **Chỉ hỗ trợ đăng nhập bằng tài khoản (OAuth/gói).** Khoá API (Anthropic, OpenAI, Gemini), Bedrock, Vertex AI chưa hỗ trợ: cần lưu khoá an toàn (Electron `safeStorage`) và áp dụng bằng biến môi trường lúc mở, không đặt cố định cho cả máy. Chưa làm.
 - **Codex** chỉ hoạt động khi CLI lưu đăng nhập dạng file (không dùng keyring của hệ điều hành).
-- **macOS:** Claude Code lưu token trong Keychain nên chưa hỗ trợ; Codex/Gemini và đồng bộ giao diện dùng file nên chạy được về nguyên tắc nhưng **chưa test trên Mac**. Cũng chưa build thử `dist:mac`.
+- **macOS:** Claude Code lưu token trong Keychain nên ứng dụng dùng chế độ thư mục riêng (`core.providers.claude.managed`; xem `docs/MAC-CHECKLIST.md`), `use/save/sync` không dùng cho Claude; Codex/Gemini và đồng bộ giao diện dùng file nên chạy được về nguyên tắc nhưng **chưa test trên Mac**. Cũng chưa build thử `dist:mac`.
 - Chưa có Linux, chưa có tự cập nhật, chưa ký số, chưa test bằng trình đọc màn hình.
 - `cswitch.ps1` (CLI cũ) dùng bộ lọc tên `^[\w.-]+$` cho phép `..`; chưa sửa trong PR này.
 - Ngôn ngữ mặc định theo ngôn ngữ hệ thống (`vi*` → tiếng Việt, còn lại tiếng Anh).

@@ -17,7 +17,7 @@ const pkg = require('../package.json');
 const HOME = process.env.AI_SWITCH_HOME || os.homedir();
 const PROVIDERS = ['claude', 'codex', 'gemini'];
 const EXIT = { ok: 0, error: 1, usage: 2, notFound: 3, relogin: 4, busy: 5 };
-const CODE_EXIT = { noProfile: EXIT.notFound, badProvider: EXIT.usage, badName: EXIT.usage, exists: EXIT.error, inUse: EXIT.busy, checkBusy: EXIT.busy, gone: EXIT.notFound };
+const CODE_EXIT = { noProfile: EXIT.notFound, badProvider: EXIT.usage, badName: EXIT.usage, exists: EXIT.error, inUse: EXIT.busy, checkBusy: EXIT.busy, gone: EXIT.notFound, macManaged: EXIT.usage };
 
 const HELP = `aisw ${pkg.version}: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI
 
@@ -109,6 +109,7 @@ function table(rows) {
 
 // ---- lệnh ----
 async function cmdList(p, o) {
+  if (core.providers[p].managed) await core.refreshAll();
   const rows = core.list(p).map(view).sort((a, b) => (b.active - a.active) || (b.pinned - a.pinned) || a.name.localeCompare(b.name));
   if (o.names) { console.log(rows.map(r => r.name).join('\n')); return; }
   out({ ok: true, provider: p, current: core.current(p), accounts: rows }, table(rows));
@@ -145,10 +146,10 @@ async function cmdLogin(p, o) {
     for (const k of Object.keys(env)) if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH)/.test(k)) delete env[k];
     if (!jsonMode) console.error(`Đăng nhập ${prov.label}: làm theo hướng dẫn trong terminal (tài khoản này được lưu riêng, không đổi tài khoản chính).`);
     const code = await waitExit(spawnCli(p, argv.slice(1), { env, cwd: process.cwd(), stdio: jsonMode ? ['inherit', 'ignore', 'inherit'] : 'inherit' }));
-    const st = core.pendingStatus(p, id);
+    const st = await core.pendingStatus(p, id);
     if (!st) die(EXIT.error, code === 0 ? 'Chưa thấy đăng nhập mới.' : `Đăng nhập chưa hoàn tất (CLI thoát với mã ${code}).`, 'noNewLogin');
     const name = o.name || core.nameFor(p, st.email);
-    const r = core.pendingSave(p, id, name);
+    const r = await core.pendingSave(p, id, name);
     out({ ok: true, provider: p, profile: r.name, email: r.email }, `Đã lưu '${r.name}' (${r.email}).`);
   } finally { try { core.pendingCancel(p, id); } catch { /* đã dọn */ } }
 }
@@ -197,7 +198,7 @@ function cmdDoctor() {
   let hook = { conflict: false }; try { hook = detectCswitchHook(fs.readFileSync(path.join(HOME, '.claude', 'settings.json'), 'utf8')); } catch { /* chưa có */ }
   const notes = [];
   if (hook.conflict) notes.push(`Có hook cswitch trong settings.json (${hook.events.join(', ')}): cswitch và aisw cùng ghi kho profile, hãy dùng một trong hai.`);
-  if (process.platform === 'darwin') notes.push('macOS: Claude Code lưu token trong Keychain nên "aisw use" (hoán đổi file) chưa hỗ trợ; dùng "aisw run" (thư mục cấu hình riêng). Chưa kiểm chứng trên máy Mac.');
+  if (process.platform === 'darwin') notes.push('macOS (thử nghiệm): mỗi tài khoản Claude là một thư mục cấu hình riêng, CLI tự lưu token trong Keychain; "aisw use/save/sync" không dùng cho Claude, hãy dùng "aisw login" và "aisw run". Chưa kiểm chứng trên máy Mac thật.');
   out({ ok: true, platform: process.platform, node: process.version, home: HOME, providers: items, cswitchHook: hook, notes },
     ['aisw ' + pkg.version + ' | node ' + process.version + ' | ' + process.platform, ...items.map(i => `${i.provider.padEnd(7)} ${i.installed ? ('đã cài ' + (i.version || '(không đọc được phiên bản)') + ' [' + i.compat + ']') : 'CHƯA CÀI'}; ${i.accounts} tài khoản đã lưu`), ...notes.map(n => '! ' + n)].join('\n'));
 }
