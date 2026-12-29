@@ -1,0 +1,153 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme } = require('electron');
+const { spawn, execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { makeCore } = require('./core');
+const { makeUiSync } = require('./uisync');
+const { fail } = require('./errors');
+
+const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
+const MSG = {
+  vi: { cancel: 'Huỷ', del: 'Xoá', delMsg: n => `Xoá profile '${n}'?`, delDetail: 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.', saveTitle: 'Lưu cấu hình giao diện', openTitle: 'Chọn file cấu hình giao diện', imp: 'Nhập', setSl: 'Đặt cả status line nếu chưa có', impMsg: (n, th) => `Ghi ${n} file vào thư mục .claude${th ? ' và đặt theme ' + th : ''}?`, impDetail: 'File cũ sẽ được sao lưu với đuôi .bak-<thời gian>.' },
+  en: { cancel: 'Cancel', del: 'Delete', delMsg: n => `Delete profile '${n}'?`, delDetail: "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.", saveTitle: 'Save appearance settings', openTitle: 'Choose an appearance settings file', imp: 'Import', setSl: 'Also set the status line if none exists', impMsg: (n, th) => `Write ${n} files into the .claude folder${th ? ' and set the theme to ' + th : ''}?`, impDetail: 'Old files are backed up with a .bak-<time> suffix.' },
+};
+const L = lang => MSG[lang === 'en' ? 'en' : 'vi'];
+if (process.env.AI_SWITCH_HOME) app.setPath('userData', path.join(HOME, '.electron-data'));   // kiểm thử: không đụng cài đặt thật
+const core = makeCore(HOME);
+const ui = makeUiSync(HOME);
+let win;
+
+const PROVIDERS = Object.keys(core.providers);
+const checkP = p => { if (!PROVIDERS.includes(p)) throw fail('badProvider', 'Nhà cung cấp không hợp lệ'); return p; };
+
+// Mọi lỗi trả về dạng { ok:false, error } để giao diện hiện thông báo, không văng ra ngoài.
+const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => {
+  try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message || String(e), code: e.code, params: e.params }; }
+});
+
+let runCache = { at: 0, v: false };
+function claudeRunning() {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  if (Date.now() - runCache.at < 5000) return Promise.resolve(runCache.v);
+  return new Promise(resolve => {
+    execFile('tasklist', ['/FI', 'IMAGENAME eq claude.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 4000 }, (err, out) => {
+      runCache = { at: Date.now(), v: !err && /claude\.exe/i.test(out) }; resolve(runCache.v);
+    });
+  });
+}
+
+handle('providers', () => PROVIDERS.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv })));
+handle('overview', async p => { checkP(p); return { current: core.current(p), profiles: core.list(p), claudeRunning: p === 'claude' && await claudeRunning() }; });
+handle('save', (p, name) => core.save(checkP(p), name));
+handle('use', (p, name) => core.use(checkP(p), name));
+handle('sync', p => core.sync(checkP(p)));
+handle('rename', (p, a, b) => core.rename(checkP(p), a, b));
+handle('remove', async (p, name, lang) => {
+  checkP(p); core.checkName(name); const S = L(lang);
+  const r = await dialog.showMessageBox(win, { type: 'warning', buttons: [S.cancel, S.del], defaultId: 0, cancelId: 0, message: S.delMsg(name), detail: S.delDetail });
+  if (r.response !== 1) return { cancelled: true };
+  core.remove(p, name); return { cancelled: false };
+});
+
+// Mở cửa sổ terminal chạy một lệnh cố định (không bao giờ ghép chuỗi từ người dùng).
+function openTerminal(prov, cmdline, env) {
+  if (process.env.AI_SWITCH_NO_TERMINAL) return;   // chỉ để kiểm thử
+  if (process.platform === 'win32') {
+    spawn('cmd.exe', ['/c', 'start', `"${prov.label}"`, 'cmd', '/k', cmdline], { env, cwd: HOME, detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  } else if (process.platform === 'darwin') {
+    const exp = Object.entries(env).filter(([k]) => /^(CLAUDE_CONFIG_DIR|CODEX_HOME)$/.test(k)).map(([k, v]) => `export ${k}='${String(v).replace(/'/g, '')}';`).join(' ');
+    spawn('osascript', ['-e', `tell application "Terminal" to do script "${exp} ${cmdline}"`], { detached: true, stdio: 'ignore' }).unref();
+  } else {
+    throw fail('noTerminal', 'Mở terminal tự động mới hỗ trợ Windows và macOS');
+  }
+}
+
+handle('launch', (p, name, parallel) => {
+  checkP(p); core.checkName(name);
+  const prov = core.providers[p];
+  const env = { ...process.env };
+  if (parallel) {
+    if (!prov.sideEnv) throw fail('noParallel', prov.label + ' chưa hỗ trợ chạy song song', { label: prov.label });
+    env[prov.sideEnv] = core.side(p, name);
+  } else {
+    core.use(p, name);
+  }
+  openTerminal(prov, prov.bin, env);
+  return { launched: true };
+});
+
+// Đăng nhập tài khoản mới: với Claude và Codex chạy trong thư mục tạm, không đổi tài khoản chính.
+handle('login-start', p => {
+  checkP(p); const prov = core.providers[p];
+  if (!prov.sideEnv) { openTerminal(prov, prov.bin, { ...process.env }); return { id: null, manual: true }; }
+  const { id, dir } = core.pendingStart(p);
+  openTerminal(prov, p === 'codex' ? 'codex login' : prov.bin, { ...process.env, [prov.sideEnv]: dir });
+  if (process.env.AI_SWITCH_FAKE_LOGIN && process.env.AI_SWITCH_HOME) {   // chỉ để kiểm thử giao diện
+    setTimeout(() => {
+      const w = (f, o) => fs.writeFileSync(path.join(dir, f), JSON.stringify(o));
+      if (p === 'claude') { w('.credentials.json', { t: 'x' }); w('.claude.json', { oauthAccount: { accountUuid: 'fake-new', emailAddress: process.env.AI_SWITCH_FAKE_LOGIN, planDisplayName: 'Pro' } }); }
+    }, 1500);
+  }
+  return { id, manual: false };
+});
+handle('login-status', (p, id) => core.pendingStatus(checkP(p), id));
+handle('login-save', (p, id, name) => core.pendingSave(checkP(p), id, name));
+handle('login-cancel', (p, id) => { core.pendingCancel(checkP(p), id); return true; });
+
+handle('ui-export', async lang => {
+  const bundle = ui.exportBundle();
+  const r = await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'claude-ui.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return { cancelled: true };
+  fs.writeFileSync(r.filePath, JSON.stringify(bundle, null, 2));
+  return { cancelled: false, file: r.filePath, count: Object.keys(bundle.files).length };
+});
+
+handle('ui-import', async lang => {
+  const S = L(lang);
+  const r = await dialog.showOpenDialog(win, { title: S.openTitle, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return { cancelled: true };
+  if (fs.statSync(r.filePaths[0]).size > 2 * 1024 * 1024) throw fail('tooBig', 'File quá lớn');
+  const bundle = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  const plan = ui.plan(bundle);
+  const ask = await dialog.showMessageBox(win, {
+    type: 'question', buttons: [S.cancel, S.imp], defaultId: 0, cancelId: 0, checkboxLabel: S.setSl, checkboxChecked: false,
+    message: S.impMsg(plan.files.length, plan.theme),
+    detail: plan.files.join('\n') + '\n\n' + S.impDetail,
+  });
+  if (ask.response !== 1) return { cancelled: true };
+  return { cancelled: false, ...ui.importBundle(bundle, { setStatusLine: ask.checkboxChecked }) };
+});
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: +process.env.AI_SWITCH_W || 900, height: +process.env.AI_SWITCH_H || 680, minWidth: 360, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+  });
+  win.setMenuBarVisibility(false);
+  win.once('ready-to-show', () => win.show());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Chế độ kiểm thử: chụp màn hình rồi thoát (AI_SWITCH_SHOT=<file>).
+  if (process.env.AI_SWITCH_SHOT) {
+    win.webContents.once('did-finish-load', () => setTimeout(async () => {
+      try {
+        if (process.env.AI_SWITCH_EVAL) { await win.webContents.executeJavaScript(process.env.AI_SWITCH_EVAL); await new Promise(r => setTimeout(r, 700)); }
+        let img, last;
+        for (let i = 0; i < 6 && !img; i++) { try { img = await win.webContents.capturePage(); if (img.isEmpty()) { last = 'ảnh rỗng'; img = null; await new Promise(r => setTimeout(r, 500)); } } catch (e) { last = String(e); await new Promise(r => setTimeout(r, 500)); } }
+        if (img) fs.writeFileSync(process.env.AI_SWITCH_SHOT, img.toPNG()); else fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.err', 'capturePage: ' + last);
+      } catch (e) { fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.err', String((e && e.stack) || e)); } finally { app.quit(); }
+    }, 1500));
+  }
+}
+
+if (process.env.AI_SWITCH_SHOT) app.disableHardwareAcceleration();   // chụp ảnh ổn định hơn khi kiểm thử
+app.whenReady().then(() => {
+  try { core.pendingSweep(); } catch {}
+  if (process.env.AI_SWITCH_THEME) nativeTheme.themeSource = process.env.AI_SWITCH_THEME;   // chỉ để kiểm thử
+  session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  createWindow();
+});
+app.on('window-all-closed', () => app.quit());

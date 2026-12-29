@@ -1,0 +1,88 @@
+{
+  "name": "ai-switch",
+  "version": "0.1.0",
+  "description": "Giao diện chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI và đồng bộ giao diện giữa hai máy",
+  "main": "main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "icons": "electron scripts/gen-icons.js",
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --universal",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "OneXApis",
+  "build": {
+    "appId": "com.onexapis.ai-switch",
+    "productName": "AI Switch",
+    "copyright": "OneXApis",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "core.js",
+      "uisync.js",
+      "errors.js",
+      "renderer/**/*",
+      "assets/icon.png",
+      "assets/icon.svg",
+      "package.json"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "vi",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI Switch",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "AI-Switch-Setup-${version}.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg"
+        },
+        {
+          "target": "zip"
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.developer-tools",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "AI-Switch-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "AI Switch ${version}"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
