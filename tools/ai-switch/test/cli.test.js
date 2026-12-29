@@ -110,3 +110,16 @@ test('aisw health: mã thoát 0 khi ổn, 4 khi cần đăng nhập lại, 2 v�
   for (const sh of ['bash', 'zsh', 'fish', 'powershell']) { const c = aisw(home, ['completions', sh]); assert.strictEqual(c.code, 0, sh); assert.ok(c.out.includes('aisw list --names'), sh); }
   assert.strictEqual(aisw(home, ['completions', 'csh']).code, 2);
 });
+
+test('aisw doctor: đọc được phiên bản CLI kể cả khi trong PATH có file không đuôi lẫn .cmd (Windows) hoặc script thường', () => {
+  const home = mk('aisw-c7-'), bin = mk('aisw-c7b-');
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\necho "SAI: file không đuôi không chạy được"\n');   // giống npm: có cả file không đuôi
+    fs.writeFileSync(path.join(bin, 'claude.cmd'), '@echo off\r\necho 9.9.9 (Claude Code)\r\n');
+  } else {
+    fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\necho "9.9.9 (Claude Code)"\n', { mode: 0o755 });
+  }
+  const r = aisw(home, ['doctor', '--json'], { PATH: bin + path.delimiter + process.env.PATH });
+  const c = r.json.providers.find(x => x.provider === 'claude');
+  assert.strictEqual(c.version, '9.9.9 (Claude Code)');
+});
