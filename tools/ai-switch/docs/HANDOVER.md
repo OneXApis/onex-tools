@@ -66,6 +66,18 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 - Nếu sau ~40 giây chưa nhận ra, hiện nút "Thử cách khác" chạy `claude` tương tác như bản cũ (dự phòng).
 - **Chưa kiểm chứng:** chưa chạy `claude auth login` thật. Ứng dụng nhận ra đăng nhập khi trong thư mục tạm có `.credentials.json` **và** `.claude.json` chứa `oauthAccount`; nếu `auth login` không ghi `oauthAccount` thì sẽ không nhận ra và nút "Thử cách khác" là lối thoát. Cần thử một lần trên máy thật (mục 8).
 - Email truyền vào lệnh được kiểm tra chặt (`EMAIL_RE`) và mọi tham số lệnh phải khớp `^[\w@.+:=\\/-]+$` trước khi ghép vào cửa sổ terminal (chống chèn lệnh).
+## Vận hành và hỗ trợ cho team
+
+- **Nhật ký** (`log.js`): `<userData>/logs/ai-switch.log`, xoay vòng (512 KB, giữ 3 bản cũ). **Mọi dòng đi qua `redact()` trước khi ghi ra đĩa**: che `sk-ant-…`, token GitHub, JWT, `Bearer …`, giá trị của `accessToken/refresh_token/api_key/password…`, email (`a***@congty.vn`), chuỗi dài giống khoá (≥ 32 ký tự) và thư mục người dùng (`~`). Ghi: khởi động, lỗi IPC (mã và thông báo), kết quả health check (chỉ trạng thái), bắt đầu/lưu đăng nhập (không kèm email), lỗi không bắt được. Nhật ký không bao giờ được làm hỏng ứng dụng (mọi lỗi ghi bị nuốt).
+- **Báo cáo chẩn đoán** (`diagnostics.js`, Cài đặt → Báo cáo chẩn đoán): phiên bản ứng dụng/Electron/hệ điều hành, phiên bản CLI, **số lượng** profile theo trạng thái (không kèm email), 80 dòng nhật ký gần nhất; che lần nữa trước khi trả về, khi sao chép và khi lưu. Người dùng đọc lại rồi gửi.
+- **Tương thích CLI** (`compat.js`): chạy `<lệnh> --version` (đối số cố định, nhớ 5 phút) và so với `TESTED` (Claude Code đã thử với 2.1.x). Thiếu lệnh → ghi chú "không tìm thấy"; phiên bản lạ → ghi chú "chưa được thử, hãy gửi chẩn đoán". **Chỉ cảnh báo, không chặn.** Sau khi thử một phiên bản mới, cập nhật `TESTED`.
+- **Biến kiểm thử trong bản cài** (`hooks.js`): bản cài xoá mọi `AI_SWITCH_*` khi khởi động trước khi nạp `core.js`; đặt `AI_SWITCH_ALLOW_TEST_HOOKS=1` để dùng khi kiểm thử bản cài (smoke test làm vậy). Đây là bảo vệ chống dùng nhầm, không phải ranh giới bảo mật.
+- **Một cửa sổ** (`requestSingleInstanceLock`): mở lần hai chỉ đưa cửa sổ đang có lên trước (cũng tránh hai tiến trình tranh thư mục dữ liệu). Tắt khi chạy chế độ chụp ảnh kiểm thử.
+- **Phím tắt:** Ctrl+N thêm tài khoản, Ctrl+F (hoặc Ctrl+K) tìm; không hoạt động khi đang mở hộp thoại.
+- **Smoke test bản đóng gói** (`npm run smoke`, `scripts/smoke.js`): mở file thực thi trong `dist/` với dữ liệu giả, chụp cửa sổ, đọc lại tiêu đề/số dòng/tên tài khoản, kiểm tra nhật ký được ghi và không chứa token. Thêm vào quy trình Codemagic sau bước đóng gói.
+- **Phát hành:** `docs/RELEASE.md`; `CHANGELOG.md` bắt buộc có mục cho mỗi phiên bản; `npm run release:check` kiểm tra thẻ `ai-switch-vX.Y.Z` khớp `package.json`.
+- **Tài liệu người dùng:** `docs/GUIDE.md`.
+
 ## Thiết kế giao diện (từ bản redesign)
 
 Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầng bằng độ sáng, "đừng tranh sự chú ý khi chưa xứng đáng"), Windows Settings (danh sách + chi tiết).
@@ -93,7 +105,9 @@ Tham chiếu: Slack/Docker Desktop (thanh bên + danh sách), Linear (phân tầ
 cd tools/ai-switch
 npm install          # lần đầu; nếu thiếu file chạy Electron: node node_modules/electron/install.js
 npm start            # chạy ứng dụng
-npm test             # 38 test, dùng thư mục tạm và dữ liệu giả
+npm test             # toàn bộ test, dùng thư mục tạm và dữ liệu giả
+npm run smoke        # tự kiểm tra bản đã đóng gói (cần dựng trước)
+npm run release:check # kiểm tra phiên bản, thẻ và CHANGELOG trước khi phát hành
 npm run icons        # sinh lại icon.png/icon.ico từ assets/icon.svg
 npm run dist:win     # Windows: dist/AI-Switch-Setup-<version>.exe (NSIS)
 npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (CHỈ chạy được trên macOS)

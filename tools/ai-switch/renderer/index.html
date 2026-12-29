@@ -42,6 +42,7 @@
 
     <main id="panel" class="scroll" role="tabpanel" tabindex="-1">
       <section id="accounts">
+        <div id="compat" class="note" role="note" hidden></div>
         <div id="warn" class="note" role="note" hidden></div>
         <div id="banners"></div>
         <p id="hint" class="hint" hidden></p>
@@ -87,7 +88,17 @@
   <h2 id="setTitle" data-i18n="set.title"></h2>
   <div class="setrow"><span id="lblTheme" data-i18n="set.theme"></span><div class="seg" id="segTheme" role="radiogroup" aria-labelledby="lblTheme"></div></div>
   <div class="setrow"><span id="lblLang" data-i18n="set.lang"></span><div class="seg" id="segLang" role="radiogroup" aria-labelledby="lblLang"></div></div>
+  <div class="setrow"><span data-i18n="set.version"></span><span id="appVersion" class="muted"></span></div>
+  <div class="setrow"><span data-i18n="set.support"></span><button type="button" id="btnDiag" class="btn"><span data-i18n="diag.btn"></span></button></div>
+  <p class="help" data-i18n="set.shortcuts"></p>
   <div class="bar end"><button type="button" id="setClose" class="btn pri" data-i18n="act.close"></button></div>
+</dialog>
+
+<dialog id="dlgDiag" class="wide" aria-labelledby="diagTitle">
+  <h2 id="diagTitle" data-i18n="diag.title"></h2>
+  <p class="help" data-i18n="diag.hint"></p>
+  <pre id="diagText" tabindex="0"></pre>
+  <div class="bar end"><button type="button" id="diagCopy" class="btn"></button><button type="button" id="diagSave" class="btn"></button><button type="button" id="diagClose" class="btn pri" data-i18n="act.close"></button></div>
 </dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>

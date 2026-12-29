@@ -1,0 +1,68 @@
+# AI Switch: hướng dẫn sử dụng
+
+Dành cho người dùng cuối. Ứng dụng giúp bạn **lưu nhiều tài khoản Claude Code, Codex, Gemini CLI của chính bạn và chuyển qua lại không phải đăng nhập lại**, kiểm tra tài khoản nào cần đăng nhập lại, và mang giao diện Claude Code sang máy khác.
+
+> Chỉ dùng cho **tài khoản của chính bạn, trên máy của bạn**. Không dùng để dùng chung tài khoản của người khác.
+
+## Cài đặt
+
+1. Tải `AI-Switch-Setup-<phiên bản>.exe` (Windows) từ nơi team chia sẻ và chạy.
+2. Lần đầu Windows có thể hiện **"Windows đã bảo vệ PC của bạn"** vì bản này chưa ký số. Bấm **Thông tin thêm** rồi **Vẫn chạy**. Chỉ làm vậy với file bạn nhận từ team.
+3. Chọn thư mục cài (mặc định là của riêng bạn, không cần quyền quản trị). Có lối tắt trên Desktop và Start Menu.
+
+Gỡ cài đặt: Cài đặt Windows → Ứng dụng → AI Switch → Gỡ cài đặt. **Các tài khoản đã lưu không bị xoá** (chúng nằm ở `~/.claude-profiles`, `~/.codex-profiles`, `~/.gemini-profiles`). Muốn xoá hẳn thì xoá các thư mục đó.
+
+## Dùng hằng ngày
+
+| Muốn | Làm |
+|---|---|
+| Thêm một tài khoản mới | **Thêm tài khoản mới** (hoặc Ctrl+N). Trình duyệt mở trang đăng nhập, bạn đăng nhập, ứng dụng tự nhận ra và tự lưu. Không đổi tài khoản đang dùng của máy. |
+| Chuyển tài khoản | **Chuyển sang** ở dòng tài khoản. Mở lại Claude Code để áp dụng. |
+| Mở một tài khoản khác song song | Menu ⋯ → **Mở song song** (Claude Code, Codex). |
+| Đổi tên, xoá | Menu ⋯ → **Đổi tên** / **Xoá**. Xoá chỉ xoá bản lưu của công cụ này, không ảnh hưởng tài khoản thật. |
+| Tìm khi có nhiều tài khoản | Ô tìm (Ctrl+F), hiện khi có từ 6 tài khoản. |
+| Đổi giao diện sáng/tối, ngôn ngữ | **Cài đặt** ở thanh bên trái dưới cùng. |
+
+**Mẹo:** nếu trình duyệt tự đăng nhập một tài khoản khác khi bạn thêm tài khoản mới, hãy đăng xuất ở trang đăng nhập hoặc mở trang bằng cửa sổ ẩn danh.
+
+## Hiểu các cảnh báo
+
+| Nhãn | Nghĩa | Làm gì |
+|---|---|---|
+| **Cần đăng nhập lại** (đỏ) | File đăng nhập thiếu/hỏng, đã hết hạn, hoặc máy chủ đã từ chối | Bấm **Đăng nhập lại** (điền sẵn email, chỉ nhận đúng tài khoản đó) |
+| **Sắp hết hạn** (vàng) | Còn từ 7 ngày trở xuống | Dùng tài khoản đó một lần (Chuyển sang) để gia hạn, hoặc đăng nhập lại |
+| "đăng nhập còn N ngày" | Hạn đăng nhập thật đọc từ file | Không cần làm gì |
+| **Kiểm tra: dùng được** (xanh) | Máy chủ vừa xác nhận tài khoản còn dùng được | |
+
+**Hạn đăng nhập** của Claude Code trượt khoảng 28 ngày từ lần làm mới gần nhất: tài khoản không dùng quá lâu sẽ hết hạn. Hạn được đọc từ file, **không gọi máy chủ**, nên chỉ cho biết hạn, không cho biết tài khoản có bị thu hồi phía máy chủ (đổi mật khẩu, đăng xuất mọi nơi, hết gói).
+
+### Kiểm tra thật
+
+**Kiểm tra tất cả** (hoặc menu ⋯ → **Kiểm tra đăng nhập**) gọi Claude một lần với tin nhắn "hi" để máy chủ xác thực thật. Mỗi lần tốn **một lượt rất nhỏ** trong hạn mức của tài khoản đó, và Claude Code có thể làm mới phiên đăng nhập (ứng dụng tự lưu lại). Chỉ chạy khi bạn bấm.
+Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn mức*; *máy chủ từ chối, cần đăng nhập lại*; *chưa kiểm tra được* (lỗi mạng, quá giờ: **không có nghĩa là hỏng**).
+
+## Tài khoản trùng
+
+Nếu thấy chữ "Cũng lưu thành: …" thì cùng một tài khoản đang được lưu dưới nhiều tên. Bấm **Dọn bản trùng**, ứng dụng giữ bản đang dùng (hoặc mới nhất) và hỏi xác nhận trước khi xoá.
+
+## Đồng bộ giao diện Claude Code giữa hai máy
+
+Tab **Đồng bộ**: **Xuất ra file** ở máy này, mang file sang máy kia rồi **Nhập từ file**. File không chứa token, `settings.json` hay dữ liệu ticket. Khi nhập, ứng dụng liệt kê file sẽ ghi và hỏi xác nhận; file cũ được sao lưu với đuôi `.bak`.
+
+## Gặp sự cố?
+
+| Hiện tượng | Thử |
+|---|---|
+| Báo "Không tìm thấy lệnh claude" | Cài Claude Code trước, rồi mở lại AI Switch |
+| Báo phiên bản chưa được thử | Vẫn dùng được; nếu gặp lỗi, gửi báo cáo chẩn đoán |
+| "Profile đang được một cửa sổ khác sử dụng" | Đóng cửa sổ Claude đang mở bằng tài khoản đó rồi thử lại |
+| Thêm tài khoản mới nhưng ứng dụng không nhận ra | Sau khoảng 40 giây có nút **Thử cách khác**; nếu vẫn không được, gửi báo cáo chẩn đoán |
+| Mở ứng dụng lần hai | Chỉ có một cửa sổ; lần mở thứ hai đưa cửa sổ đang có lên trước |
+
+**Gửi báo cáo chẩn đoán:** Cài đặt → **Báo cáo chẩn đoán…** → đọc lại → **Sao chép** hoặc **Lưu ra file**. Báo cáo đã **che token, email và thư mục người dùng**; nó gồm phiên bản ứng dụng và CLI, số lượng tài khoản theo trạng thái, và vài chục dòng nhật ký gần nhất. Hãy đọc lại trước khi gửi.
+
+## Bảo mật cần biết
+
+- Token nằm trong file trên máy bạn (như chính Claude Code, Codex, Gemini CLI lưu). Ứng dụng **không gửi token đi đâu** và không dùng mạng, trừ khi bạn bấm kiểm tra thật (khi đó chính Claude Code gọi máy chủ).
+- Đừng gửi thư mục `~/.claude-profiles` hay file xuất giao diện cho người khác.
+- Gemini: điều khoản của Gemini CLI không cho dùng phần mềm bên thứ ba để lấy hoặc dùng lại OAuth của nó. Ứng dụng chỉ chép file đăng nhập của chính bạn cho chính Gemini CLI dùng; hãy tự cân nhắc theo điều khoản hiện hành.

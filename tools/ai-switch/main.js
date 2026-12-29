@@ -1,5 +1,7 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme, clipboard } = require('electron');
+const { stripTestEnv } = require('./hooks');
+const strippedHooks = stripTestEnv(process.env, app.isPackaged);   // phải chạy trước khi nạp core.js (đọc AI_SWITCH_* khi khởi tạo)
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -8,6 +10,9 @@ const { makeCore } = require('./core');
 const { makeUiSync } = require('./uisync');
 const { fail } = require('./errors');
 const H = require('./health');
+const { createLogger, redact } = require('./log');
+const { compatState, TESTED } = require('./compat');
+const { buildReport, summarize } = require('./diagnostics');
 
 const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
 const MSG = {
@@ -18,6 +23,10 @@ const L = lang => MSG[lang === 'en' ? 'en' : 'vi'];
 if (process.env.AI_SWITCH_HOME) app.setPath('userData', path.join(HOME, '.electron-data'));   // kiểm thử: không đụng cài đặt thật
 const core = makeCore(HOME);
 const ui = makeUiSync(HOME);
+const log = createLogger({ dir: path.join(app.getPath('userData'), 'logs'), home: HOME });
+log.info('khởi động', { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, arch: process.arch, electron: process.versions.electron, testHooksRemoved: strippedHooks.length });
+process.on('uncaughtException', e => log.error('uncaughtException ' + ((e && e.stack) || e)));
+process.on('unhandledRejection', e => log.error('unhandledRejection ' + ((e && e.stack) || e)));
 let win;
 
 const PROVIDERS = Object.keys(core.providers);
@@ -25,7 +34,7 @@ const checkP = p => { if (!PROVIDERS.includes(p)) throw fail('badProvider', 'Nh�
 
 // Mọi lỗi trả về dạng { ok:false, error } để giao diện hiện thông báo, không văng ra ngoài.
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => {
-  try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message || String(e), code: e.code, params: e.params }; }
+  try { return { ok: true, data: await fn(...a) }; } catch (e) { log.warn('ipc ' + ch + ' lỗi', { code: e.code, message: e.message }); return { ok: false, error: e.message || String(e), code: e.code, params: e.params }; }
 });
 
 let runCache = { at: 0, v: false };
@@ -40,7 +49,35 @@ function claudeRunning() {
 }
 
 handle('providers', () => PROVIDERS.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv, check: !!core.providers[id].check })));
+// Phiên bản CLI: chạy "<lệnh> --version" (đối số cố định, không từ người dùng), nhớ 5 phút. Dòng lệnh Windows có thể là .cmd nên dùng shell ở Windows.
+const cliCache = {};
+function cliInfo(id) {
+  const c = cliCache[id]; if (c && Date.now() - c.at < 5 * 60 * 1000) return Promise.resolve(c.v);
+  if (process.env.AI_SWITCH_CLAUDE_BIN && id === 'claude') return Promise.resolve({ ...compatState(id, '2.1.0'), tested: true });   // kiểm thử: dùng Claude giả
+  return new Promise(resolve => {
+    execFile(core.providers[id].bin, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 5000, shell: process.platform === 'win32' }, (err, out, errOut) => {
+      const missing = !!err && (err.code === 'ENOENT' || /not recognized|not found|cannot find|no such file/i.test(String(errOut) + String(err.message)));
+      const v = { ...compatState(id, err ? '' : out, !missing), tested: !!TESTED[id] };
+      cliCache[id] = { at: Date.now(), v }; resolve(v);
+    });
+  });
+}
 handle('overview', async p => { checkP(p); return { current: core.current(p), profiles: core.list(p), claudeRunning: p === 'claude' && await claudeRunning() }; });
+// Tách khỏi overview: đọc phiên bản CLI có thể chậm hoặc treo (tối đa 5 giây), không được làm danh sách tài khoản hiện chậm theo.
+handle('cli-info', p => cliInfo(checkP(p)));
+handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged }));
+// Báo cáo chẩn đoán: số lượng và trạng thái, không bao giờ chứa token; email và thư mục người dùng bị che.
+handle('diagnostics', async () => {
+  const clis = {}; for (const id of PROVIDERS) { const c = await cliInfo(id); clis[id] = { version: c.version, state: c.state }; }
+  const providers = PROVIDERS.map(id => summarize(id, core.list(id), core.current(id)));
+  return buildReport({ app: { version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, arch: process.arch, osVersion: os.release(), locale: app.getLocale() }, clis, providers, logTail: log.tail(80) }, HOME);
+});
+handle('copy-text', text => { clipboard.writeText(redact(String(text).slice(0, 200000), HOME)); return true; });
+handle('save-text', async (text, lang) => {
+  const r = await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'ai-switch-diagnostics.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
+  if (r.canceled || !r.filePath) return { cancelled: true };
+  fs.writeFileSync(r.filePath, redact(String(text).slice(0, 200000), HOME)); return { cancelled: false, file: r.filePath };
+});
 handle('save', (p, name) => core.save(checkP(p), name));
 handle('dedupe-plan', p => core.dupPlan(checkP(p)));
 handle('dedupe', p => core.dedupe(checkP(p)));
@@ -79,6 +116,7 @@ handle('login-start', (p, opts) => {
   checkP(p); const prov = core.providers[p];
   const o = { email: opts && typeof opts.email === 'string' ? opts.email.trim() : '', legacy: !!(opts && opts.legacy) };
   const argv = core.loginCommand(p, o);
+  log.info('login-start', { p, relogin: !!o.email, legacy: o.legacy });
   if (!prov.sideEnv) { openTerminal(prov, argv, {}); return { id: null, manual: true }; }
   const { id, dir } = core.pendingStart(p);
   openTerminal(prov, argv, { [prov.sideEnv]: dir });
@@ -91,9 +129,9 @@ handle('login-start', (p, opts) => {
   return { id, manual: false };
 });
 // Kiểm tra thật bằng một prompt "hi" (chỉ khi người dùng bấm). Trả { state, reason, at }, không bao giờ trả token hay nội dung trả lời.
-handle('health-check', (p, name) => core.healthCheck(checkP(p), name));
+handle('health-check', async (p, name) => { const r = await core.healthCheck(checkP(p), name); log.info('health-check', { p, state: r.state, reason: r.reason }); return r; });
 handle('login-status', (p, id) => core.pendingStatus(checkP(p), id));
-handle('login-save', (p, id, name, relogin) => core.pendingSave(checkP(p), id, name, !!relogin));
+handle('login-save', (p, id, name, relogin) => { const r = core.pendingSave(checkP(p), id, name, !!relogin); log.info('login-save', { p, relogin: !!relogin }); return r; });
 handle('login-cancel', (p, id) => { core.pendingCancel(checkP(p), id); return true; });
 
 handle('ui-export', async lang => {
@@ -145,7 +183,14 @@ function createWindow() {
 }
 
 if (process.env.AI_SWITCH_SHOT) app.disableHardwareAcceleration();   // chụp ảnh ổn định hơn khi kiểm thử
+let primary = true;
+if (!process.env.AI_SWITCH_SHOT) {   // các lần chụp ảnh kiểm thử có thể chạy song song
+  primary = app.requestSingleInstanceLock();
+  if (!primary) app.quit();
+  else app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+}
 app.whenReady().then(() => {
+  if (!primary) return;
   try { core.pendingSweep(); } catch {}
   if (process.env.AI_SWITCH_THEME) nativeTheme.themeSource = process.env.AI_SWITCH_THEME;   // chỉ để kiểm thử
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));

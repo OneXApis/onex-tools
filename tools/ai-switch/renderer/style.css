@@ -134,3 +134,7 @@ dialog h2{margin:0 0 8px;font-size:17px}
 .acct.flash{animation:flash 2s ease-out}
 @keyframes flash{from{background:rgba(255,145,11,.3)}to{background:transparent}}
 .login .alt{margin-top:8px}
+
+dialog.wide{width:min(760px,94vw);max-width:none}
+#diagText{max-height:50vh;overflow:auto;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0 0;font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.note.info{border-left-color:var(--ink)}

@@ -1,6 +1,6 @@
 {
   "name": "ai-switch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Giao diện chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI và đồng bộ giao diện giữa hai máy",
   "main": "main.js",
   "license": "MIT",
@@ -11,7 +11,9 @@
     "icons": "electron scripts/gen-icons.js",
     "dist:win": "electron-builder --win --x64",
     "dist:mac": "electron-builder --mac --universal",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "smoke": "node scripts/smoke.js",
+    "release:check": "node scripts/check-release.js"
   },
   "devDependencies": {
     "electron": "^45.8.2",
