@@ -2,12 +2,13 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
-## Chưa phát hành
+## 0.3.1 - 2026-12-29
 
 ### Thêm
 - **Dòng lệnh `aisw`** (`bin/aisw.js`) dùng chung lõi và kho profile với ứng dụng: list, current, use, **run (thư mục cấu hình riêng, khuyên dùng)**, save, sync, login (trong terminal, hợp máy chủ không giao diện), rename, rm/trash/restore, health, doctor, completions cho bash/zsh/fish/powershell; `--json`, mã thoát chuẩn, không in token.
 
 ### Sửa
+- `aisw` tìm đúng file chạy của CLI trên Windows (bỏ file không đuôi của npm, chạy `.cmd` qua cmd.exe); `aisw doctor` đọc được phiên bản Gemini.
 - Token được CLI làm mới trong thư mục riêng của profile (`side/`, dùng khi mở song song hoặc `aisw run`) nay tự chép ngược về profile; trước đây bản lưu có thể thành token cũ và không dùng được nữa.
 
 ## 0.3.0 - 2026-12-29
