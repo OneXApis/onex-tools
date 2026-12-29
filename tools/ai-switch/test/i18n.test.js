@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'i18n.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'i18n.js'), 'utf8').replace(/\r\n/g, '\n');   // checkout kiểu Windows có thể là CRLF
 const DICT = eval('(' + src.match(/const DICT = (\{[\s\S]*?\n\});\nconst PREFS_KEY/)[1] + ')');
 const ph = s => (s.match(/\{\w+\}/g) || []).sort().join();
 

@@ -1,0 +1,4 @@
+# Giữ LF trong checkout để test và script không phụ thuộc cấu hình core.autocrlf của từng máy.
+* text=auto eol=lf
+*.ico binary
+*.png binary
