@@ -55,7 +55,10 @@ function cliInfo(id) {
   const c = cliCache[id]; if (c && Date.now() - c.at < 5 * 60 * 1000) return Promise.resolve(c.v);
   if (process.env.AI_SWITCH_CLAUDE_BIN && id === 'claude') return Promise.resolve({ ...compatState(id, '2.1.0'), tested: true });   // kiểm thử: dùng Claude giả
   return new Promise(resolve => {
-    execFile(core.providers[id].bin, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 5000, shell: process.platform === 'win32' }, (err, out, errOut) => {
+    // Windows: CLI cài bằng npm là .cmd nên phải chạy qua cmd.exe. Lệnh là hằng số trong providers (không từ người dùng); dựng chuỗi lệnh thủ công thay vì shell:true để tránh cảnh báo DEP0190.
+    const bin = core.providers[id].bin, opts = { encoding: 'utf8', windowsHide: true, timeout: 5000 };
+    const run = process.platform === 'win32' ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', bin + ' --version'], { ...opts, windowsVerbatimArguments: true }] : [bin, ['--version'], opts];
+    execFile(...run, (err, out, errOut) => {
       const missing = !!err && (err.code === 'ENOENT' || /not recognized|not found|cannot find|no such file/i.test(String(errOut) + String(err.message)));
       const v = { ...compatState(id, err ? '' : out, !missing), tested: !!TESTED[id] };
       cliCache[id] = { at: Date.now(), v }; resolve(v);
