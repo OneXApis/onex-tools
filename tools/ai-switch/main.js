@@ -18,7 +18,10 @@ const { checkUpdate, safeReleaseUrl } = require('./update');
 const { dueReminders, detectCswitchHook } = require('./watch');
 const { makeRemote, isAllowedLoginUrl } = require('./remote-login');
 
-const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
+const HOME = process.env.AI_SWITCH_HOME || os.homedir();
+// Móc kiểm thử (bị gỡ khỏi bản đóng gói, xem hooks.js): thay hộp chọn file/thư mục của hệ điều hành bằng đường dẫn cho sẵn, ghi lại liên kết đáng lẽ mở trình duyệt.
+let TD = null; try { if (process.env.AI_SWITCH_TEST_DIALOGS) TD = JSON.parse(process.env.AI_SWITCH_TEST_DIALOGS); } catch { /* bỏ qua */ }   // AI_SWITCH_HOME chỉ dùng để kiểm thử
+function openExternal(u) { if (process.env.AI_SWITCH_TEST_OPENED) { fs.appendFileSync(process.env.AI_SWITCH_TEST_OPENED, String(u) + '\n'); return; } shell.openExternal(u); }
 const MSG = {
   vi: { cancel: 'Huỷ', del: 'Xoá', pickDir: 'Chọn thư mục làm việc', tray: { open: 'Mở AI Switch', quit: 'Thoát', none: '(chưa lưu tài khoản)' }, due: (n, list) => `${n} tài khoản cần chú ý: ${list}`, expired: 'hết hạn', daysLeft: d => `còn ${d} ngày`, delMsg: n => `Xoá profile '${n}'?`, dedupe: 'Dọn bản trùng', dedupeMsg: n => `Xoá ${n} bản lưu trùng?`, dedupeLine: (e, k, r) => `${e}: giữ '${k}', xoá ${r}`, delDetail: 'Chỉ xoá bản lưu của công cụ này. Tài khoản trên máy và trên dịch vụ không bị ảnh hưởng.', saveTitle: 'Lưu cấu hình giao diện', openTitle: 'Chọn file cấu hình giao diện', imp: 'Nhập', setSl: 'Đặt cả status line nếu chưa có', impMsg: (n, th) => `Ghi ${n} file vào thư mục .claude${th ? ' và đặt theme ' + th : ''}?`, impDetail: 'File cũ sẽ được sao lưu với đuôi .bak-<thời gian>.' },
   en: { cancel: 'Cancel', del: 'Delete', pickDir: 'Choose a working folder', tray: { open: 'Open AI Switch', quit: 'Quit', none: '(no saved accounts)' }, due: (n, list) => `${n} account(s) need attention: ${list}`, expired: 'expired', daysLeft: d => `${d} day(s) left`, delMsg: n => `Delete profile '${n}'?`, dedupe: 'Remove duplicates', dedupeMsg: n => `Delete ${n} duplicate saved copies?`, dedupeLine: (e, k, r) => `${e}: keep '${k}', delete ${r}`, delDetail: "This only deletes this tool's saved copy. The account on this computer and on the service is not affected.", saveTitle: 'Save appearance settings', openTitle: 'Choose an appearance settings file', imp: 'Import', setSl: 'Also set the status line if none exists', impMsg: (n, th) => `Write ${n} files into the .claude folder${th ? ' and set the theme to ' + th : ''}?`, impDetail: 'Old files are backed up with a .bak-<time> suffix.' },
@@ -94,7 +97,7 @@ async function makeDiagnostics() {
 handle('diagnostics', makeDiagnostics);
 handle('copy-text', text => { clipboard.writeText(redact(String(text).slice(0, 200000), HOME)); return true; });
 handle('save-text', async (text, lang) => {
-  const r = await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'ai-switch-diagnostics.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
+  const r = TD && TD.saveText ? { canceled: false, filePath: TD.saveText } : await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'ai-switch-diagnostics.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
   if (r.canceled || !r.filePath) return { cancelled: true };
   fs.writeFileSync(r.filePath, redact(String(text).slice(0, 200000), HOME)); return { cancelled: false, file: r.filePath };
 });
@@ -138,7 +141,7 @@ handle('launch', (p, name, parallel, dir) => {
   return { launched: true };
 });
 handle('pick-folder', async lang => {
-  const r = await dialog.showOpenDialog(win, { title: L(lang).pickDir, properties: ['openDirectory'] });
+  const r = TD && TD.folder ? { canceled: false, filePaths: [TD.folder] } : await dialog.showOpenDialog(win, { title: L(lang).pickDir, properties: ['openDirectory'] });
   return r.canceled || !r.filePaths[0] ? { cancelled: true } : { cancelled: false, dir: r.filePaths[0] };
 });
 handle('meta-set', (p, name, patch) => core.setAppMeta(checkP(p), name, patch && typeof patch === 'object' ? patch : {}));
@@ -158,9 +161,10 @@ handle('settings-set', patch => {
 });
 handle('update-check', async () => {
   if (policy.disableUpdateCheck || !settings.updateCheck) return { state: 'off' };
+  if (process.env.AI_SWITCH_TEST_RELEASES) return checkUpdate({ current: app.getVersion(), fetchFn: async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(process.env.AI_SWITCH_TEST_RELEASES, 'utf8')) }) });   // chỉ để kiểm thử
   return checkUpdate({ current: app.getVersion() });
 });
-handle('open-release', url => { shell.openExternal(safeReleaseUrl(url)); return true; });
+handle('open-release', url => { openExternal(safeReleaseUrl(url)); return true; });
 handle('env-check', () => {
   let text = ''; try { text = fs.readFileSync(path.join(HOME, '.claude', 'settings.json'), 'utf8'); } catch { /* chưa có */ }
   return { cswitchHook: detectCswitchHook(text) };
@@ -171,7 +175,7 @@ handle('report-issue', async () => {
   clipboard.writeText(redact(String(await makeDiagnostics()).slice(0, 200000), HOME));
   const title = encodeURIComponent('AI Switch ' + app.getVersion() + ': ');
   const body = encodeURIComponent('Mô tả lỗi / What happened:\n\n\n---\nDán báo cáo chẩn đoán ở đây (Ctrl+V / Cmd+V). Hãy đọc lại trước khi gửi.\nPaste the diagnostics report here and review it before submitting.\n');
-  shell.openExternal(`https://github.com/OneXApis/onex-tools/issues/new?title=${title}&body=${body}`);
+  openExternal(`https://github.com/OneXApis/onex-tools/issues/new?title=${title}&body=${body}`);
   return true;
 });
 
@@ -212,7 +216,7 @@ handle('copy-link', url => { if (!isAllowedLoginUrl(url)) throw fail('noLink', '
 
 handle('ui-export', async lang => {
   const bundle = ui.exportBundle();
-  const r = await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'claude-ui.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+  const r = TD && TD.exportTo ? { canceled: false, filePath: TD.exportTo } : await dialog.showSaveDialog(win, { title: L(lang).saveTitle, defaultPath: path.join(os.homedir(), 'Desktop', 'claude-ui.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
   if (r.canceled || !r.filePath) return { cancelled: true };
   fs.writeFileSync(r.filePath, JSON.stringify(bundle, null, 2));
   return { cancelled: false, file: r.filePath, count: Object.keys(bundle.files).length };
@@ -221,7 +225,7 @@ handle('ui-export', async lang => {
 // Nhập giao diện gồm hai bước: chọn file (hộp chọn file của hệ điều hành) rồi xác nhận trong ứng dụng.
 let pendingImport = null;
 handle('ui-import-pick', async lang => {
-  const r = await dialog.showOpenDialog(win, { title: L(lang).openTitle, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  const r = TD && TD.importFrom ? { canceled: false, filePaths: [TD.importFrom] } : await dialog.showOpenDialog(win, { title: L(lang).openTitle, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
   if (r.canceled || !r.filePaths[0]) return { cancelled: true };
   if (fs.statSync(r.filePaths[0]).size > 2 * 1024 * 1024) throw fail('tooBig', 'File quá lớn');
   const bundle = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));

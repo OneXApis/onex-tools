@@ -42,7 +42,7 @@ npm install
 npm start
 ```
 
-Test logic: `npm test` (dữ liệu giả và Claude giả, không đụng token thật). Tự kiểm tra bản đã đóng gói: `npm run smoke`.
+Kiểm thử: `npm test` (đơn vị, dữ liệu giả và CLI giả, không đụng token thật); `npm run e2e` (đi qua từng nút trong ứng dụng thật bằng dữ liệu giả, cần bản đóng gói hoặc Electron); `npm run smoke` (tự kiểm tra bản đã đóng gói). Những gì chưa tự động hoá được: hộp chọn file của hệ điều hành thật, mở trình duyệt/terminal thật, khay hệ thống, thông báo hệ điều hành.
 
 ## Tự dựng bộ cài (dành cho người phát hành)
 
@@ -55,12 +55,12 @@ Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [
 
 ## Dùng
 
-1. Bấm **Thêm tài khoản mới**: cửa sổ terminal mở ra để đăng nhập (với Claude Code và Codex, tài khoản này đăng nhập **riêng**, không đổi tài khoản đang dùng của máy). Ứng dụng tự nhận ra khi đăng nhập xong, bạn đặt tên và bấm **Lưu profile**. Đã đăng nhập sẵn trên máy thì lưu bằng ô "Lưu tài khoản đang dùng".
-2. **Chuyển sang** để đổi tài khoản, **Chuyển và mở** để đổi rồi mở cửa sổ CLI mới, **Mở song song** để chạy tài khoản khác ở cửa sổ riêng mà không đổi tài khoản chính (Claude Code và Codex).
-3. **Báo hỏng, hạn đăng nhập và kiểm tra thật:** ứng dụng đọc **hạn đăng nhập thật** của Claude Code (miễn phí, không gọi mạng) và hiện "đăng nhập còn N ngày" hoặc cảnh báo khi còn ≤ 7 ngày. Nút **Kiểm tra tất cả** (hoặc menu ⋯ → Kiểm tra đăng nhập) gọi Claude một lần với tin nhắn "hi" để máy chủ xác thực thật; tốn một lượt rất nhỏ trong hạn mức và chỉ chạy khi bạn bấm. **Đăng nhập tài khoản mới chỉ một lần bấm:** trình duyệt mở trang đăng nhập, ứng dụng tự nhận ra và tự lưu. Về nhãn đỏ/vàng: thẻ có nhãn đỏ "Cần đăng nhập lại" (file thiếu hoặc hỏng) hoặc vàng "Có thể đã hết hạn" (lưu lâu). Bấm **Đăng nhập lại**, ứng dụng chỉ nhận đúng tài khoản đó. Tài khoản trùng được gom một thẻ; bấm **Dọn bản trùng** để xoá bản thừa.
-4. **Mỗi dòng** có một nút chính (Chuyển sang hoặc Đăng nhập lại); **Chuyển và mở**, **Mở song song**, **Đổi tên**, **Xoá** nằm trong menu ⋯. Cài đặt (giao diện sáng/tối/theo thiết bị, ngôn ngữ) ở thanh bên trái dưới cùng.
+1. **Thêm tài khoản mới:** bấm **Thêm tài khoản mới**. Một cửa sổ terminal chạy `claude auth login` và trình duyệt mở trang đăng nhập; đăng nhập xong ứng dụng tự nhận ra và tự lưu (Claude Code và Codex đăng nhập **riêng**, không đổi tài khoản đang dùng của máy). Gemini CLI đăng nhập thủ công rồi bấm "Đã đăng nhập xong". Không có trình duyệt ở máy này hoặc đăng nhập hộ người khác: dùng **"Đăng nhập hộ / máy không có trình duyệt"** (chỉ Claude Code; xem [docs/GUIDE.md](docs/GUIDE.md) về rủi ro).
+2. **Đổi tài khoản:** **Chuyển sang** đổi tài khoản chính; **Chuyển và mở** đổi rồi mở CLI (ở thư mục làm việc đã đặt cho tài khoản); **Mở song song** chạy tài khoản khác ở cửa sổ riêng mà không đổi tài khoản chính (Claude Code và Codex).
+3. **Biết tài khoản nào cần đăng nhập lại:** ứng dụng đọc **hạn đăng nhập thật** của Claude Code (không gọi mạng) và hiện "đăng nhập còn N ngày", cảnh báo khi còn ≤ 7 ngày hoặc đã hết. **Kiểm tra đăng nhập** (một tài khoản) và **Kiểm tra tất cả** gửi một prompt "hi" thật bằng token của tài khoản đó và chỉ chạy khi bạn bấm. Có thể bật thông báo nhắc trước khi hết hạn.
+4. **Mỗi dòng** có một nút chính (Chuyển sang hoặc Đăng nhập lại); các thao tác khác trong menu ⋯: nhãn và ghi chú, ghim, thư mục làm việc, đổi tên, xoá. **Xoá có thể hoàn tác trong 30 phút** (nút Hoàn tác hoặc "Khôi phục…"). Có tìm kiếm khi từ 6 tài khoản và nút sắp xếp theo tên hoặc gần đây.
 5. **Cập nhật phiên đăng nhập** lưu lại phiên mới nhất của tài khoản đang dùng (refresh token có thể đã xoay) hoặc tạo profile cho tài khoản mới.
-
+6. **Cài đặt** (thanh bên): giao diện sáng/tối/theo thiết bị, ngôn ngữ, báo bản mới, khay hệ thống, nhắc hết hạn, báo cáo chẩn đoán và nút báo lỗi lên GitHub.
 
 ### Tab "Đồng bộ giao diện"
 
@@ -74,7 +74,7 @@ Xuất `statusline.js`, mod `status-panel` và theme ra một file JSON, mang sa
 | Codex | `~/.codex/auth.json` (hoặc `CODEX_HOME`) | `~/.codex-profiles/<tên>/` |
 | Gemini CLI | `~/.gemini/oauth_creds.json` + `google_accounts.json` | `~/.gemini-profiles/<tên>/` |
 
-Giới hạn chính: chỉ đăng nhập bằng tài khoản (chưa có khoá API); Codex cần CLI lưu đăng nhập dạng file; Claude Code trên macOS chưa hỗ trợ (Keychain); chưa kiểm chứng với CLI thật. Danh sách đầy đủ ở HANDOVER mục 7.
+Giới hạn chính: chỉ đăng nhập bằng tài khoản (chưa có khoá API); Codex cần CLI lưu đăng nhập dạng file; Claude Code trên macOS chưa hỗ trợ (Keychain); **chưa từng kiểm chứng với tài khoản thật**: health check "hi", đăng nhập một lần bấm và đăng nhập hộ mới chạy với CLI giả (CLI thật mới chứng minh đến bước in liên kết và lời nhắc dán mã). Khay hệ thống, thông báo hệ điều hành, macOS và Codemagic chưa được kiểm tra. Danh sách đầy đủ ở HANDOVER.
 
 ## Icon
 
@@ -83,7 +83,7 @@ Chữ X của OneX (lấy từ `onex-erp/public/Logo Xb_App Icon.svg`, bỏ ch�
 ## Bảo mật
 
 - Token **không bao giờ** sang giao diện: tiến trình chính chỉ trả email, gói và tên profile.
-- `contextIsolation`, `sandbox`, tắt `nodeIntegration`, CSP chặt, chặn điều hướng và cửa sổ mới. Không dùng mạng.
+- `contextIsolation`, `sandbox`, tắt `nodeIntegration`, CSP chặt, chặn điều hướng và cửa sổ mới. **Mặc định ứng dụng không dùng mạng.** Chỉ khi bạn bật "Báo bản mới" thì hỏi trang phát hành công khai của GitHub (không gửi dữ liệu của bạn); nút "Báo lỗi" mở trang tạo issue (bạn tự dán báo cáo đã che); đăng nhập và kiểm tra thật do chính CLI (`claude`) thực hiện, ứng dụng không tự gọi dịch vụ của Anthropic/OpenAI/Google.
 - Tên profile chỉ gồm chữ, số, `_ . -`, không bắt đầu bằng dấu chấm (chặn `..`).
 - Đăng nhập mới dùng thư mục tạm riêng, xoá ngay sau khi lưu; thư mục dở dang quá 24 giờ được dọn.
 - **Không commit** `~/.claude-profiles`, `~/.codex-profiles`, `~/.gemini-profiles` hay file xuất giao diện.

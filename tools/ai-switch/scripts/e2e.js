@@ -21,6 +21,9 @@ if (!chosen || !fs.existsSync(chosen.exe)) { console.error('Không thấy file c
 
 const flowsSrc = fs.readFileSync(path.join(root, 'test', 'e2e', 'flows.js'), 'utf8');
 const nodeBin = process.execPath;
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = email => 'h.' + b64({ email, 'https://api.openai.com/auth': { chatgpt_plan_type: 'plus' } }) + '.s';
+// Mỗi kịch bản: env (hoặc hàm của thư mục tạm), seed (tuỳ chọn dữ liệu), post (kiểm tra file sau khi chạy, trả mảng bước).
 const SCEN = {
   main: { env: { AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) } },
   addnew: { env: { AI_SWITCH_FAKE_LOGIN: 'moi@congty.vn', AI_SWITCH_FAKE_UUID: 'new-1' } },
@@ -28,9 +31,32 @@ const SCEN = {
   reloginWrong: { env: { AI_SWITCH_FAKE_LOGIN: 'nguoi.la@x.vn', AI_SWITCH_FAKE_UUID: 'zzz' } },
   remote: { env: { AI_SWITCH_REMOTE_FAKE: path.join(root, 'test', 'fake-claude-remote.js') } },
   chrome: { env: {} },
+  unsaved: { env: {}, seed: { noActiveProfile: true } },
+  providers: { env: {}, seed: { codexGemini: true } },
+  native: {
+    env: h => ({ AI_SWITCH_TEST_DIALOGS: JSON.stringify({ folder: path.join(h, 'thu-muc-lam-viec'), exportTo: path.join(h, 'xuat.json'), importFrom: path.join(h, 'xuat.json'), saveText: path.join(h, 'chan-doan.txt') }), AI_SWITCH_TEST_OPENED: path.join(h, 'opened.txt'), AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) }),
+    post: h => {
+      const out = []; const ok = (n, c, x) => out.push({ n: 'file: ' + n, ok: !!c, x: x || '' });
+      let ex = null; try { ex = JSON.parse(fs.readFileSync(path.join(h, 'xuat.json'), 'utf8')); } catch { /* không có */ }
+      ok('file xuất giao diện hợp lệ và có nội dung', ex && ex.files && Object.keys(ex.files).length > 0);
+      ok('file xuất giao diện KHÔNG chứa token đăng nhập', ex && !/credentials|oauth_creds|\.credentials|accessToken|refreshToken/i.test(JSON.stringify(ex)));
+      let d = ''; try { d = fs.readFileSync(path.join(h, 'chan-doan.txt'), 'utf8'); } catch { /* không có */ }
+      ok('báo cáo chẩn đoán đã lưu ra file', d.length > 50);
+      ok('báo cáo đã lưu không có email đầy đủ, token, thư mục người dùng', d && !/@congty\.vn|@gmail\.com|accessToken|refreshToken/.test(d) && !d.includes(h));
+      let o = ''; try { o = fs.readFileSync(path.join(h, 'opened.txt'), 'utf8'); } catch { /* không có */ }
+      ok('nút Báo lỗi mở trang tạo issue của repo (đã chặn mở thật)', /^https:\/\/github\.com\/OneXApis\/onex-tools\/issues\/new\?/m.test(o), o.split('\n')[0].slice(0, 80));
+      ok('liên kết báo lỗi không chứa token hay email', !/@|token/i.test(o));
+      return out;
+    },
+  },
+  update: {
+    env: h => ({ AI_SWITCH_TEST_RELEASES: path.join(h, 'releases.json'), AI_SWITCH_TEST_OPENED: path.join(h, 'opened.txt') }),
+    seed: { releases: [{ tag_name: 'ai-switch-v9.9.9', html_url: 'https://github.com/OneXApis/onex-tools/releases/tag/ai-switch-v9.9.9' }, { tag_name: 'claude-switch-v99.0.0', html_url: 'https://github.com/OneXApis/onex-tools/releases/tag/x' }] },
+    post: h => { let o = ''; try { o = fs.readFileSync(path.join(h, 'opened.txt'), 'utf8'); } catch { /* không có */ } return [{ n: 'file: nút Xem bản mới mở đúng trang phát hành của repo', ok: /^https:\/\/github\.com\/OneXApis\/onex-tools\/releases\/tag\/ai-switch-v9\.9\.9$/m.test(o), x: o.trim().slice(0, 100) }]; },
+  },
 };
 
-function seed(home) {
+function seed(home, opt = {}) {
   const w = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o)); };
   const now = Math.floor(Date.now() / 1000);
   const cred = days => ({ claudeAiOauth: { accessToken: 'x', refreshToken: 'r', expiresAt: Date.now() - 1000, refreshTokenExpiresAt: Date.now() + days * 864e5 } });
@@ -48,6 +74,23 @@ function seed(home) {
   }
   w(path.join(home, '.claude', '.credentials.json'), cred(24));
   w(path.join(home, '.claude.json'), { oauthAccount: { accountUuid: 'u1', emailAddress: 'minh@congty.vn', planDisplayName: 'Max' } });
+  fs.mkdirSync(path.join(home, 'thu-muc-lam-viec'), { recursive: true });
+  // File giao diện Claude Code để xuất/nhập (statusline, mod panel, theme); nội dung giả, không có dữ liệu nhạy cảm.
+  fs.writeFileSync(path.join(home, '.claude', 'statusline.js'), "console.log('status');\n");
+  fs.mkdirSync(path.join(home, '.claude', 'mods', 'status-panel'), { recursive: true }); fs.writeFileSync(path.join(home, '.claude', 'mods', 'status-panel', 'mod.js'), "module.exports = {};\n");
+  w(path.join(home, '.claude', 'settings.json'), { theme: 'dark-daltonized' });
+  if (opt.noActiveProfile) for (const n of ['cong-ty', 'trung-lap']) fs.rmSync(path.join(home, '.claude-profiles', n), { recursive: true, force: true });   // tài khoản đang dùng chưa được lưu
+  if (opt.releases) w(path.join(home, 'releases.json'), opt.releases);
+  if (opt.codexGemini) {
+    const cx = (email, tok) => ({ tokens: { id_token: jwt(email), refresh_token: tok, account_id: email } });
+    w(path.join(home, '.codex', 'auth.json'), cx('cx-live@x.vn', 'r0'));                       // đang dùng, chưa lưu
+    w(path.join(home, '.codex-profiles', 'cx-1', 'auth.json'), cx('cx1@x.vn', 'r1')); w(path.join(home, '.codex-profiles', 'cx-1', 'account.json'), { id: 'cx1@x.vn', email: 'cx1@x.vn', plan: 'plus' });
+    fs.writeFileSync(path.join(home, '.codex-profiles', 'cx-1', '.synced'), String(now - 3 * 86400));
+    w(path.join(home, '.gemini', 'oauth_creds.json'), { refresh_token: 'g0', expiry_date: Date.now() + 3600e3 }); w(path.join(home, '.gemini', 'google_accounts.json'), { active: 'g-live@x.vn', old: [] });
+    w(path.join(home, '.gemini-profiles', 'gem-1', 'oauth_creds.json'), { refresh_token: 'g1', expiry_date: Date.now() + 3600e3 }); w(path.join(home, '.gemini-profiles', 'gem-1', 'google_accounts.json'), { active: 'g1@x.vn', old: [] });
+    w(path.join(home, '.gemini-profiles', 'gem-1', 'account.json'), { id: 'g1@x.vn', email: 'g1@x.vn', plan: '' });
+    fs.writeFileSync(path.join(home, '.gemini-profiles', 'gem-1', '.synced'), String(now - 86400));
+  }
 }
 
 let failed = 0, total = 0;
@@ -56,10 +99,10 @@ for (const [name, sc] of Object.entries(SCEN)) {
   if (only && only !== name) continue;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aisw-e2e-'));
   try {
-    seed(home);
+    seed(home, sc.seed || {});
     const shot = path.join(home, 'out.png');
     const src = '(function(){' + flowsSrc.replace("'__FLOW__'", JSON.stringify(name)) + '})()';
-    const env = { ...process.env, AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_W: '1000', AI_SWITCH_H: '760', AI_SWITCH_EVAL: src, ...sc.env };
+    const env = { ...process.env, AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_W: '1000', AI_SWITCH_H: '760', AI_SWITCH_EVAL: src, ...(typeof sc.env === 'function' ? sc.env(home) : sc.env) };
     delete env.ELECTRON_RUN_AS_NODE;
     for (const k of Object.keys(env)) if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH)/.test(k)) delete env[k];
     // Chạy tối đa 2 lần: lần đầu sau khi dựng có thể chậm vì quét virus, hoặc máy đang bận. Lỗi chuẩn của ứng dụng được ghi để chẩn đoán.
@@ -74,6 +117,7 @@ for (const [name, sc] of Object.entries(SCEN)) {
     }
     console.log('\n== ' + name);
     if (!Array.isArray(res)) { let se = ''; try { se = fs.readFileSync(path.join(home, 'stderr.txt'), 'utf8').trim().split('\n').slice(-3).join(' | ').slice(0, 300); } catch { /* không có */ } console.log('  KHÔNG CÓ KẾT QUẢ sau 2 lần (mã thoát ' + r.status + ')' + (se ? ' lỗi: ' + se : '')); failed++; total++; continue; }
+    if (sc.post) res = res.concat(sc.post(home));
     for (const s of res) { total++; if (!s.ok) failed++; console.log('  ' + (s.ok ? 'ĐẠT ' : 'HỎNG ') + s.n + (s.x && !s.ok ? '  → ' + s.x : '')); }
   } finally { try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* dọn sau */ } }
 }
