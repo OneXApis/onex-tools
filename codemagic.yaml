@@ -92,6 +92,67 @@ workflows:
       - tools/ai-switch/dist/*.dmg
       - tools/ai-switch/dist/*.zip
 
+  # Kiểm chứng macOS (chạy TAY bằng "Start new build"; không phát hành, không cần GITHUB_TOKEN).
+  # Mục đích: biết trên máy Mac thật (1) test đơn vị có đạt không, (2) dựng dmg/zip được không và bản dựng có mở được không,
+  # (3) `aisw` và Claude Code hành xử ra sao trên macOS (nơi Claude Code lưu token trong Keychain), (4) e2e giao diện có chạy được không.
+  # Mọi bước đều ghi nhật ký vào thư mục report/ (artifact). Các bước chưa biết kết quả đặt ignore_failure để vẫn thu được nhật ký.
+  ai-switch-mac-verify:
+    name: AI Switch - kiểm chứng macOS (không phát hành)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 20.18.0
+      vars:
+        CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    scripts:
+      - name: Thông tin máy
+        script: |
+          mkdir -p report
+          { sw_vers; uname -m; node -v; npm -v; } 2>&1 | tee report/00-may.txt
+      - name: Cài thư viện
+        script: npm ci
+        working_directory: tools/ai-switch
+      - name: Test đơn vị
+        script: |
+          cd tools/ai-switch
+          npm test 2>&1 | tee ../../report/01-test.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+      - name: "Claude Code trên macOS (không đăng nhập) - phiên bản, auth status, tuỳ chọn mà ứng dụng dựa vào"
+        script: |
+          npm install -g @anthropic-ai/claude-code 2>&1 | tail -3
+          {
+            claude --version
+            echo "--- auth status trong thư mục cấu hình trống:"
+            D=$(mktemp -d); CLAUDE_CONFIG_DIR="$D" claude auth status --json; echo "(mã thoát $?)"
+            echo "--- thư mục cấu hình sau đó:"; ls -la "$D"
+            echo "--- aisw doctor:"; (cd tools/ai-switch && node bin/aisw.js doctor --json)
+            echo "--- check-cli-flags:"; (cd tools/ai-switch && node scripts/check-cli-flags.js)
+          } 2>&1 | tee report/02-claude-macos.txt
+        ignore_failure: true
+      - name: Đóng gói macOS (dmg, zip; universal, chưa ký)
+        script: |
+          cd tools/ai-switch
+          npm run dist:mac 2>&1 | tee ../../report/03-dist.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+      - name: Tự kiểm tra bản đóng gói (smoke)
+        script: |
+          cd tools/ai-switch
+          npm run smoke 2>&1 | tee ../../report/04-smoke.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+      - name: e2e giao diện trên bản đóng gói (cần phiên có màn hình; nếu không có sẽ thất bại, vẫn ghi nhật ký)
+        script: |
+          cd tools/ai-switch
+          npm run e2e 2>&1 | tee ../../report/05-e2e.txt
+          exit ${PIPESTATUS[0]}
+        ignore_failure: true
+    artifacts:
+      - report/*.txt
+      - tools/ai-switch/dist/*.dmg
+      - tools/ai-switch/dist/*.zip
+
   # Kiểm tra định kỳ (đặt lịch hằng đêm trong giao diện Codemagic: App settings > Build triggers > Scheduled builds, chọn workflow này).
   # Cài bản Claude Code mới nhất rồi kiểm tra các tuỳ chọn mà "kiểm tra thật" và đăng nhập dựa vào còn tồn tại không. Không cần token.
   # Thất bại = Claude Code vừa đổi, cần sửa health.js trước khi người dùng gặp lỗi. Chưa từng chạy trên Codemagic.

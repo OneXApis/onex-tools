@@ -2,6 +2,11 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
+## Chưa phát hành
+
+### Thêm
+- Quy trình Codemagic `ai-switch-mac-verify` (chạy tay, không phát hành): kiểm chứng trên Mac thật test, dựng dmg, smoke, e2e và hành vi của Claude Code. Test giữ cho `codemagic.yaml` luôn hợp lệ.
+
 ## 0.3.1 - 2026-12-29
 
 ### Thêm

@@ -28,6 +28,14 @@ Người dùng tải file ở trang **Releases** của repo (README đã hướn
 
 > **Repo này công khai**: file trên Releases ai cũng tải được, kể cả người ngoài công ty.
 
+### Kết nối Codemagic (làm một lần, cần người có quyền trên repo và tài khoản Codemagic)
+1. Codemagic → **Add application** → GitHub → chọn `OneXApis/onex-tools` → kiểu cấu hình **codemagic.yaml** (file ở thư mục gốc repo).
+2. **Kiểm chứng macOS trước khi phát hành:** chọn workflow `ai-switch-mac-verify` → **Start new build**. Không cần token. Kết quả nằm ở artifact `report/*.txt` (test, Claude Code trên macOS, dựng dmg, smoke, e2e). Bước này cho biết trên Mac thật cái gì chạy được.
+3. **Để phát hành:** tạo nhóm biến **bí mật** `github_release` chứa `GITHUB_TOKEN` (token chi tiết, chỉ repo này, quyền **Contents: Read and write**) rồi bỏ chú thích hai dòng `groups` trong `codemagic.yaml`. Không dán token vào chat, file hay commit.
+4. Gắn thẻ `ai-switch-v<phiên bản>` và đẩy thẻ: `ai-switch-win` và `ai-switch-mac` cùng chạy và bổ sung file vào một release.
+
+**Giới hạn của CI:** máy Codemagic không đăng nhập tài khoản Claude, nên CI **không thể** kiểm chứng việc Claude Code lưu token vào Keychain hay đăng nhập thật trên macOS; phần đó vẫn cần một người dùng Mac thử tay.
+
 ### Cách 1: qua Codemagic (khuyến nghị, có cả macOS)
 
 Làm một lần:
