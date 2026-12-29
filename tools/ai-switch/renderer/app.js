@@ -2,8 +2,11 @@
 // Không dùng innerHTML với dữ liệu: mọi chuỗi đi qua textContent / DOM API.
 const { t } = window.I18N;
 const $ = id => document.getElementById(id);
-let providers = [], cur = null, toastTimer, token = 0, lastOverview = null;
-const PALETTE = ['#2563eb', '#7c3aed', '#db2777', '#0d9488', '#c2410c', '#4d7c0f', '#0369a1', '#a21caf'];
+let providers = [], cur = null, toastTimer, token = 0, lastOverview = null, query = '', flashName = null;
+const PALETTE = ['#1d4ed8', '#6d28d9', '#be185d', '#0f766e', '#b45309', '#3f6212', '#0369a1', '#86198f'];   // chữ trắng ≥ 4,5:1
+const SHORT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const PROV_ICON = { claude: 'claude', codex: 'codex', gemini: 'gemini' };
+const syncTab = $('btnSyncTab');   // giữ tham chiếu: id của nút được đặt lại khi vẽ thanh bên
 
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -16,7 +19,7 @@ function el(tag, props = {}, ...kids) {
   for (const c of kids) if (c !== '' && c != null) n.append(c);
   return n;
 }
-const withIcon = (name, text, cls, props = {}) => el('button', { type: 'button', class: cls || '', ...props }, window.icon(name, 16), ' ', text);
+const btn = (icon, text, cls, props = {}) => el('button', { type: 'button', class: 'btn ' + (cls || ''), ...props }, icon ? window.icon(icon, 16) : '', text ? el('span', {}, text) : '');
 
 function toast(msg, err) {
   const n = $('toast'); n.textContent = ''; n.append(window.icon(err ? 'warning' : 'check', 16), ' ', msg);
@@ -25,14 +28,14 @@ function toast(msg, err) {
 }
 const errText = r => { const k = 'err.' + r.code; const s = r.code && t(k, r.params); return s && s !== k ? s : r.error; };
 // Chạy một thao tác: khoá nút đang bấm, báo lỗi theo ngôn ngữ đang chọn, trả dữ liệu.
-async function run(promise, okMsg, btn) {
-  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+async function run(promise, okMsg, b) {
+  if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
   try {
     const r = await promise;
     if (!r.ok) { toast(errText(r), true); return null; }
     if (okMsg) toast(okMsg);
     return r.data;
-  } finally { if (btn && btn.isConnected) { btn.disabled = false; btn.removeAttribute('aria-busy'); } }
+  } finally { if (b && b.isConnected) { b.disabled = false; b.removeAttribute('aria-busy'); } }
 }
 function age(ts) {
   if (!ts) return t('age.unknown');
@@ -42,7 +45,7 @@ function age(ts) {
 const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
 const suggest = email => (String(email || 'tai-khoan').split('@')[0].replace(/[^\w.-]/g, '_').replace(/^\.+/, '') || 'tai-khoan').slice(0, 64);
 
-// ---- Hộp xác nhận trong ứng dụng (theo theme và ngôn ngữ, Esc để huỷ, trả focus về nút mở) ----
+// ---- Hộp xác nhận trong ứng dụng (theo theme và ngôn ngữ, Esc để huỷ) ----
 function confirmBox({ title, body, lines, okLabel, danger, check }) {
   return new Promise(resolve => {
     const d = $('dlg'), ok = $('dlgOk'), cancel = $('dlgCancel');
@@ -50,8 +53,8 @@ function confirmBox({ title, body, lines, okLabel, danger, check }) {
     const b = $('dlgBody'); b.textContent = '';
     if (body) b.append(el('p', {}, body));
     if (lines && lines.length) b.append(el('ul', {}, ...lines.map(l => el('li', {}, l))));
-    const row = $('dlgCheckRow'); row.hidden = !check; if (check) { $('dlgCheckText').textContent = check; $('dlgCheck').checked = false; }
-    ok.textContent = okLabel; ok.className = danger ? 'danger-solid primary' : 'primary'; cancel.textContent = t('act.cancel');
+    $('dlgCheckRow').hidden = !check; if (check) { $('dlgCheckText').textContent = check; $('dlgCheck').checked = false; }
+    ok.textContent = okLabel; ok.className = 'btn ' + (danger ? 'danger-solid' : 'pri'); cancel.textContent = t('act.cancel');
     let done = false;
     const finish = v => { if (done) return; done = true; ok.onclick = cancel.onclick = null; d.removeEventListener('close', onClose); if (d.open) d.close(); resolve(v); };
     const onClose = () => finish({ ok: false, checked: false });
@@ -62,55 +65,98 @@ function confirmBox({ title, body, lines, okLabel, danger, check }) {
   });
 }
 
-// ---- Chọn giao diện sáng/tối/theo thiết bị và ngôn ngữ ----
+// ---- Menu ⋯ (role=menu, mũi tên/Home/End, Esc, trả focus về nút mở) ----
+let openMenuState = null;
+function closeMenu(refocus) {
+  if (!openMenuState) return; const { menu, opener, off } = openMenuState; openMenuState = null;
+  off(); menu.remove(); opener.setAttribute('aria-expanded', 'false'); if (refocus) opener.focus();
+}
+function openMenu(opener, items) {
+  closeMenu(false);
+  const menu = el('div', { class: 'menu', role: 'menu' });
+  const btns = [];
+  for (const it of items) {
+    if (it === '-') { menu.append(el('hr')); continue; }
+    const b = el('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', tabindex: '-1', onclick: () => { closeMenu(false); it.run(); } }, window.icon(it.icon, 16), it.label);
+    btns.push(b); menu.append(b);
+  }
+  document.body.append(menu);
+  const r = opener.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  menu.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  opener.setAttribute('aria-expanded', 'true');
+  const onKey = e => {
+    const i = btns.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
+    else if (e.key === 'Tab') closeMenu(false);
+    else if (e.key === 'ArrowDown') { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); btns[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); btns[btns.length - 1].focus(); }
+  };
+  const onDown = e => { if (!menu.contains(e.target) && e.target !== opener && !opener.contains(e.target)) closeMenu(false); };
+  document.addEventListener('keydown', onKey, true); document.addEventListener('mousedown', onDown, true); addEventListener('blur', () => closeMenu(false), { once: true });
+  openMenuState = { menu, opener, off: () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); } };
+  btns[0].focus();
+}
+
+// ---- Cài đặt: giao diện sáng/tối/theo thiết bị và ngôn ngữ ----
 function renderPrefs() {
   const seg = (host, items, current, onPick) => {
     host.textContent = '';
-    for (const it of items) host.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(current === it.id), tabindex: current === it.id ? '0' : '-1', 'aria-label': it.label, onclick: () => onPick(it.id) }, it.icon ? window.icon(it.icon, 16) : '', it.icon ? '' : it.text));
+    for (const it of items) host.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(current === it.id), tabindex: current === it.id ? '0' : '-1', onclick: () => onPick(it.id) }, it.text));
   };
-  seg($('segTheme'), [{ id: 'auto', icon: 'monitor', label: t('theme.auto') }, { id: 'light', icon: 'sun', label: t('theme.light') }, { id: 'dark', icon: 'moon', label: t('theme.dark') }], window.I18N.theme, id => { window.I18N.setTheme(id); renderPrefs(); });
-  seg($('segLang'), [{ id: 'vi', text: 'VI', label: 'Tiếng Việt' }, { id: 'en', text: 'EN', label: 'English' }], window.I18N.lang, id => { window.I18N.setLang(id); relabel(); });
-  $('segTheme').setAttribute('aria-label', t('set.theme')); $('segLang').setAttribute('aria-label', t('set.lang'));
+  seg($('segTheme'), [{ id: 'auto', text: t('theme.auto') }, { id: 'light', text: t('theme.light') }, { id: 'dark', text: t('theme.dark') }], window.I18N.theme, id => { window.I18N.setTheme(id); renderPrefs(); });
+  seg($('segLang'), [{ id: 'vi', text: 'Tiếng Việt' }, { id: 'en', text: 'English' }], window.I18N.lang, id => { window.I18N.setLang(id); relabel(); });
 }
-function keyNav(host) {
+function keyNav(host, vertical) {
   host.addEventListener('keydown', e => {
     const bs = [...host.querySelectorAll('button')], i = bs.indexOf(document.activeElement); if (i < 0) return;
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % bs.length : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + bs.length) % bs.length : -1;
-    if (to >= 0) { e.preventDefault(); bs[to].focus(); bs[to].click(); setTimeout(() => host.querySelectorAll('button')[to].focus(), 0); }
+    const nx = vertical ? 'ArrowDown' : 'ArrowRight', pv = vertical ? 'ArrowUp' : 'ArrowLeft';
+    const to = e.key === nx ? (i + 1) % bs.length : e.key === pv ? (i - 1 + bs.length) % bs.length : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : -1;
+    if (to >= 0) { e.preventDefault(); bs[to].focus(); bs[to].click(); setTimeout(() => host.querySelectorAll('button')[to] && host.querySelectorAll('button')[to].focus(), 0); }
   });
 }
+keyNav($('segTheme')); keyNav($('segLang')); keyNav($('tabs'), true);
+$('btnSettings').addEventListener('click', () => { renderPrefs(); $('dlgSet').showModal(); $('setClose').focus(); });
+$('setClose').addEventListener('click', () => $('dlgSet').close());
+$('dlgSet').addEventListener('close', () => $('btnSettings').focus());
+
 // Đổi ngôn ngữ: dịch lại chữ tĩnh và vẽ lại phần động mà không mất trạng thái.
 function relabel() {
-  window.I18N.applyStatic(); renderPrefs(); renderTabs(); fillStatic();
+  window.I18N.applyStatic(); renderPrefs(); renderRail(); fillStatic();
   if (cur && cur !== 'ui') { renderOverview(); if (loginState) rerenderLogin(); }
 }
 
-const PROV_ICON = { claude: 'claude', codex: 'codex', gemini: 'gemini' };
-function renderTabs() {
-  const nav = $('tabs'); nav.textContent = '';
-  const tabs = [...providers.map(p => ({ id: p.id, label: p.label, ic: PROV_ICON[p.id] })), { id: 'ui', label: t('tabs.sync'), ic: 'palette' }];
-  tabs.forEach(x => {
-    const sel = cur === x.id;
-    nav.append(el('button', { type: 'button', role: 'tab', id: 'tab-' + x.id, 'aria-selected': String(sel), tabindex: sel ? '0' : '-1', 'aria-controls': 'panel', onclick: () => select(x.id) }, window.icon(x.ic, 16), ' ', x.label));
-  });
+function railBtn(id, icon, label, props = {}) {
+  const sel = cur === id;
+  return el('button', { type: 'button', class: 'railbtn', role: 'tab', id: 'tab-' + id, 'aria-selected': String(sel), tabindex: sel ? '0' : '-1', 'aria-controls': 'panel', 'aria-label': label, onclick: () => select(id), ...props }, window.icon(icon, 22), el('span', {}, label));
 }
-keyNav($('tabs')); keyNav($('segTheme')); keyNav($('segLang'));
+function renderRail() {
+  const nav = $('tabs'); nav.textContent = '';
+  providers.forEach(p => nav.append(railBtn(p.id, PROV_ICON[p.id], SHORT[p.id] || p.label)));
+  const s = syncTab; s.textContent = ''; s.append(window.icon('palette', 22), el('span', {}, t('rail.sync')));
+  s.id = 'tab-ui'; s.setAttribute('aria-selected', String(cur === 'ui')); s.setAttribute('aria-label', t('tabs.sync')); s.onclick = () => select('ui');
+  const g = $('btnSettings'); g.textContent = ''; g.append(window.icon('gear', 22), el('span', {}, t('rail.settings'))); g.setAttribute('aria-label', t('rail.settings'));
+}
 
 function fillStatic() {
   const prov = providers.find(x => x.id === cur);
-  $('hint').textContent = prov ? t(cur === 'gemini' ? 'hint.gemini' : 'hint.parallel') : '';
+  const h = $('hint'); h.hidden = !(prov && cur === 'gemini'); h.textContent = cur === 'gemini' ? t('hint.gemini') : '';
   $('empty1').textContent = prov ? t('empty.1', { name: prov.label }) : '';
+  $('pageTitle').textContent = cur === 'ui' ? t('tabs.sync') : prov ? prov.label : '';
 }
 
 async function select(id) {
-  stopLogin(); cur = id; lastOverview = null; renderTabs();
+  stopLogin(); closeMenu(false); cur = id; lastOverview = null; query = ''; $('q').value = ''; renderRail();
   $('panel').setAttribute('aria-labelledby', 'tab-' + id);
   const ui = id === 'ui';
-  $('accounts').hidden = ui; $('sync').hidden = !ui; $('toolbar').hidden = ui;
-  if (!ui) { fillStatic(); await refresh(); }
+  $('accounts').hidden = ui; $('sync').hidden = !ui; $('btnAdd').hidden = ui; $('btnSync').hidden = ui; $('searchWrap').hidden = true; $('btnCheck').hidden = true; $('now').textContent = '';
+  fillStatic();
+  if (!ui) await refresh();
 }
 
-function skeleton() { const l = $('list'); l.textContent = ''; l.append(el('li', { class: 'skel', 'aria-hidden': 'true' }), el('li', { class: 'skel', 'aria-hidden': 'true' })); l.setAttribute('aria-busy', 'true'); $('empty').hidden = true; }
+function skeleton() { const l = $('list'); l.textContent = ''; l.append(el('li', { class: 'skel', 'aria-hidden': 'true' }), el('li', { class: 'skel', 'aria-hidden': 'true' })); l.setAttribute('aria-busy', 'true'); $('empty').hidden = true; $('noMatch').hidden = true; }
 
 async function refresh() {
   const p = cur, my = ++token;
@@ -119,7 +165,7 @@ async function refresh() {
   lastOverview = d; renderOverview();
 }
 
-// Gom các profile cùng một tài khoản thành một thẻ: giữ bản đang dùng, nếu không thì bản lưu mới nhất.
+// Gom các profile cùng một tài khoản thành một dòng: giữ bản đang dùng, nếu không thì bản lưu mới nhất.
 function groupProfiles(profiles) {
   const groups = new Map();
   for (const pr of profiles) { const k = pr.id || ('n:' + pr.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(pr); }
@@ -128,44 +174,49 @@ function groupProfiles(profiles) {
     return { main: sorted[0], also: sorted.slice(1).map(x => x.name) };
   });
 }
+const state = g => (g.main.health && g.main.health.state) || 'ok';
 
 function renderOverview() {
   const d = lastOverview, p = cur, prov = providers.find(x => x.id === p); if (!d || !prov) return;
   $('list').removeAttribute('aria-busy');
   const now = $('now'); now.textContent = ''; now.className = 'now' + (d.current ? ' on' : '');
   now.append(el('span', { class: 'dot', 'aria-hidden': 'true' }),
-    d.current ? el('span', {}, t('now.in'), ' ', el('b', {}, d.current.email), d.current.plan ? ' ' + t('now.plan', { plan: d.current.plan }) : '')
-              : el('span', { class: 'muted' }, t('now.none', { label: prov.label })));
+    d.current ? el('span', {}, t('now.label'), ': ', el('b', {}, d.current.email), d.current.plan ? ' ' + t('now.plan', { plan: d.current.plan }) : '')
+              : el('span', {}, t('now.none', { label: prov.label })));
   const w = $('warn'); w.hidden = !d.claudeRunning; w.textContent = '';
   if (d.claudeRunning) w.append(window.icon('warning', 16), ' ', t('warn.claude'));
-  $('btnSync').disabled = !d.current;
+  $('btnSync').disabled = !d.current; $('btnCheck').hidden = !prov.check || !d.profiles.length;
 
   const groups = groupProfiles(d.profiles);
-  const relogin = groups.filter(g => g.main.health && g.main.health.state === 'relogin').length;
-  const check = groups.filter(g => g.main.health && g.main.health.state === 'check').length;
+  const relogin = groups.filter(g => state(g) === 'relogin').length, check = groups.filter(g => state(g) === 'check').length;
   const dupCount = groups.reduce((n, g) => n + g.also.length, 0);
-  // Một dải tóm tắt duy nhất (không xếp chồng nhiều dải), tài khoản cần chú ý được đưa lên đầu danh sách.
   const bn = $('banners'); bn.textContent = '';
   if (relogin || check || dupCount) {
     const chips = el('div', { class: 'chips' });
-    if (relogin) chips.append(el('span', { class: 'chip bad' }, t('health.chip.relogin', { n: relogin })));
-    if (check) chips.append(el('span', { class: 'chip' }, t('health.chip.check', { n: check })));
+    if (relogin) chips.append(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.chip.relogin', { n: relogin })));
+    if (check) chips.append(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t('health.chip.check', { n: check })));
     if (dupCount) chips.append(el('span', { class: 'chip' }, t('dups.chip', { n: dupCount })));
-    bn.append(el('div', { class: 'banner' + (relogin ? ' bad' : ''), role: 'status' }, window.icon('warning', 18), chips, dupCount ? withIcon('trash', t('dups.btn'), 'strong', { onclick: e => doDedupe(e.currentTarget) }) : ''));
+    bn.append(el('div', { class: 'banner', role: 'status' }, chips, dupCount ? btn('trash', t('dups.btn'), 'ghost', { onclick: e => doDedupe(e.currentTarget) }) : ''));
   }
   if (d.current && !d.profiles.some(x => x.active)) bn.append(unsavedBox(d.current));
-  const rank = g => g.main.active ? 0 : g.main.health && g.main.health.state === 'relogin' ? 1 : g.main.health && g.main.health.state === 'check' ? 2 : 3;
-  groups.sort((x, y) => rank(x) - rank(y) || x.main.name.localeCompare(y.main.name));
 
+  const rank = g => g.main.active ? 0 : state(g) === 'relogin' ? 1 : state(g) === 'check' ? 2 : 3;
+  groups.sort((x, y) => rank(x) - rank(y) || x.main.name.localeCompare(y.main.name));
+  $('searchWrap').hidden = groups.length < 6;
+  const q = query.trim().toLowerCase();
+  const shown = q ? groups.filter(g => (g.main.name + ' ' + (g.main.email || '')).toLowerCase().includes(q)) : groups;
   const list = $('list'); list.textContent = '';
   $('empty').hidden = groups.length > 0;
-  for (const g of groups) list.append(card(g, prov));
+  const nm = $('noMatch'); nm.hidden = !(q && groups.length && !shown.length); nm.textContent = nm.hidden ? '' : t('search.none', { q: query.trim() });
+  for (const g of shown) list.append(row(g, prov));
+  if (flashName) { const f = list.querySelector('.acct[data-name="' + CSS.escape(flashName) + '"]'); flashName = null; if (f) { f.classList.add('flash'); f.scrollIntoView({ block: 'nearest' }); } }
 }
+$('q').addEventListener('input', e => { query = e.target.value; renderOverview(); });
 
 function unsavedBox(cu) {
   const inp = el('input', { id: 'newName', type: 'text', maxlength: '64', value: suggest(cu.email), autocomplete: 'off', spellcheck: 'false', 'aria-label': t('save.placeholder'), 'aria-describedby': 'nameHelp' });
   const err = el('p', { class: 'err', id: 'nameErr', role: 'alert', hidden: true });
-  const save = withIcon('save', t('save.btn'), 'strong', { onclick: async e => {
+  const save = btn('save', t('save.btn'), 'pri', { onclick: async e => {
     const n = inp.value.trim();
     if (!n) { err.textContent = t('save.needname'); err.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus(); return; }
     err.hidden = true; inp.removeAttribute('aria-invalid');
@@ -173,65 +224,97 @@ function unsavedBox(cu) {
   } });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') save.click(); });
   return el('div', { class: 'banner' }, window.icon('user', 18), el('span', { class: 'txt' }, t('unsaved.text', { email: cu.email })),
-    el('div', { class: 'bar' }, inp, save), el('p', { class: 'help', id: 'nameHelp', style: null }, t('save.help.name')), err);
+    el('div', { class: 'bar' }, inp, save), el('p', { class: 'help', id: 'nameHelp' }, t('save.help.name')), err);
 }
 
 // CSP chặn thuộc tính style: đặt màu bằng CSSOM (el.style) thì được phép.
 function avatar(pr, initial) { const n = el('div', { class: 'avatar', 'aria-hidden': 'true' }, initial); n.style.background = hue(pr.email || pr.name); return n; }
 
-function healthBlock(h) {
-  if (!h || h.state === 'ok') return [null, null];
-  const bad = h.state === 'relogin';
-  const badge = el('span', { class: 'badge ' + (bad ? 'bad' : 'warn') }, window.icon('warning', 12), t(bad ? 'health.relogin' : 'health.check'));
-  const reason = el('div', { class: 'reason ' + (bad ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days }));
-  return [badge, reason];
+function checkLine(ck) {
+  if (!ck || ck.state === 'relogin') return '';   // trạng thái từ chối đã hiện ở dòng lý do
+  const result = ck.state === 'unknown' ? t('check.result.unknown', { why: t('check.why.' + ck.reason) }) : t('check.result.' + ck.state);
+  return el('div', { class: 'reason ' + ({ ok: 'ok', limited: 'warn' }[ck.state] || 'mute') }, t('check.line', { age: age(ck.at), result }));
 }
 
-function card({ main: pr, also }, prov) {
-  const h = pr.health || { state: 'ok' }, needs = h.state === 'relogin';
-  const [badge, reason] = healthBlock(h);
-  const acts = el('div', { class: 'acts' },
-    needs ? withIcon('user', t('act.relogin'), 'primary', { onclick: e => startLogin(e.currentTarget, pr) })
-          : (pr.active ? withIcon('check', t('act.inuse'), '', { disabled: true }) : withIcon('switch', t('act.switch'), 'strong', { onclick: e => doUse(pr.name, e.currentTarget) })),
-    needs ? '' : withIcon('play', t('act.launch', { label: prov.label }), '', { onclick: e => doLaunch(pr.name, false, e.currentTarget) }),
-    needs || !prov.parallel ? '' : withIcon('parallel', t('act.parallel'), '', { onclick: e => doLaunch(pr.name, true, e.currentTarget) }),
-    !needs && h.state === 'check' ? withIcon('user', t('act.relogin'), '', { onclick: e => startLogin(e.currentTarget, pr) }) : '',
-    el('span', { class: 'spacer' }),
-    withIcon('edit', t('act.rename'), '', { 'aria-label': t('aria.rename', { name: pr.name }), onclick: e => doRename(pr.name, e.currentTarget.closest('.card')) }),
-    withIcon('trash', t('act.delete'), 'danger', { 'aria-label': t('aria.delete', { name: pr.name }), onclick: e => doRemove(pr.name, e.currentTarget) }));
-  const initial = (pr.email || pr.name).trim()[0].toUpperCase();
-  return el('li', { class: 'card' + (pr.active ? ' active' : '') + (needs ? ' relogin' : '') },
-    avatar(pr, initial),
-    el('div', { class: 'info' },
-      el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), pr.active ? el('span', { class: 'badge' }, window.icon('check', 12), t('card.badge')) : '', badge),
-      el('div', { class: 'meta' }, [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) })].filter(Boolean).join(' · ')),
-      reason, also.length ? el('div', { class: 'meta' }, t('card.also', { names: also.join(', ') })) : ''),
-    acts);
+function row({ main: pr, also }, prov) {
+  const h = pr.health || { state: 'ok' }, needs = h.state === 'relogin', stale = h.state === 'check';
+  const chips = [];
+  if (pr.active) chips.push(el('span', { class: 'chip ok' }, window.icon('check', 12), t('card.badge')));
+  if (needs) chips.push(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.relogin')));
+  if (stale) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t(h.reason === 'expiring' ? 'health.expiring' : 'health.check')));
+  const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), h.state === 'ok' && h.days != null ? t('card.expires', { days: h.days }) : '', also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
+  const more = el('button', { type: 'button', class: 'btn ghost sq', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('menu.more', { name: pr.name }) }, window.icon('more', 18));
+  more.addEventListener('click', () => {
+    if (more.getAttribute('aria-expanded') === 'true') { closeMenu(true); return; }
+    const items = [];
+    if (!needs) items.push({ icon: 'play', label: t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, false, more) });
+    if (!needs && prov.parallel) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
+    if (prov.check && !needs) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
+    if (stale) items.push({ icon: 'user', label: t('act.relogin'), run: () => startLogin(more, pr) });
+    items.push({ icon: 'edit', label: t('act.rename'), run: () => doRename(pr.name, more.closest('.acct')) }, '-', { icon: 'trash', label: t('act.delete'), danger: true, run: () => doRemove(pr.name, more) });
+    openMenu(more, items);
+  });
+  const primary = needs ? btn('user', t('act.relogin'), 'pri', { onclick: e => startLogin(e.currentTarget, pr) })
+                        : pr.active ? '' : btn('switch', t('act.switch'), '', { onclick: e => doUse(pr.name, e.currentTarget) });
+  return el('li', { class: 'acct' + (pr.active ? ' active' : '') + (needs ? ' st-bad' : '') + (stale ? ' st-warn' : ''), 'data-name': pr.name },
+    avatar(pr, (pr.email || pr.name).trim()[0].toUpperCase()),
+    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta),
+      needs || stale ? el('div', { class: 'reason ' + (needs ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days })) : '',
+      checkLine(pr.check)),
+    el('div', { class: 'rowacts' + (primary ? '' : ' solo') }, primary, more));
 }
 
-async function doUse(name, btn) { if (await run(window.api.use(cur, name), t('toast.switched', { name }), btn)) refresh(); }
-async function doLaunch(name, parallel, btn) { if (await run(window.api.launch(cur, name, parallel), t(parallel ? 'toast.parallel' : 'toast.launched'), btn)) refresh(); }
-async function doRemove(name, btn) {
+function progress(msg) { clearTimeout(toastTimer); const n = $('toast'); n.textContent = ''; n.append(window.icon('refresh', 16), ' ', msg); n.className = 'show'; n.setAttribute('role', 'status'); }
+const resultText = r => r.state === 'unknown' ? t('check.result.unknown', { why: t('check.why.' + r.reason) }) : t('check.result.' + r.state);
+async function doCheck(name, opener) {
+  progress(t('check.running', { name, i: 1, n: 1 }));
+  const r = await run(window.api.healthCheck(cur, name), '', opener);
+  if (r) toast(t('toast.checked', { name, result: resultText(r) }), r.state === 'relogin'); else $('toast').className = '';
+  refresh();
+}
+async function doCheckAll(b) {
+  const p = cur;
+  const targets = groupProfiles(lastOverview.profiles).filter(g => !(g.main.health && g.main.health.state === 'relogin' && g.main.health.reason !== 'rejected')).map(g => g.main.name);
+  if (!targets.length) return;
+  const c = await confirmBox({ title: t('check.confirm.title', { n: targets.length }), body: t('check.confirm.body'), lines: targets, okLabel: t('check.all') });
+  if (!c.ok) { b.focus(); return; }
+  b.disabled = true; let ok = 0, bad = 0, other = 0;
+  for (let i = 0; i < targets.length && cur === p; i++) {
+    progress(t('check.running', { name: targets[i], i: i + 1, n: targets.length }));
+    const r = await run(window.api.healthCheck(p, targets[i]));
+    if (!r) { other++; continue; }
+    if (r.state === 'ok') ok++; else if (r.state === 'relogin') bad++; else other++;
+  }
+  b.disabled = false; toast(t('check.done', { n: targets.length, ok, bad, other }), bad > 0); refresh();
+}
+$('btnCheck').prepend(window.icon('check', 16));
+$('btnCheck').addEventListener('click', e => doCheckAll(e.currentTarget));
+
+async function doUse(name, b) { if (await run(window.api.use(cur, name), t('toast.switched', { name }), b)) refresh(); }
+async function doLaunch(name, parallel, b) { if (await run(window.api.launch(cur, name, parallel), t(parallel ? 'toast.parallel' : 'toast.launched'), b)) refresh(); }
+async function doRemove(name, opener) {
   const c = await confirmBox({ title: t('del.title', { name }), body: t('del.body'), okLabel: t('act.delete'), danger: true });
-  if (!c.ok) { btn.focus(); return; }
-  if (await run(window.api.remove(cur, name), t('toast.removed', { name }), btn)) refresh();
+  if (!c.ok) { opener.focus(); return; }
+  if (await run(window.api.remove(cur, name), t('toast.removed', { name }))) refresh();
 }
-async function doDedupe(btn) {
+async function doDedupe(b) {
   const plan = await run(window.api.dedupePlan(cur)); if (!plan || !plan.length) return;
   const n = plan.reduce((a, g) => a + g.remove.length, 0);
   const c = await confirmBox({ title: t('dups.title', { n }), body: t('dups.body'), lines: plan.map(g => t('dups.line', { email: g.email, keep: g.keep, remove: g.remove.join(', ') })), okLabel: t('dups.btn'), danger: true });
-  if (!c.ok) { btn.focus(); return; }
-  const r = await run(window.api.dedupe(cur), '', btn); if (r) { toast(t('toast.deduped', { n: r.removed.length })); refresh(); }
+  if (!c.ok) { b.focus(); return; }
+  const r = await run(window.api.dedupe(cur), '', b); if (r) { toast(t('toast.deduped', { n: r.removed.length })); refresh(); }
 }
-function doRename(name, cardEl) {
-  const old = cardEl.querySelector('.acts');
+function doRename(name, rowEl) {
+  const acts = rowEl.querySelector('.rowacts');
   const inp = el('input', { type: 'text', maxlength: '64', value: name, 'aria-label': t('aria.newname', { name }), autocomplete: 'off' });
-  const ok = withIcon('save', t('act.savename'), 'primary', { onclick: async e => { if (await run(window.api.rename(cur, name, inp.value.trim()), t('toast.renamed'), e.currentTarget)) refresh(); } });
-  const no = el('button', { type: 'button', onclick: renderOverview }, t('act.cancel'));
+  const ok = btn('save', t('act.savename'), 'pri', { onclick: async e => { if (await run(window.api.rename(cur, name, inp.value.trim()), t('toast.renamed'), e.currentTarget)) refresh(); } });
+  const no = btn('', t('act.cancel'), '', { onclick: renderOverview });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); if (e.key === 'Escape') renderOverview(); });
-  old.replaceWith(el('div', { class: 'acts' }, inp, ok, no)); inp.focus(); inp.select();
+  acts.replaceChildren(inp, ok, no); inp.focus(); inp.select();
 }
 
+$('btnSync').prepend(window.icon('refresh', 16)); $('btnAdd').prepend(window.icon('plus', 16));
+$('btnExport').prepend(window.icon('export', 16)); $('btnImport').prepend(window.icon('import', 16));
 $('btnSync').addEventListener('click', async e => {
   const r = await run(window.api.sync(cur), '', e.currentTarget); if (!r) return;
   toast(r.action === 'updated' ? t('toast.updated', { name: r.name }) : r.action === 'created' ? t('toast.created', { name: r.name }) : t('toast.skipped')); refresh();
@@ -253,56 +336,52 @@ function stopLogin(cancelRemote = true) {
   $('login').textContent = ''; $('loginWrap').hidden = true; $('btnAdd').disabled = false;
 }
 function loginPanel(...kids) { const l = $('login'); l.textContent = ''; l.append(...kids); $('loginWrap').hidden = false; }
-function rerenderLogin() { const s = loginState; if (!s) return; if (s.view === 'done') showDone(s.p, s.id, s.acc, $('loginName') ? $('loginName').value : ''); else showWaiting(s.p, s.manual, s.relogin); }
+function rerenderLogin() { const s = loginState; if (s) showWaiting(s.p, s.manual, s.relogin); }
 function showWaiting(p, manual, relogin) {
   const prov = providers.find(x => x.id === p);
-  if (loginState) loginState.view = 'wait';
+  const legacy = !!(loginState && loginState.legacy), stepKey = legacy ? 'legacy' : p;
   const heading = relogin ? t('relogin.title', { name: relogin.name }) : manual ? t('login.manual', { label: prov.label }) : null;
   loginPanel(el('h3', {}, manual && heading ? heading : el('span', {}, el('span', { class: 'spin', 'aria-hidden': 'true' }), heading ? heading + ' · ' + t('login.waiting', { label: prov.label }) : t('login.waiting', { label: prov.label }))),
     relogin ? el('p', { class: 'help' }, t('relogin.want', { email: relogin.email })) : '',
-    el('ol', {}, el('li', {}, t('login.steps.' + p + '.1')), el('li', {}, t('login.steps.' + p + '.2'))),
+    el('ol', {}, el('li', {}, t('login.steps.' + stepKey + '.1')), el('li', {}, t('login.steps.' + stepKey + '.2'))),
     manual ? '' : el('p', { class: 'help' }, t('login.isolated')),
+    p === 'claude' && !manual ? el('p', { class: 'help' }, t('login.hint.browser')) : '',
     el('div', { class: 'bar' },
-      manual ? withIcon('check', t('login.finished'), 'primary', { onclick: async e => { const r = await run(window.api.sync(p), '', e.currentTarget); if (r) { stopLogin(false); toast(r.action === 'skipped' ? t('login.nonew') : t('toast.savedSync', { name: r.name })); refresh(); } } }) : '',
-      el('button', { type: 'button', onclick: () => stopLogin() }, t('act.cancel'))));
+      manual ? btn('check', t('login.finished'), 'pri', { onclick: async e => { const r = await run(window.api.sync(p), '', e.currentTarget); if (r) { stopLogin(false); toast(r.action === 'skipped' ? t('login.nonew') : t('toast.savedSync', { name: r.name })); refresh(); } } }) : '',
+      loginState && loginState.slow && p === 'claude' && !legacy ? btn('', t('login.alt'), 'ghost', { onclick: e => startLogin(e.currentTarget, relogin ? { name: relogin.name, email: relogin.email } : null, true) }) : '',
+      btn('', t('act.cancel'), '', { onclick: () => stopLogin() })));
 }
-function showDone(p, id, acc, keepName) {
-  if (loginState) { loginState.view = 'done'; loginState.acc = acc; }
-  const inp = el('input', { id: 'loginName', type: 'text', maxlength: '64', value: keepName || suggest(acc.email), autocomplete: 'off', spellcheck: 'false' });
-  const ok = withIcon('save', t('save.btn'), 'primary', { onclick: async e => { const r = await run(window.api.loginSave(p, id, inp.value.trim()), '', e.currentTarget); if (r) { stopLogin(false); toast(t('toast.savedFull', { name: r.name, email: r.email })); refresh(); } } });
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); });
-  loginPanel(el('h3', {}, window.icon('check', 18), ' ', t('login.signedin'), ' ', el('b', {}, acc.email), acc.plan ? ' ' + t('now.plan', { plan: acc.plan }) : ''),
-    el('label', { for: 'loginName' }, t('login.namelabel')), el('div', { class: 'bar' }, inp, ok, el('button', { type: 'button', onclick: () => stopLogin() }, t('act.cancel'))));
-  if (!keepName) { inp.focus(); inp.select(); }
-}
-async function startLogin(btn, relogin) {
+// Một lần bấm: mở trình duyệt tới trang đăng nhập (điền sẵn email nếu đăng nhập lại), tự nhận ra, tự lưu với tên gợi ý không trùng.
+async function startLogin(opener, relogin, legacy) {
   const p = cur; stopLogin();
-  const d = await run(window.api.loginStart(p), '', btn); if (!d || cur !== p) return;
+  const d = await run(window.api.loginStart(p, { email: relogin ? relogin.email : '', legacy: !!legacy }), '', opener); if (!d || cur !== p) return;
   $('btnAdd').disabled = true;
   const rl = relogin ? { name: relogin.name, email: relogin.email } : null;
-  loginState = { p, id: d.id, manual: d.manual, timer: null, view: 'wait', relogin: rl }; showWaiting(p, d.manual, rl);
-  $('loginWrap').scrollIntoView({ block: 'nearest' });
+  loginState = { p, id: d.id, manual: d.manual, timer: null, relogin: rl, legacy: !!legacy, slow: false }; showWaiting(p, d.manual, rl);
   if (d.manual) return;
   let ticks = 0;
   loginState.timer = setInterval(async () => {
     if (!loginState || loginState.id !== d.id) return;
     if (++ticks > 300) { stopLogin(); toast(t('login.timeout'), true); return; }
+    if (ticks === 20 && !loginState.slow) { loginState.slow = true; rerenderLogin(); }   // sau ~40 giây mới gợi ý cách khác
     const s = await window.api.loginStatus(p, d.id);
     if (!(s.ok && s.data && loginState && loginState.id === d.id)) return;
     clearInterval(loginState.timer);
-    if (!rl) { showDone(p, d.id, s.data); return; }
-    // Đăng nhập lại: ghi đè đúng profile, từ chối nếu nhầm tài khoản.
-    const r = await run(window.api.loginSave(p, d.id, rl.name, true));
-    stopLogin(!r); if (r) { toast(t('toast.relogged', { name: rl.name })); refresh(); }
+    if (rl) {   // đăng nhập lại: ghi đè đúng profile, từ chối nếu nhầm tài khoản
+      const r = await run(window.api.loginSave(p, d.id, rl.name, true));
+      stopLogin(!r); if (r) { flashName = rl.name; toast(t('toast.relogged', { name: rl.name })); refresh(); }
+      return;
+    }
+    // tài khoản mới: tự lưu với tên gợi ý không trùng, không hỏi thêm
+    const taken = (lastOverview ? lastOverview.profiles : []).map(x => x.name.toLowerCase());
+    let name = suggest(s.data.email), i = 2; const base = name.slice(0, 60); while (taken.includes(name.toLowerCase())) name = base + '-' + i++;
+    const r = await run(window.api.loginSave(p, d.id, name));
+    stopLogin(!r); if (r) { flashName = r.name; toast(t('login.autosaved', { name: r.name, email: r.email })); refresh(); }
   }, 2000);
 }
-$('btnAdd').addEventListener('click', e => startLogin(e.currentTarget, null));
+$('btnAdd').addEventListener('click', e => startLogin(e.currentTarget, null, false));
 
 // ---- Khởi động ----
-$('btnAdd').prepend(window.icon('user', 16), ' ');
-$('btnSync').prepend(window.icon('refresh', 16), ' ');
-$('btnExport').prepend(window.icon('export', 16), ' ');
-$('btnImport').prepend(window.icon('import', 16), ' ');
 (async () => {
   window.I18N.applyStatic(); renderPrefs();
   const p = await run(window.api.providers()); if (!p) return;

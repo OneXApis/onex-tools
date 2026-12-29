@@ -26,11 +26,7 @@
       "output": "dist"
     },
     "files": [
-      "main.js",
-      "preload.js",
-      "core.js",
-      "uisync.js",
-      "errors.js",
+      "*.js",
       "renderer/**/*",
       "assets/icon.png",
       "assets/icon.svg",

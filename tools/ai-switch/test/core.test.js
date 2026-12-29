@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const tmp = require('./tmp');
 const { makeCore } = require('../core');
 
 const w = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof o === 'string' ? o : JSON.stringify(o)); };
@@ -11,7 +12,7 @@ const r = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const jwt = email => 'h.' + Buffer.from(JSON.stringify({ email, 'https://api.openai.com/auth': { chatgpt_plan_type: 'plus' } })).toString('base64url') + '.s';
 
 function setup() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aisw-'));
+  const home = tmp.mk('aisw-');
   return { home, core: makeCore(home, {}) };
 }
 const loginClaude = (home, uuid, email, tok) => {
@@ -212,4 +213,20 @@ test('đăng nhập lại: ghi đè đúng profile, từ chối khi đăng nhậ
   core.pendingSave('claude', mk('u1', 'a@x.com', 'NEW'), 'a', true);
   assert.strictEqual(r(path.join(home, '.claude-profiles', 'a', 'credentials.json')).tok, 'NEW');
   assert.throws(() => core.pendingSave('claude', mk('u1', 'a@x.com', 'N2'), 'khong-co', true), /Không có profile/);
+});
+
+test('xoá profile nguyên khối: không để lại thư mục .trash, danh sách bỏ qua thư mục ẩn, sweep dọn phần sót', () => {
+  const { home, core } = setup();
+  loginClaude(home, 'u1', 'a@x.com', 'T'); core.save('claude', 'a');
+  fs.mkdirSync(path.join(home, '.claude-profiles', 'a', 'side', 'projects'), { recursive: true });
+  loginClaude(home, 'u2', 'b@x.com', 'T2'); core.save('claude', 'b');
+  core.remove('claude', 'a');
+  const left = fs.readdirSync(path.join(home, '.claude-profiles'));
+  assert.deepStrictEqual(left.filter(n => n.startsWith('.trash-')), []);
+  assert.deepStrictEqual(core.list('claude').map(x => x.name), ['b']);
+  // phần sót của lần xoá trước (tiến trình bị tắt giữa chừng) được dọn khi khởi động
+  fs.mkdirSync(path.join(home, '.claude-profiles', '.trash-deadbeef0000', 'side'), { recursive: true });
+  assert.deepStrictEqual(core.list('claude').map(x => x.name), ['b']);
+  core.pendingSweep();
+  assert.ok(!fs.existsSync(path.join(home, '.claude-profiles', '.trash-deadbeef0000')));
 });

@@ -7,6 +7,7 @@ const path = require('path');
 const { makeCore } = require('./core');
 const { makeUiSync } = require('./uisync');
 const { fail } = require('./errors');
+const H = require('./health');
 
 const HOME = process.env.AI_SWITCH_HOME || os.homedir();   // AI_SWITCH_HOME chỉ dùng để kiểm thử
 const MSG = {
@@ -38,7 +39,7 @@ function claudeRunning() {
   });
 }
 
-handle('providers', () => PROVIDERS.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv })));
+handle('providers', () => PROVIDERS.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv, check: !!core.providers[id].check })));
 handle('overview', async p => { checkP(p); return { current: core.current(p), profiles: core.list(p), claudeRunning: p === 'claude' && await claudeRunning() }; });
 handle('save', (p, name) => core.save(checkP(p), name));
 handle('dedupe-plan', p => core.dupPlan(checkP(p)));
@@ -49,16 +50,12 @@ handle('rename', (p, a, b) => core.rename(checkP(p), a, b));
 handle('remove', (p, name) => { checkP(p); core.checkName(name); core.remove(p, name); return { cancelled: false }; });
 
 // Mở cửa sổ terminal chạy một lệnh cố định (không bao giờ ghép chuỗi từ người dùng).
-function openTerminal(prov, cmdline, env) {
+function openTerminal(prov, argv, extraEnv) {
   if (process.env.AI_SWITCH_NO_TERMINAL) return;   // chỉ để kiểm thử
-  if (process.platform === 'win32') {
-    spawn('cmd.exe', ['/c', 'start', `"${prov.label}"`, 'cmd', '/k', cmdline], { env, cwd: HOME, detached: true, stdio: 'ignore', windowsHide: false }).unref();
-  } else if (process.platform === 'darwin') {
-    const exp = Object.entries(env).filter(([k]) => /^(CLAUDE_CONFIG_DIR|CODEX_HOME)$/.test(k)).map(([k, v]) => `export ${k}='${String(v).replace(/'/g, '')}';`).join(' ');
-    spawn('osascript', ['-e', `tell application "Terminal" to do script "${exp} ${cmdline}"`], { detached: true, stdio: 'ignore' }).unref();
-  } else {
-    throw fail('noTerminal', 'Mở terminal tự động mới hỗ trợ Windows và macOS');
-  }
+  const win = process.platform === 'win32';
+  const spec = H.terminalSpawn(process.platform, prov.label, argv, win ? { ...process.env, ...extraEnv } : extraEnv, HOME);
+  if (!spec) throw fail('noTerminal', 'Mở terminal tự động mới hỗ trợ Windows và macOS');
+  spawn(spec.file, spec.args, spec.options).unref();
 }
 
 handle('launch', (p, name, parallel) => {
@@ -71,24 +68,30 @@ handle('launch', (p, name, parallel) => {
   } else {
     core.use(p, name);
   }
-  openTerminal(prov, prov.bin, env);
+  openTerminal(prov, [prov.bin], env);
   return { launched: true };
 });
 
 // Đăng nhập tài khoản mới: với Claude và Codex chạy trong thư mục tạm, không đổi tài khoản chính.
-handle('login-start', p => {
+// Đăng nhập tài khoản mới. opts: { email (điền sẵn trang đăng nhập), legacy (chạy claude tương tác nếu cách nhanh không nhận ra) }.
+// Claude Code và Codex đăng nhập trong thư mục tạm, không đổi tài khoản chính.
+handle('login-start', (p, opts) => {
   checkP(p); const prov = core.providers[p];
-  if (!prov.sideEnv) { openTerminal(prov, prov.bin, { ...process.env }); return { id: null, manual: true }; }
+  const o = { email: opts && typeof opts.email === 'string' ? opts.email.trim() : '', legacy: !!(opts && opts.legacy) };
+  const argv = core.loginCommand(p, o);
+  if (!prov.sideEnv) { openTerminal(prov, argv, {}); return { id: null, manual: true }; }
   const { id, dir } = core.pendingStart(p);
-  openTerminal(prov, p === 'codex' ? 'codex login' : prov.bin, { ...process.env, [prov.sideEnv]: dir });
+  openTerminal(prov, argv, { [prov.sideEnv]: dir });
   if (process.env.AI_SWITCH_FAKE_LOGIN && process.env.AI_SWITCH_HOME) {   // chỉ để kiểm thử giao diện
     setTimeout(() => {
-      const w = (f, o) => fs.writeFileSync(path.join(dir, f), JSON.stringify(o));
-      if (p === 'claude') { w('.credentials.json', { claudeAiOauth: { accessToken: 'x', refreshToken: 'r', expiresAt: Date.now() + 3600e3 } }); w('.claude.json', { oauthAccount: { accountUuid: process.env.AI_SWITCH_FAKE_UUID || 'fake-new', emailAddress: process.env.AI_SWITCH_FAKE_LOGIN, planDisplayName: 'Pro' } }); }
+      const w = (f, x) => fs.writeFileSync(path.join(dir, f), JSON.stringify(x));
+      if (p === 'claude') { w('.credentials.json', { claudeAiOauth: { accessToken: 'x', refreshToken: 'r', expiresAt: Date.now() + 3600e3, refreshTokenExpiresAt: Date.now() + 28 * 864e5 } }); w('.claude.json', { oauthAccount: { accountUuid: process.env.AI_SWITCH_FAKE_UUID || 'fake-new', emailAddress: process.env.AI_SWITCH_FAKE_LOGIN, planDisplayName: 'Pro' } }); }
     }, 1500);
   }
   return { id, manual: false };
 });
+// Kiểm tra thật bằng một prompt "hi" (chỉ khi người dùng bấm). Trả { state, reason, at }, không bao giờ trả token hay nội dung trả lời.
+handle('health-check', (p, name) => core.healthCheck(checkP(p), name));
 handle('login-status', (p, id) => core.pendingStatus(checkP(p), id));
 handle('login-save', (p, id, name, relogin) => core.pendingSave(checkP(p), id, name, !!relogin));
 handle('login-cancel', (p, id) => { core.pendingCancel(checkP(p), id); return true; });
@@ -120,7 +123,7 @@ handle('ui-import-apply', (id, setStatusLine) => {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: +process.env.AI_SWITCH_W || 900, height: +process.env.AI_SWITCH_H || 680, minWidth: 360, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
+    width: +process.env.AI_SWITCH_W || 1000, height: +process.env.AI_SWITCH_H || 700, minWidth: 420, minHeight: 480, title: 'AI Switch', show: false, backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   win.setMenuBarVisibility(false);
@@ -132,9 +135,9 @@ function createWindow() {
   if (process.env.AI_SWITCH_SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       try {
-        if (process.env.AI_SWITCH_EVAL) { await win.webContents.executeJavaScript(process.env.AI_SWITCH_EVAL); await new Promise(r => setTimeout(r, 700)); }
+        if (process.env.AI_SWITCH_EVAL) { const res = await win.webContents.executeJavaScript(process.env.AI_SWITCH_EVAL); if (typeof res === 'string') fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.txt', res); await new Promise(r => setTimeout(r, 700)); }
         let img, last;
-        for (let i = 0; i < 6 && !img; i++) { try { img = await win.webContents.capturePage(); if (img.isEmpty()) { last = 'ảnh rỗng'; img = null; await new Promise(r => setTimeout(r, 500)); } } catch (e) { last = String(e); await new Promise(r => setTimeout(r, 500)); } }
+        for (let i = 0; i < 6 && !img; i++) { try { win.webContents.invalidate(); await new Promise(r => setTimeout(r, 350)); img = await win.webContents.capturePage(); if (img.isEmpty()) { last = 'ảnh rỗng'; img = null; await new Promise(r => setTimeout(r, 500)); } } catch (e) { last = String(e); await new Promise(r => setTimeout(r, 500)); } }
         if (img) fs.writeFileSync(process.env.AI_SWITCH_SHOT, img.toPNG()); else fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.err', 'capturePage: ' + last);
       } catch (e) { fs.writeFileSync(process.env.AI_SWITCH_SHOT + '.err', String((e && e.stack) || e)); } finally { app.quit(); }
     }, 1500));
