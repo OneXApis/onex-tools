@@ -5,6 +5,8 @@
 ## Chưa phát hành
 
 ### Thêm
+- Chế độ "thư mục cấu hình riêng" cho Claude Code, mặc định bật trên macOS (thử nghiệm, chưa kiểm chứng trên Mac thật): mỗi tài khoản là một thư mục `CLAUDE_CONFIG_DIR` do chính CLI đăng nhập và tự lưu token (Keychain); ứng dụng chỉ hỏi `claude auth status --json`, không đọc hay chép token. Nút "Mở … bằng tài khoản này" thay cho "Chuyển sang"; `aisw use/save/sync` báo rõ là không dùng cho Claude ở chế độ này. Có kiểm thử với CLI giả kiểu Keychain (11 test + kịch bản e2e `managed`).
+- Danh sách kiểm tra cho người có máy Mac: `docs/MAC-CHECKLIST.md`.
 - Quy trình Codemagic `ai-switch-mac-verify` (chạy tay, không phát hành): kiểm chứng trên Mac thật test, dựng dmg, smoke, e2e và hành vi của Claude Code. Test giữ cho `codemagic.yaml` luôn hợp lệ.
 
 ## 0.3.1 - 2026-12-29

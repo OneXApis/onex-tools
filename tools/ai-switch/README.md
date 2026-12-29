@@ -93,7 +93,7 @@ Xuất `statusline.js`, mod `status-panel` và theme ra một file JSON, mang sa
 | Codex | `~/.codex/auth.json` (hoặc `CODEX_HOME`) | `~/.codex-profiles/<tên>/` |
 | Gemini CLI | `~/.gemini/oauth_creds.json` + `google_accounts.json` | `~/.gemini-profiles/<tên>/` |
 
-Giới hạn chính: chỉ đăng nhập bằng tài khoản (chưa có khoá API); Codex cần CLI lưu đăng nhập dạng file; Claude Code trên macOS chưa hỗ trợ (Keychain); **chưa từng kiểm chứng với tài khoản thật**: health check "hi", đăng nhập một lần bấm và đăng nhập hộ mới chạy với CLI giả (CLI thật mới chứng minh đến bước in liên kết và lời nhắc dán mã). Khay hệ thống, thông báo hệ điều hành, macOS và Codemagic chưa được kiểm tra. Danh sách đầy đủ ở HANDOVER.
+Giới hạn chính: chỉ đăng nhập bằng tài khoản (chưa có khoá API); Codex cần CLI lưu đăng nhập dạng file; Claude Code trên macOS chạy ở chế độ thư mục riêng (thử nghiệm, chưa kiểm chứng trên Mac thật, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md));  **chưa từng kiểm chứng với tài khoản thật**: health check "hi", đăng nhập một lần bấm và đăng nhập hộ mới chạy với CLI giả (CLI thật mới chứng minh đến bước in liên kết và lời nhắc dán mã). Khay hệ thống, thông báo hệ điều hành, macOS và Codemagic chưa được kiểm tra. Danh sách đầy đủ ở HANDOVER.
 
 ## Icon
 

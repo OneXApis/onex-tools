@@ -43,9 +43,12 @@ function makeCore(home = os.homedir(), env = process.env) {
   const codexDir = env.CODEX_HOME || j(home, '.codex');
   const geminiDir = j(home, '.gemini');
 
+  // Chế độ "thư mục cấu hình riêng" (managed): mỗi tài khoản Claude là một thư mục CLAUDE_CONFIG_DIR do chính CLI đăng nhập và tự lưu token
+  // (Keychain trên macOS, file trên Windows/Linux). Ứng dụng KHÔNG đọc hay chép token, chỉ hỏi `claude auth status --json`. Mặc định bật trên macOS.
+  const managed = env.AI_SWITCH_MANAGED ? env.AI_SWITCH_MANAGED === '1' : process.platform === 'darwin';
   const providers = {
     claude: {
-      label: 'Claude Code', bin: 'claude', sideEnv: 'CLAUDE_CONFIG_DIR', check: true,
+      label: 'Claude Code', bin: 'claude', sideEnv: 'CLAUDE_CONFIG_DIR', check: true, managed,
       store: env.CSWITCH_STORE || j(home, '.claude-profiles'),
       // file trong profile <- file đang dùng
       files: { 'credentials.json': j(claudeDir, '.credentials.json') },
@@ -93,11 +96,13 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
 
   function current(p) {
+    if (p === 'claude' && providers.claude.managed) return null;   // chế độ thư mục riêng: không có "tài khoản chính" do ứng dụng quản lý
     const a = P(p).account();
     return a ? { id: a.id, email: a.email, plan: a.plan } : null;
   }
 
   function activeProfile(p) {
+    if (p === 'claude' && providers.claude.managed) return null;
     const a = P(p).account(); if (!a) return null;
     if (!exists(P(p).store)) return null;
     for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) {
@@ -155,7 +160,82 @@ function makeCore(home = os.homedir(), env = process.env) {
     copyFile(sf, pf); touch(d); return true;
   }
 
+  // ======== Chế độ thư mục riêng (managed): xem providers.claude.managed ========
+  // Bố cục: <store>/<tên>/{.meta.json (cfg: mã thư mục), identity.json (email, gói, hạn: lấy từ `claude auth status --json`)};
+  // thư mục cấu hình thật nằm ở <store>/.cfg/<mã> và KHÔNG bao giờ đổi tên/di chuyển (khoá Keychain gắn với đường dẫn).
+  const cfgRoot = () => j(P('claude').store, '.cfg');
+  const CFG_RE = /^[a-f0-9]{12}$/;
+  const cfgPath = id => { if (!CFG_RE.test(String(id))) throw fail('badSession', 'Mã thư mục không hợp lệ'); return j(cfgRoot(), id); };
+  const cfgIdOf = name => { const m = readAppMeta(pdir('claude', name)); return m.cfg && CFG_RE.test(m.cfg) ? m.cfg : null; };
+  function writeAppMetaRaw(d, m) { writeFileAtomic(j(d, '.meta.json'), JSON.stringify(m)); }
+  function claudeRunEnv(cfg) { const e = H.cleanEnv({ ...process.env }); e.CLAUDE_CONFIG_DIR = cfg; return e; }   // làm sạch TRƯỚC rồi mới đặt CLAUDE_CONFIG_DIR
+  function claudeBin() {
+    let base = []; try { if (env.AI_SWITCH_CLAUDE_BASEARGS) base = JSON.parse(env.AI_SWITCH_CLAUDE_BASEARGS); } catch { /* chỉ để kiểm thử */ }
+    return { bin: env.AI_SWITCH_CLAUDE_BIN || 'claude', base };
+  }
+  // Hỏi CLI ai đang đăng nhập trong thư mục cấu hình này. Không đọc token. Trả null nếu không chạy được CLI.
+  async function statusOf(cfg, timeoutMs = 15000) {
+    const { bin, base } = claudeBin();
+    const r = await runCli(bin, [...base, 'auth', 'status', '--json'], { env: claudeRunEnv(cfg), cwd: os.tmpdir(), timeoutMs });
+    if (r.error || r.timedOut) return null;
+    try { const x = JSON.parse(String(r.stdout || '').trim()); return x && typeof x === 'object' ? x : null; } catch { return null; }
+  }
+  function identityFrom(x) {
+    const at = x.loginExpiresAt; let exp = typeof at === 'number' ? at : at ? Date.parse(at) : NaN;
+    if (isFinite(exp) && exp < 1e12) exp *= 1000;   // giây -> ms
+    return { loggedIn: x.loggedIn === true, email: x.email || '', plan: x.subscriptionType || x.planTier || '', org: x.orgName || '', expiresAt: isFinite(exp) ? exp : null, at: now() };
+  }
+  const readIdentity = d => { try { return readJson(j(d, 'identity.json')); } catch { return null; } };
+  async function refreshIdentity(name) {
+    checkName(name);
+    const id = cfgIdOf(name); if (!id) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    const x = await statusOf(cfgPath(id));
+    if (!x) return readIdentity(pdir('claude', name));   // không chạy được CLI: giữ bản cũ, không kết luận là hỏng
+    const ident = identityFrom(x); writeFileAtomic(j(pdir('claude', name), 'identity.json'), JSON.stringify(ident)); return ident;
+  }
+  // Làm mới danh tính của mọi profile (song song tối đa 3, bỏ qua bản còn mới dưới maxAgeSec). Gọi trước khi liệt kê.
+  async function refreshAll(maxAgeSec = 60) {
+    if (!managed) return;
+    const names = []; try { for (const e of fs.readdirSync(P('claude').store, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && cfgIdOf(e.name)) { const i = readIdentity(pdir('claude', e.name)); if (!i || now() - i.at >= maxAgeSec) names.push(e.name); } } catch { return; }
+    for (let k = 0; k < names.length; k += 3) await Promise.all(names.slice(k, k + 3).map(n => refreshIdentity(n).catch(() => null)));
+  }
+  function identityHealth(i) {
+    if (!i) return { state: 'check', reason: 'unknown' };
+    if (!i.loggedIn) return { state: 'relogin', reason: 'loggedOut' };
+    if (i.expiresAt) {
+      const days = Math.floor((i.expiresAt - Date.now()) / 86400000);
+      if (i.expiresAt <= Date.now()) return { state: 'relogin', reason: 'expired', expiresAt: i.expiresAt };
+      if (days <= H.WARN_DAYS) return { state: 'check', reason: 'expiring', days: Math.max(0, days), expiresAt: i.expiresAt };
+      return { state: 'ok', reason: 'ok', days, expiresAt: i.expiresAt };
+    }
+    return { state: 'ok', reason: 'ok' };
+  }
+  function listManaged() {
+    const out = [], store = P('claude').store;
+    if (!exists(store)) return out;
+    for (const e of fs.readdirSync(store, { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name.startsWith('.')) continue;
+      const d = j(store, e.name), am = readAppMeta(d); if (!am.cfg) continue;
+      const ident = readIdentity(d) || {};
+      let health = identityHealth(readIdentity(d));
+      const ck = readCheck(d), ckOk = ck && now() - ck.at < 24 * 3600 && ck.at >= (ident.at || 0) - 3600;
+      if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
+      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const noSwap = () => fail('macManaged', 'Chế độ thư mục riêng không đổi tài khoản chính của máy. Hãy dùng "Mở tài khoản này" (aisw run).', {});
+  // Xoá thư mục cấu hình: đăng xuất bằng CLI (xoá mục Keychain nếu có) rồi xoá thư mục. Cố gắng hết sức, không chặn.
+  function dropCfg(id) {
+    if (!id || !CFG_RE.test(id)) return;
+    const dir = j(cfgRoot(), id);
+    const { bin, base } = claudeBin();
+    runCli(bin, [...base, 'auth', 'logout'], { env: claudeRunEnv(dir), cwd: os.tmpdir(), timeoutMs: 8000 }).catch(() => null).then(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* dọn lần sau */ } });
+  }
+  const cfgInUse = id => { try { for (const e of fs.readdirSync(P('claude').store, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && readAppMeta(j(P('claude').store, e.name)).cfg === id) return true; } catch { /* chưa có */ } return false; };
+
   function list(p) {
+    if (p === 'claude' && providers.claude.managed) return listManaged();
     const prov = P(p), act = activeProfile(p);
     const out = [];
     if (exists(prov.store)) {
@@ -226,7 +306,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     try {
       for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) {
         const m = e.isDirectory() && TRASH_RE.exec(e.name); if (!m) continue;
-        if (force || Date.now() - Number(m[1]) > TRASH_KEEP_SEC * 1000) { try { fs.rmSync(j(P(p).store, e.name), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* lần sau */ } }
+        if (force || Date.now() - Number(m[1]) > TRASH_KEEP_SEC * 1000) { if (p === 'claude' && managed) { const cid = readAppMeta(j(P(p).store, e.name)).cfg; if (cid && !cfgInUse(cid)) dropCfg(cid); } try { fs.rmSync(j(P(p).store, e.name), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* lần sau */ } }
       }
     } catch { /* chưa có thư mục lưu */ }
   }
@@ -260,6 +340,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     }
   }
   function save(p, name) {
+    if (p === 'claude' && providers.claude.managed) throw noSwap();
     checkName(name);
     const prov = P(p), a = prov.account();
     if (!a) throw fail('notLoggedIn', 'Chưa đăng nhập ' + prov.label + ' trên máy này. Hãy đăng nhập bằng CLI trước.', { label: prov.label });
@@ -271,6 +352,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
 
   function use(p, name) {
+    if (p === 'claude' && providers.claude.managed) throw noSwap();
     checkName(name);
     const prov = P(p), d = pdir(p, name);
     for (const r of prov.required) if (!exists(j(d, r))) throw fail('noProfile', `Không có profile '${name}'`, { name });
@@ -298,6 +380,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
 
   function sync(p) {
+    if (p === 'claude' && providers.claude.managed) throw noSwap();
     const prov = P(p), a = prov.account();
     if (!a) return { action: 'skipped' };
     const act = activeProfile(p);
@@ -328,6 +411,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const prov = P(p); if (!prov.sideEnv) throw fail('noParallel', prov.label + ' chưa hỗ trợ chạy song song', { label: prov.label });
     const d = pdir(p, name); if (!exists(d)) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    if (p === 'claude' && providers.claude.managed) { const id = cfgIdOf(name); if (!id) throw fail('noProfile', `Không có profile '${name}'`, { name }); const c = cfgPath(id); fs.mkdirSync(c, { recursive: true, mode: 0o700 }); markUsed(p, name); return c; }
     try { syncFromSide(p, name); } catch { /* dùng bản đang có */ }
     const s = j(d, 'side');
     if (p === 'claude') {
@@ -350,7 +434,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   // ---- đăng nhập tài khoản mới trong thư mục tạm, không đụng tài khoản chính ----
   const ID_RE = /^[a-f0-9]{12}$/;
   const pendingRoot = p => j(P(p).store, '.pending');
-  function pendingDir(p, id) { if (!ID_RE.test(String(id))) throw fail('badSession', 'Mã phiên đăng nhập không hợp lệ'); return j(pendingRoot(p), id); }
+  function pendingDir(p, id) { if (!ID_RE.test(String(id))) throw fail('badSession', 'Mã phiên đăng nhập không hợp lệ'); return p === 'claude' && providers.claude.managed ? j(cfgRoot(), id) : j(pendingRoot(p), id); }
   function pendingStart(p) {
     const prov = P(p);
     if (!prov.sideEnv) throw fail('noOwnLogin', prov.label + ' chưa hỗ trợ đăng nhập riêng trong ứng dụng', { label: prov.label });
@@ -368,9 +452,35 @@ function makeCore(home = os.homedir(), env = process.env) {
     }
     return codexAccountFrom(j(d, 'auth.json'));
   }
-  function pendingStatus(p, id) { const a = pendingAccount(p, id); return a ? { email: a.email, plan: a.plan } : null; }
-  function pendingCancel(p, id) { fs.rmSync(pendingDir(p, id), { recursive: true, force: true }); }
+  // Chế độ thư mục riêng: các hàm này trả Promise (phải hỏi CLI).
+  async function pendingStatusManaged(id) { const d = pendingDir('claude', id); if (!exists(d)) return null; const x = await statusOf(d); if (!x || x.loggedIn !== true || !x.email) return null; return { email: x.email, plan: x.subscriptionType || x.planTier || '' }; }
+  async function pendingSaveManaged(id, name, relogin) {
+    checkName(name);
+    const d = pendingDir('claude', id), x = exists(d) ? await statusOf(d) : null;
+    if (!x || x.loggedIn !== true || !x.email) throw fail('noNewLogin', 'Chưa thấy đăng nhập mới. Hãy hoàn tất đăng nhập ở cửa sổ đã mở.');
+    const ident = identityFrom(x), emailKey = String(x.email).toLowerCase();
+    if (relogin) {
+      const d0 = pdir('claude', name); if (!exists(d0)) throw fail('noProfile', `Không có profile '${name}'`, { name });
+      const old = readIdentity(d0) || {};
+      if (old.email && String(old.email).toLowerCase() !== emailKey) throw fail('wrongAccount', `Bạn đã đăng nhập tài khoản khác (${x.email}). Hãy đăng nhập đúng tài khoản ${old.email}.`, { got: x.email, want: old.email });
+      const am = readAppMeta(d0), oldCfg = am.cfg; am.cfg = id; writeAppMetaRaw(d0, am);
+      writeFileAtomic(j(d0, 'identity.json'), JSON.stringify(ident)); try { fs.rmSync(j(d0, '.check.json'), { force: true }); } catch {}
+      if (oldCfg && oldCfg !== id) dropCfg(oldCfg);
+      return { name, email: x.email };
+    }
+    for (const e of listManaged()) if (e.id === emailKey) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name });
+    const d1 = pdir('claude', name); if (exists(d1)) throw fail('exists', `Profile '${name}' đã tồn tại`, { name });
+    fs.mkdirSync(d1, { recursive: true, mode: 0o700 });
+    writeAppMetaRaw(d1, { cfg: id }); writeFileAtomic(j(d1, 'identity.json'), JSON.stringify(ident)); touch(d1);
+    return { name, email: x.email };
+  }
+  function pendingStatus(p, id) { if (p === 'claude' && providers.claude.managed) return pendingStatusManaged(id); const a = pendingAccount(p, id); return a ? { email: a.email, plan: a.plan } : null; }
+  function pendingCancel(p, id) {
+    if (p === 'claude' && providers.claude.managed) { if (!cfgInUse(id)) dropCfg(ID_RE.test(String(id)) ? id : null); return; }   // đã gắn với một profile thì giữ lại
+    fs.rmSync(pendingDir(p, id), { recursive: true, force: true });
+  }
   function pendingSave(p, id, name, relogin) {
+    if (p === 'claude' && providers.claude.managed) return pendingSaveManaged(id, name, relogin);
     checkName(name);
     const a = pendingAccount(p, id); if (!a) throw fail('noNewLogin', 'Chưa thấy đăng nhập mới. Hãy hoàn tất đăng nhập ở cửa sổ đã mở.');
     if (relogin) {
@@ -436,8 +546,9 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     if (p !== 'claude') throw fail('noCheck', 'Kiểm tra thật hiện chỉ hỗ trợ Claude Code', {});
     const d = pdir(p, name);
-    if (!exists(j(d, 'credentials.json'))) throw fail('noProfile', `Không có profile '${name}'`, { name });
-    try { syncFromSide(p, name); } catch { /* dùng bản đang có */ }
+    const mid = managed ? cfgIdOf(name) : null;
+    if (managed ? !mid : !exists(j(d, 'credentials.json'))) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    if (!managed) { try { syncFromSide(p, name); } catch { /* dùng bản đang có */ } }
     if (checking) throw fail('checkBusy', 'Đang kiểm tra một tài khoản khác, hãy đợi xong.');
     checking = true;
     let tmp = null, cwd = null;
@@ -445,10 +556,11 @@ function makeCore(home = os.homedir(), env = process.env) {
       const bin = opts.bin || env.AI_SWITCH_CLAUDE_BIN || 'claude';
       let envBase = []; try { if (env.AI_SWITCH_CLAUDE_BASEARGS) envBase = JSON.parse(env.AI_SWITCH_CLAUDE_BASEARGS); } catch { /* chỉ để kiểm thử */ }
       const args = [...(opts.baseArgs || envBase), ...H.checkArgs(opts.model)];
-      const active = activeProfile(p) === name;
+      const active = managed ? false : activeProfile(p) === name;
       const runEnv = H.cleanEnv({ ...process.env, ...(opts.env || {}) });
       cwd = fs.mkdtempSync(j(os.tmpdir(), 'aisw-cwd-'));
-      if (!active) {
+      if (managed) runEnv.CLAUDE_CONFIG_DIR = cfgPath(mid);   // CLI tự đọc đăng nhập của nó, ứng dụng không chạm token
+      else if (!active) {
         tmp = fs.mkdtempSync(j(os.tmpdir(), 'aisw-chk-'));
         copyFile(j(d, 'credentials.json'), j(tmp, '.credentials.json'));
         writeFileAtomic(j(tmp, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: readJson(j(d, 'oauthAccount.json')) }));
@@ -456,7 +568,8 @@ function makeCore(home = os.homedir(), env = process.env) {
       }
       const res = await runCli(bin, args, { env: runEnv, cwd, timeoutMs: opts.timeoutMs || 60000 });
       const result = H.classifyCheck(res);
-      if (!active && tmp && result.state !== 'relogin') {
+      if (managed) { try { await refreshIdentity(name); } catch { /* giữ bản cũ */ } }
+      else if (!active && tmp && result.state !== 'relogin') {
         try {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
           const nc = j(tmp, '.credentials.json'), nj = readJson(nc);
           if (nj.claudeAiOauth && nj.claudeAiOauth.refreshToken && Buffer.compare(fs.readFileSync(nc), fs.readFileSync(j(d, 'credentials.json'))) !== 0) { copyFile(nc, j(d, 'credentials.json')); touch(d); }
@@ -475,7 +588,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   function loginCommand(p, opts = {}) { P(p); return opts.legacy && p === 'claude' ? ['claude'] : H.loginArgv(p, opts); }
   function nameFor(p, email) { return H.uniqueName(email, list(p).map(x => x.name)); }
 
-  return { providers, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
+  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
 }
 
 module.exports = { makeCore, NAME_RE };

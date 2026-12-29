@@ -26,6 +26,7 @@ const jwt = email => 'h.' + b64({ email, 'https://api.openai.com/auth': { chatgp
 // Mỗi kịch bản: env (hoặc hàm của thư mục tạm), seed (tuỳ chọn dữ liệu), post (kiểm tra file sau khi chạy, trả mảng bước).
 const SCEN = {
   main: { env: { AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) } },
+  managed: { env: { AI_SWITCH_MANAGED: '1', AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude-managed.js')]) }, seed: { managed: true } },
   addnew: { env: { AI_SWITCH_FAKE_LOGIN: 'moi@congty.vn', AI_SWITCH_FAKE_UUID: 'new-1' } },
   reloginOk: { env: { AI_SWITCH_FAKE_LOGIN: 'het.han@congty.vn', AI_SWITCH_FAKE_UUID: 'u3' } },
   reloginWrong: { env: { AI_SWITCH_FAKE_LOGIN: 'nguoi.la@x.vn', AI_SWITCH_FAKE_UUID: 'zzz' } },
@@ -80,6 +81,15 @@ function seed(home, opt = {}) {
   fs.mkdirSync(path.join(home, '.claude', 'mods', 'status-panel'), { recursive: true }); fs.writeFileSync(path.join(home, '.claude', 'mods', 'status-panel', 'mod.js'), "module.exports = {};\n");
   w(path.join(home, '.claude', 'settings.json'), { theme: 'dark-daltonized' });
   if (opt.noActiveProfile) for (const n of ['cong-ty', 'trung-lap']) fs.rmSync(path.join(home, '.claude-profiles', n), { recursive: true, force: true });   // tài khoản đang dùng chưa được lưu
+  if (opt.managed) {   // chế độ thư mục riêng (macOS): không có file token, danh tính do CLI giả trả lời
+    fs.rmSync(path.join(home, '.claude-profiles'), { recursive: true, force: true });
+    const mk = (n, cfg, email, loggedIn, days) => {
+      const d = path.join(home, '.claude-profiles', n), c = path.join(home, '.claude-profiles', '.cfg', cfg);
+      w(path.join(d, '.meta.json'), { cfg }); fs.mkdirSync(c, { recursive: true });
+      if (loggedIn) w(path.join(c, '.fake-keychain.json'), { email, exp: Date.now() + days * 864e5 });
+    };
+    mk('an', 'aaaaaaaaaaaa', 'an@congty.vn', true, 20); mk('binh', 'bbbbbbbbbbbb', 'binh@congty.vn', false, 0); mk('cuong', 'cccccccccccc', 'cuong@congty.vn', true, 2);
+  }
   if (opt.releases) w(path.join(home, 'releases.json'), opt.releases);
   if (opt.codexGemini) {
     const cx = (email, tok) => ({ tokens: { id_token: jwt(email), refresh_token: tok, account_id: email } });

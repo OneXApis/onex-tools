@@ -67,7 +67,7 @@ function claudeRunning() {
   });
 }
 
-handle('providers', () => ENABLED.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv, check: !!core.providers[id].check })));
+handle('providers', () => ENABLED.map(id => ({ id, label: core.providers[id].label, parallel: !!core.providers[id].sideEnv, check: !!core.providers[id].check, managed: !!core.providers[id].managed })));
 // Phiên bản CLI: chạy "<lệnh> --version" (đối số cố định, không từ người dùng), nhớ 5 phút. Dòng lệnh Windows có thể là .cmd nên dùng shell ở Windows.
 const cliCache = {};
 function cliInfo(id) {
@@ -84,7 +84,7 @@ function cliInfo(id) {
     });
   });
 }
-handle('overview', async p => { checkP(p); return { current: core.current(p), profiles: core.list(p), claudeRunning: p === 'claude' && await claudeRunning() }; });
+handle('overview', async p => { checkP(p); if (core.providers[p].managed) await core.refreshAll(); return { current: core.current(p), profiles: core.list(p), claudeRunning: p === 'claude' && await claudeRunning() }; });
 // Tách khỏi overview: đọc phiên bản CLI có thể chậm hoặc treo (tối đa 5 giây), không được làm danh sách tài khoản hiện chậm theo.
 handle('cli-info', p => cliInfo(checkP(p)));
 handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged }));
@@ -131,7 +131,7 @@ handle('launch', (p, name, parallel, dir) => {
   const prov = core.providers[p];
   const cwd = launchDir(p, name, typeof dir === 'string' ? dir : '');
   const env = { ...process.env };
-  if (parallel) {
+  if (parallel || prov.managed) {
     if (!prov.sideEnv) throw fail('noParallel', prov.label + ' chưa hỗ trợ chạy song song', { label: prov.label });
     env[prov.sideEnv] = core.side(p, name);
   } else {
