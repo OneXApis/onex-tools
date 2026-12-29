@@ -13,7 +13,8 @@
     "dist:mac": "electron-builder --mac --universal",
     "dist": "electron-builder",
     "smoke": "node scripts/smoke.js",
-    "release:check": "node scripts/check-release.js"
+    "release:check": "node scripts/check-release.js",
+    "release:publish": "node scripts/publish-release.js"
   },
   "devDependencies": {
     "electron": "^45.8.2",

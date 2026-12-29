@@ -2,6 +2,12 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
+## Chưa phát hành
+
+### Thêm
+- Đưa file cài lên GitHub Releases từ CI (`npm run release:publish`), kèm `SHA256SUMS.txt`; thêm quy trình dựng macOS trong Codemagic.
+- README: hướng dẫn cài từ trang Releases, không cần clone hay build.
+
 ## 0.2.0 - 2026-12-29
 
 ### Thêm

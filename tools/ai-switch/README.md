@@ -8,7 +8,26 @@
 >
 > **Tài liệu bàn giao đầy đủ (kiến trúc, đóng gói, giới hạn, checklist thử): [docs/HANDOVER.md](docs/HANDOVER.md).**
 
-## Chạy
+## Cài đặt nhanh (không cần clone, không cần build)
+
+1. Mở trang **[Releases](https://github.com/OneXApis/onex-tools/releases)** của repo và chọn bản `ai-switch-v…` mới nhất.
+2. Ở mục **Assets**, tải file đúng hệ điều hành:
+
+| Hệ điều hành | File | Trạng thái |
+|---|---|---|
+| Windows 10/11 (64-bit) | `AI-Switch-Setup-<phiên bản>.exe` | Có bản dựng sẵn |
+| macOS (Apple Silicon và Intel) | `AI-Switch-<phiên bản>-universal.dmg` hoặc `.zip` | **Chưa có bản dựng sẵn.** macOS chỉ dựng được trên máy Mac hoặc Codemagic (xem [docs/RELEASE.md](docs/RELEASE.md)) |
+| Linux | — | Chưa hỗ trợ |
+
+3. **Windows:** chạy file `.exe`, chọn thư mục cài (không cần quyền quản trị). Lần đầu Windows có thể hiện *"Windows đã bảo vệ PC của bạn"* vì bản này **chưa ký số**: bấm **Thông tin thêm → Vẫn chạy**.
+4. **macOS (khi có bản dựng):** mở `.dmg`, kéo **AI Switch** vào **Applications**. Lần đầu macOS có thể chặn vì chưa ký/notarize: chuột phải → **Mở**, hoặc chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`. Lưu ý Claude Code trên macOS lưu token trong Keychain nên **chưa được hỗ trợ**; phần còn lại chưa thử trên Mac.
+5. **Kiểm tra file tải về:** mỗi bản phát hành kèm `SHA256SUMS-windows.txt` và `SHA256SUMS-macos.txt` (mỗi hệ điều hành một file). Windows: `Get-FileHash .\AI-Switch-Setup-<phiên bản>.exe -Algorithm SHA256`; macOS/Linux: `shasum -a 256 <file>`. Hai giá trị phải trùng nhau.
+
+> Bản dựng sẵn **chưa ký số**. Chỉ tải từ trang Releases chính thức của repo này, không tải từ nguồn khác.
+
+Gỡ cài đặt, cách dùng hằng ngày và xử lý sự cố: xem [docs/GUIDE.md](docs/GUIDE.md).
+
+## Chạy từ mã nguồn (dành cho người phát triển)
 
 ```
 cd tools/ai-switch
@@ -16,16 +35,16 @@ npm install
 npm start
 ```
 
-Test logic: `npm test` (20 test, thư mục tạm và dữ liệu giả, không đụng token thật).
+Test logic: `npm test` (dữ liệu giả và Claude giả, không đụng token thật). Tự kiểm tra bản đã đóng gói: `npm run smoke`.
 
-## Cài từ file đóng gói
+## Tự dựng bộ cài (dành cho người phát hành)
 
 | Hệ điều hành | Lệnh (chạy trên chính hệ điều hành đó) | Kết quả |
 |---|---|---|
-| Windows | `npm run dist:win` | `dist/AI-Switch-Setup-<version>.exe` |
-| macOS | `npm run dist:mac` | `dist/AI-Switch-<version>-universal.dmg` và `.zip` |
+| Windows | `npm run dist:win` | `dist/AI-Switch-Setup-<phiên bản>.exe` |
+| macOS | `npm run dist:mac` | `dist/AI-Switch-<phiên bản>-universal.dmg` và `.zip` |
 
-Bản đóng gói **chưa ký số**: Windows hiện SmartScreen, macOS Gatekeeper chặn lần đầu (chuột phải → Mở). Chi tiết ở HANDOVER. macOS chưa được build thử.
+Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [docs/RELEASE.md](docs/RELEASE.md). macOS chưa từng được dựng thử.
 
 ## Dùng
 
