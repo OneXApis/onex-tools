@@ -17,7 +17,8 @@ function defaultExe() {
 }
 const fail = m => { console.error('SMOKE THẤT BẠI: ' + m); process.exitCode = 1; };
 
-const exe = process.argv[2] || defaultExe();
+const noImage = process.argv.includes('--no-image');   // bản Tauri không có API chụp cửa sổ: bỏ qua kiểm tra ảnh, vẫn kiểm tra giao diện qua DOM
+const exe = process.argv.slice(2).find(a => !a.startsWith('--')) || defaultExe();
 if (!fs.existsSync(exe)) { fail('không thấy file chạy: ' + exe + ' (hãy dựng bộ cài trước)'); return; }
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aisw-smoke-'));
@@ -43,7 +44,7 @@ try {
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (r.error) { fail(`không chạy được / quá thời gian (${r.error.code || r.error.message}). Nếu quá thời gian, nhiều khả năng ứng dụng chết ngay khi mở (thiếu file trong gói?)`); return; }
   if (r.status !== 0) { fail('thoát với mã ' + r.status); return; }
-  if (!fs.existsSync(shot) || fs.statSync(shot).size < 8000) { fail('không có ảnh chụp cửa sổ hoặc ảnh quá nhỏ (cửa sổ không vẽ được)'); return; }
+  if (!noImage && (!fs.existsSync(shot) || fs.statSync(shot).size < 8000)) { fail('không có ảnh chụp cửa sổ hoặc ảnh quá nhỏ (cửa sổ không vẽ được)'); return; }
   let p; try { p = JSON.parse(fs.readFileSync(shot + '.txt', 'utf8')); } catch { fail('không đọc được kết quả kiểm tra giao diện'); return; }
   const problems = [];
   if (p.title !== 'AI Switch') problems.push('tiêu đề cửa sổ: ' + p.title);
@@ -51,7 +52,7 @@ try {
   if (p.rows !== 2) problems.push('số dòng tài khoản: ' + p.rows + ' (cần 2)');
   for (const n of ['cong-ty', 'ca-nhan']) if (!p.names.includes(n)) problems.push('thiếu tài khoản ' + n);
   if (!p.add) problems.push('không thấy nút Thêm tài khoản');
-  const logDir = path.join(home, '.electron-data', 'logs'), logFile = path.join(logDir, 'ai-switch.log');
+  const logFile = ['.electron-data', '.app-data'].map(d => path.join(home, d, 'logs', 'ai-switch.log')).find(f => fs.existsSync(f)) || path.join(home, '.electron-data', 'logs', 'ai-switch.log');
   if (!fs.existsSync(logFile) || !fs.readFileSync(logFile, 'utf8').includes('khởi động')) problems.push('không có dòng "khởi động" trong nhật ký');
   if (/accessToken|refreshToken|sk-ant/.test(fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '')) problems.push('nhật ký chứa token');
   if (problems.length) { fail(problems.join('; ')); return; }

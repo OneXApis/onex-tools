@@ -57,7 +57,7 @@ async function publish({ repo, tag, token, files, notes, prerelease = true, fetc
 }
 
 function collectFiles(dir) {
-  const want = /^(AI-Switch-.*\.(exe|dmg|zip))$/;
+  const want = /^(AI-Switch-.*\.(exe|dmg|zip|AppImage))$/;
   return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => want.test(f)).map(name => {
     const data = fs.readFileSync(path.join(dir, name));
     return { name, data, sha256: crypto.createHash('sha256').update(data).digest('hex') };
@@ -74,8 +74,9 @@ if (require.main === module) {
     if (!token) { console.log('Bỏ qua đưa lên Releases: chưa có GITHUB_TOKEN (khai báo trong nhóm biến bí mật của Codemagic, xem docs/RELEASE.md).'); return; }
     const m = /^ai-switch-v(\d+\.\d+\.\d+)$/.exec(tag);
     if (!m) { console.error('Thiếu hoặc sai thẻ (cần ai-switch-vX.Y.Z), không đưa lên Releases.'); process.exitCode = 1; return; }
-    const files = collectFiles(path.join(root, 'dist'));
-    if (!files.length) { console.error('Không có file cài trong dist/ để đưa lên.'); process.exitCode = 1; return; }
+    const dirArg = process.argv.indexOf('--dir'), dir = dirArg > 0 ? process.argv[dirArg + 1] : 'dist';   // dist = bản Electron, dist-tauri = bản Tauri
+    const files = collectFiles(path.join(root, dir));
+    if (!files.length) { console.error('Không có file cài trong ' + dir + '/ để đưa lên.'); process.exitCode = 1; return; }
     const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
     const osName = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform] || process.platform;
     const sumsFile = { name: `SHA256SUMS-${osName}.txt`, data: Buffer.from(files.map(f => `${f.sha256}  ${f.name}`).join('\n') + '\n'), sha256: '' };

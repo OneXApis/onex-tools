@@ -88,7 +88,8 @@ F.main = async () => {
   ok('có bản trùng trung-lap trong dữ liệu', before.includes('trung-lap'));
   ok('banner có nút dọn trùng', clickBtn('#banners', T('Dọn', 'duplicate|Remove')));
   ok('xác nhận dọn trùng', await confirmOk());
-  const after = await until(async () => { const o = (await window.api.overview('claude')).data.profiles.map(p => p.name); return o.includes('trung-lap') ? null : o; });
+  let after = null;   // thăm dò đúng cách: `until` không chờ hàm async nên không dùng ở đây
+  for (let i = 0; i < 50 && !after; i++) { const o = (await window.api.overview('claude')).data.profiles.map(p => p.name); if (!o.includes('trung-lap')) after = o; else await S(100); }
   ok('bản trùng đã được dọn và giữ bản chính', !!after && after.includes('cong-ty'), after && after.join(','));
   await S(500);
   ok('bản trùng vào thùng rác, khôi phục được', (await window.api.trashList('claude')).data.some(x => x.name === 'trung-lap'));

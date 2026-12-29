@@ -33,7 +33,7 @@ Quy tắc chọn:
 | Chỉ cần dòng lệnh | Một CLI duy nhất (Node hoặc Rust), không dựng giao diện |
 | Cần RAM thấp thật | Giao diện native (không dùng web). Việc lớn, làm riêng từng hệ điều hành; chỉ khi có yêu cầu rõ |
 
-Chỉ chuyển một tool đang chạy sang Tauri khi cả ba điều kiện đúng: (1) macOS đã kiểm chứng xong trên bản Electron, (2) lõi đã tách khỏi giao diện (mục 3), (3) có người nhận bảo trì Rust.
+**Kết quả thực tế với AI Switch (0.5.0):** đã chuyển Windows sang Tauri + lõi Rust: bộ cài 2,3 MB (từ 113 MB), cài xong 6,3 MB (từ 310 MB), mở sau 0,2 giây (từ khoảng 1–2 giây), RAM không đổi. Giao diện web dùng chung với bản Electron, cầu nối IPC sinh từ `preload.js`, và cùng bộ e2e 132 bước chạy trên cả hai. Mẫu để làm theo: `tools/ai-switch/docs/RUST.md`. macOS vẫn Electron cho đến khi kiểm chứng trên Mac.
 
 ## 3. Kiến trúc
 

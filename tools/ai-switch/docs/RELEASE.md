@@ -10,7 +10,22 @@ Dành cho người phát hành (xem thêm `HANDOVER.md`).
 4. `npm run release:check` (không thẻ) phải đạt.
 5. **Thử trên máy thật** theo `HANDOVER.md` mục 8, đặc biệt nếu đổi health check hoặc đăng nhập. Ghi phiên bản Claude Code đã thử; nếu khác `2.1.x`, cập nhật `compat.js: TESTED` sau khi thử.
 
-## Dựng và tự kiểm tra
+## Dựng bản Windows (Tauri, từ 0.5.0)
+
+Cần Rust (rustup), Node 20+, MSVC Build Tools và WebView2 (có sẵn trên Windows 11).
+
+```
+npm ci
+npm test && npm run release:check
+npm run tauri:build          # -> dist-tauri/AI-Switch-Setup-<phiên bản>-x64.exe
+npm run smoke:tauri && npm run e2e:tauri
+# cài thử: AI-Switch-Setup-<v>-x64.exe /S /D=<thư mục tạm>; chạy e2e vào file đã cài; gỡ bằng uninstall.exe /S
+$env:GITHUB_TOKEN = (gh auth token); npm run release:publish -- ai-switch-vX.Y.Z --dir dist-tauri
+```
+
+`release:check` kiểm cả `rust/Cargo.toml` và `rust/app/tauri.conf.json` khớp `package.json`. Bản Electron (mục dưới) còn dùng cho macOS.
+
+## Dựng và tự kiểm tra (Electron)
 
 ```
 npm ci

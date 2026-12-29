@@ -2,10 +2,16 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
-## Chưa phát hành
+## 0.5.0 - 2026-12-30
+
+### Thay đổi lớn
+- **Bản Windows nay là bản Tauri 2 với lõi Rust** (`rust/`): bộ cài **2,3 MB** thay vì 113 MB, cài xong 6,3 MB thay vì 310 MB, cửa sổ hiện sau 0,2 giây thay vì khoảng 1–2 giây. RAM gần như không đổi (cùng engine Chromium của WebView2). Giao diện web dùng chung với bản Electron; toàn bộ 132 bước e2e (từng nút) đạt trên bản đã cài.
+- Bản macOS vẫn dựng bằng Electron (`npm run dist:mac`) cho đến khi bản Tauri được kiểm chứng trên Mac.
 
 ### Thêm
-- Lõi và CLI `aisw` bằng Rust (`rust/`, giai đoạn 1 và 2 của việc chuyển lõi): cùng kho profile, cùng chế độ thư mục riêng, qua cùng bộ test CLI của bản JS (`npm run rust:parity`). Chưa thay bản phát hành; xem `docs/RUST.md`.
+- Lõi `aisw-core` và CLI `aisw` bằng Rust (`rust/core`, `rust/cli`): cùng kho profile, cùng chế độ thư mục riêng; qua cùng bộ test CLI của bản JS (`npm run rust:parity`). `aisw.exe` chỉ 1,5 MB và không cần Node.js.
+- Vỏ Tauri (`rust/app`) có đủ chức năng của bản Electron: từng kênh IPC, khay hệ thống, nhắc hạn bằng thông báo, đăng nhập hộ, xuất/nhập giao diện, báo bản mới, chính sách công ty, chế độ kiểm thử. Lệnh dựng: `npm run tauri:build`; kiểm thử: `npm run e2e:tauri`, `npm run smoke:tauri`.
+- Test `tauri.test.js`: mọi kênh của `preload.js` đều có nhánh xử lý ở phía Rust, cầu nối giao diện sinh từ `preload.js`, khoá quyền, khớp phiên bản.
 
 ## 0.4.0 - 2026-12-30
 
