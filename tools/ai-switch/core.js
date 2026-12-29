@@ -137,12 +137,31 @@ function makeCore(home = os.homedir(), env = process.env) {
 
   function readCheck(d) { try { const c = readJson(j(d, '.check.json')); return c && c.state ? c : null; } catch { return null; } }
 
+  // ---- Token xoay trong thư mục riêng (<profile>/side, dùng khi mở song song hoặc chạy bằng `aisw run`) ----
+  // CLI tự làm mới token ngay trong thư mục đó; nếu không chép ngược thì bản lưu của profile thành token cũ và có thể không dùng được nữa.
+  const sideCredFile = (p, d) => p === 'claude' ? j(d, 'side', '.credentials.json') : p === 'codex' ? j(d, 'side', 'auth.json') : null;
+  const profCredFile = (p, d) => j(d, { claude: 'credentials.json', codex: 'auth.json', gemini: 'oauth_creds.json' }[p]);
+  function credValid(p, f) {
+    try { const x = readJson(f); if (p === 'claude') return !!(x.claudeAiOauth && x.claudeAiOauth.refreshToken); if (p === 'codex') return !!((x.tokens && x.tokens.refresh_token) || x.OPENAI_API_KEY); return false; } catch { return false; }
+  }
+  // Trả true nếu đã chép. Chỉ chép khi file ở side mới hơn, hợp lệ (đọc được, còn refresh token) và khác nội dung.
+  function syncFromSide(p, name) {
+    const d = pdir(p, name), sf = sideCredFile(p, d), pf = profCredFile(p, d);
+    if (!sf || !exists(sf) || !exists(pf)) return false;
+    try { if (fs.statSync(sf).mtimeMs <= fs.statSync(pf).mtimeMs) return false; } catch { return false; }
+    if (!credValid(p, sf)) return false;
+    let a, b; try { a = fs.readFileSync(sf); b = fs.readFileSync(pf); } catch { return false; }
+    if (Buffer.compare(a, b) === 0) return false;
+    copyFile(sf, pf); touch(d); return true;
+  }
+
   function list(p) {
     const prov = P(p), act = activeProfile(p);
     const out = [];
     if (exists(prov.store)) {
       for (const e of fs.readdirSync(prov.store, { withFileTypes: true })) {
         if (!e.isDirectory() || e.name.startsWith('.')) continue;
+        try { syncFromSide(p, e.name); } catch { /* không chặn việc liệt kê */ }
         const d = j(prov.store, e.name), m = metaOf(p, d);
         let health = credHealth(p, d, e.name === act);
         const ck = readCheck(d), ckOk = ck && ck.at >= syncedAt(d) && now() - ck.at < 24 * 3600;
@@ -255,6 +274,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const prov = P(p), d = pdir(p, name);
     for (const r of prov.required) if (!exists(j(d, r))) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    try { syncFromSide(p, name); } catch { /* dùng bản đang có */ }
     // 1) ghi ngược token mới nhất vào profile đang active (refresh token có thể đã xoay)
     const act = activeProfile(p);
     if (act) {
@@ -308,6 +328,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const prov = P(p); if (!prov.sideEnv) throw fail('noParallel', prov.label + ' chưa hỗ trợ chạy song song', { label: prov.label });
     const d = pdir(p, name); if (!exists(d)) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    try { syncFromSide(p, name); } catch { /* dùng bản đang có */ }
     const s = j(d, 'side');
     if (p === 'claude') {
       const sc = j(s, '.credentials.json'), pc = j(d, 'credentials.json');
@@ -416,6 +437,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     if (p !== 'claude') throw fail('noCheck', 'Kiểm tra thật hiện chỉ hỗ trợ Claude Code', {});
     const d = pdir(p, name);
     if (!exists(j(d, 'credentials.json'))) throw fail('noProfile', `Không có profile '${name}'`, { name });
+    try { syncFromSide(p, name); } catch { /* dùng bản đang có */ }
     if (checking) throw fail('checkBusy', 'Đang kiểm tra một tài khoản khác, hãy đợi xong.');
     checking = true;
     let tmp = null, cwd = null;
@@ -453,7 +475,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   function loginCommand(p, opts = {}) { P(p); return opts.legacy && p === 'claude' ? ['claude'] : H.loginArgv(p, opts); }
   function nameFor(p, email) { return H.uniqueName(email, list(p).map(x => x.name)); }
 
-  return { providers, current, list, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
+  return { providers, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
 }
 
 module.exports = { makeCore, NAME_RE };

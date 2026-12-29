@@ -34,6 +34,25 @@
 
 Gỡ cài đặt, cách dùng hằng ngày và xử lý sự cố: xem [docs/GUIDE.md](docs/GUIDE.md).
 
+## Dòng lệnh `aisw` (cùng lõi, cùng kho profile với ứng dụng)
+
+Dùng cho máy chủ không có giao diện, script và hook. Cần Node 20 trở lên. Chạy từ mã nguồn: `node tools/ai-switch/bin/aisw.js <lệnh>` (hoặc `npm link` trong `tools/ai-switch` để có lệnh `aisw`).
+
+| Lệnh | Việc |
+|---|---|
+| `aisw list` / `current` | Danh sách tài khoản (có trạng thái và hạn) / tài khoản đang dùng |
+| `aisw run <tên> [-- đối số]` | **Khuyên dùng:** chạy CLI bằng tài khoản đó trong thư mục cấu hình riêng, không đổi tài khoản chính của máy |
+| `aisw use <tên>` | Đổi tài khoản **chính** của máy (hoán đổi file đăng nhập) |
+| `aisw login` | Đăng nhập tài khoản mới ngay trong terminal, lưu riêng, không đụng tài khoản chính |
+| `aisw save/sync/rename/rm/trash/restore` | Lưu, cập nhật phiên (dùng được trong hook, `--quiet`), đổi tên, xoá có hoàn tác 30 phút |
+| `aisw health [tên\|--all]` | Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code) |
+| `aisw doctor` | Phiên bản CLI, xung đột `cswitch`, lưu ý theo hệ điều hành |
+| `aisw completions <bash\|zsh\|fish\|powershell>` | Mã gợi ý lệnh và tên tài khoản |
+
+Tuỳ chọn chung: `-p claude|codex|gemini`, `--json` (đầu ra và lỗi dạng JSON). Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bị dùng/bận. Không bao giờ in token. Thông báo bằng tiếng Việt.
+
+**Vì sao `run` được khuyên dùng hơn `use`:** `run` để chính CLI tự đăng nhập và tự làm mới token trong thư mục cấu hình riêng của tài khoản (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), nên không tranh nhau với tài khoản chính và không phụ thuộc cách CLI lưu token ở từng hệ điều hành. Token được làm mới trong thư mục đó sẽ tự chép ngược về profile (cả ứng dụng lẫn CLI). `use` hoán đổi file đăng nhập nên **chưa hỗ trợ macOS** (Claude Code lưu token trong Keychain ở đó).
+
 ## Chạy từ mã nguồn (dành cho người phát triển)
 
 ```
