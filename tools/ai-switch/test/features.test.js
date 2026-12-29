@@ -52,7 +52,7 @@ test('xoá có thể hoàn tác: vào thùng rác, khôi phục đúng tên, kh�
   seed(home, 'a', 'u9', 'khac@x.vn');   // tạo mới trùng tên
   assert.throws(() => core.trashRestore('claude', tr[0].id), /đã tồn tại/);
   core.remove('claude', 'a');           // xoá bản mới để trống tên
-  const id = core.trashList('claude')[0].id;
+  const id = core.trashList('claude').find(x => x.email === 'a@x.vn').id;   // chọn đúng bản gốc (có nhãn) theo email, không dựa vào thứ tự
   assert.strictEqual(core.trashRestore('claude', id).name, 'a');
   assert.strictEqual(core.list('claude').find(x => x.name === 'a').label, 'giữ nhãn');
   assert.throws(() => core.trashRestore('claude', '../b'), /không hợp lệ/);
@@ -142,4 +142,16 @@ test('đổi tên: trả về tên mới (để giao diện làm mới), từ ch
   assert.throws(() => core.rename('claude', 'a3', 'x/y'));
   assert.throws(() => core.rename('claude', 'a', 'z'), e => e.code === 'noProfile');   // dòng cũ sau khi đổi tên từ bên ngoài
   assert.deepStrictEqual(core.list('claude').map(x => x.name), ['a3', 'b']);            // lỗi không làm hỏng gì
+});
+
+test('thùng rác: hai lần xoá cùng tên liên tiếp (cùng mili giây) không đè nhau; khôi phục lấy bản MỚI NHẤT', () => {
+  const home = mk('aisw-tr2-'), core = makeCore(home, {}), realNow = Date.now;
+  try {
+    Date.now = () => 1800000000000;   // cố ý cùng một mili giây
+    seed(home, 'a', 'u1', 'cu@x.vn'); core.setAppMeta('claude', 'a', { label: 'bản cũ' }); core.remove('claude', 'a');
+    seed(home, 'a', 'u2', 'moi@x.vn'); core.setAppMeta('claude', 'a', { label: 'bản mới' }); core.remove('claude', 'a');
+    const tr = core.trashList('claude');
+    assert.strictEqual(tr.length, 2); assert.notStrictEqual(tr[0].id, tr[1].id);
+    assert.strictEqual(tr[0].email, 'moi@x.vn', 'bản mới nhất phải đứng đầu');
+  } finally { Date.now = realNow; }
 });

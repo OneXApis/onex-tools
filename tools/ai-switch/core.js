@@ -218,10 +218,10 @@ function makeCore(home = os.homedir(), env = process.env) {
       for (const e of fs.readdirSync(P(p).store, { withFileTypes: true })) {
         const m = e.isDirectory() && TRASH_RE.exec(e.name); if (!m) continue;
         const am = metaOf(p, j(P(p).store, e.name));
-        out.push({ id: e.name, name: m[2], email: am.email || '', at: Math.floor(Number(m[1]) / 1000), expiresAt: Math.floor(Number(m[1]) / 1000) + TRASH_KEEP_SEC });
+        out.push({ id: e.name, name: m[2], email: am.email || '', at: Math.floor(Number(m[1]) / 1000), expiresAt: Math.floor(Number(m[1]) / 1000) + TRASH_KEEP_SEC, ms: Number(m[1]) });
       }
     } catch { /* chưa có */ }
-    return out.sort((a, b) => b.at - a.at);
+    return out.sort((a, b) => (b.ms - a.ms) || a.id.localeCompare(b.id));   // mới nhất trước, theo mili giây (cùng giây vẫn có thứ tự chắc chắn)
   }
   function trashRestore(p, id) {
     const m = TRASH_RE.exec(String(id)); if (!m) throw fail('badSession', 'Mã khôi phục không hợp lệ');
@@ -232,7 +232,9 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
   // Xoá một profile nguyên khối: rename (atomic, thất bại nếu đang bị giữ) vào thùng rác có hạn.
   function removeProfileDir(p, name) {
-    const d = pdir(p, name), dest = j(P(p).store, `.deleted-${Date.now()}-${name}`);
+    const d = pdir(p, name);
+    let ts = Date.now(); while (exists(j(P(p).store, `.deleted-${ts}-${name}`))) ts++;   // hai lần xoá cùng tên trong cùng một mili giây không được đè nhau
+    const dest = j(P(p).store, `.deleted-${ts}-${name}`);
     try { fs.renameSync(d, dest); } catch (e) {
       if (e && /^(EBUSY|EPERM|EACCES|ENOTEMPTY)$/.test(e.code)) throw fail('inUse', `Profile '${name}' đang được một cửa sổ khác sử dụng. Hãy đóng cửa sổ đó rồi thử lại.`, { name });
       throw e;
