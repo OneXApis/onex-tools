@@ -65,7 +65,7 @@ Quy trình `ai-switch-cli-compat` cài Claude Code mới nhất và chạy `node
 ### Giới hạn đã biết
 
 - **Chưa từng chạy trên Codemagic.** `codemagic.yaml` mới được viết, chưa kiểm tra bằng trình soạn YAML của Codemagic.
-- **macOS chưa từng được dựng.** `npm run dist:mac` chưa chạy lần nào; Claude Code trên macOS lưu token trong Keychain nên chưa hỗ trợ. Bản macOS (nếu dựng được) **chưa ký số/notarize**.
+- **macOS chưa từng được dựng.** `npm run dist:mac` chưa chạy lần nào; Claude Code trên macOS chạy ở chế độ thư mục riêng (thử nghiệm, chưa kiểm chứng trên Mac thật). Bản macOS (nếu dựng được) **chưa ký số/notarize**.
 - Bước smoke cần máy có màn hình để chụp cửa sổ; ở macOS đặt `ignore_failure` vì chưa biết có chạy được không.
 
 ## Việc chưa làm (cần thứ bên ngoài)
@@ -73,7 +73,7 @@ Quy trình `ai-switch-cli-compat` cài Claude Code mới nhất và chạy `node
 | Việc | Cần |
 |---|---|
 | **Ký số Windows** (hết cảnh báo SmartScreen) | Chứng chỉ ký mã; khai báo `CSC_LINK`, `CSC_KEY_PASSWORD` trong nhóm biến Codemagic, bỏ `CSC_IDENTITY_AUTO_DISCOVERY` |
-| **macOS** (dmg, ký, notarize) | Máy Mac hoặc Codemagic Mac; chứng chỉ Developer ID + tài khoản Apple để notarize. Claude Code trên Mac lưu token trong Keychain nên chưa hỗ trợ |
+| **macOS** (dmg, ký, notarize) | Máy Mac hoặc Codemagic Mac; chứng chỉ Developer ID + tài khoản Apple để notarize. Claude Code trên Mac dùng chế độ thư mục riêng (chưa kiểm chứng) |
 | **Tự cập nhật** (`electron-updater`) | Nơi lưu bản phát hành có thể tải (GitHub Releases công khai hoặc máy chủ riêng) và bản đã ký |
 | **Rà điều khoản** của Anthropic, OpenAI, Google về việc chép file đăng nhập | Người có thẩm quyền của công ty |
 | **Mã hoá profile khi lưu** (`safeStorage`) | Quyết định bỏ tương thích với CLI `cswitch` (dùng chung thư mục profile dạng file thường) |
