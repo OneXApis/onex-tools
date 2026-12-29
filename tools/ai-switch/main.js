@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme } = require('electron');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -87,7 +87,7 @@ handle('ui-import', async () => {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 880, height: 640, minWidth: 640, minHeight: 480, title: 'AI Switch', backgroundColor: '#14161a',
+    width: +process.env.AI_SWITCH_W || 900, height: +process.env.AI_SWITCH_H || 680, minWidth: 360, minHeight: 480, title: 'AI Switch', backgroundColor: '#12141a', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   });
   win.setMenuBarVisibility(false);
@@ -97,12 +97,19 @@ function createWindow() {
   // Chế độ kiểm thử: chụp màn hình rồi thoát (AI_SWITCH_SHOT=<file>).
   if (process.env.AI_SWITCH_SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
-      try { fs.writeFileSync(process.env.AI_SWITCH_SHOT, (await win.webContents.capturePage()).toPNG()); } finally { app.quit(); }
+      try {
+        if (process.env.AI_SWITCH_EVAL) { await win.webContents.executeJavaScript(process.env.AI_SWITCH_EVAL); await new Promise(r => setTimeout(r, 700)); }
+        let img;
+        for (let i = 0; i < 5 && !img; i++) { try { img = await win.webContents.capturePage(); } catch { await new Promise(r => setTimeout(r, 500)); } }
+        if (img) fs.writeFileSync(process.env.AI_SWITCH_SHOT, img.toPNG());
+      } finally { app.quit(); }
     }, 1500));
   }
 }
 
+if (process.env.AI_SWITCH_SHOT) app.disableHardwareAcceleration();   // chụp ảnh ổn định hơn khi kiểm thử
 app.whenReady().then(() => {
+  if (process.env.AI_SWITCH_THEME) nativeTheme.themeSource = process.env.AI_SWITCH_THEME;   // chỉ để kiểm thử
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
   createWindow();
 });

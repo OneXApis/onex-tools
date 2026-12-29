@@ -14,6 +14,8 @@ npm start
 
 Chạy test logic: `npm test` (dùng thư mục tạm và dữ liệu giả, không đụng token thật).
 
+Bộ icon (`assets/icon.svg` làm gốc, `icon.png` và `icon.ico` được sinh ra): sửa SVG rồi chạy `npm run icons`. Icon trong giao diện nằm ở `renderer/icons.js` (SVG nét 24x24, dựng bằng DOM).
+
 ## Dùng
 
 1. Đăng nhập CLI (`claude`, `codex login`, `gemini`) bằng tài khoản đầu tiên, mở ứng dụng, chọn tab nhà cung cấp, đặt tên rồi bấm **Lưu tài khoản đang đăng nhập**.

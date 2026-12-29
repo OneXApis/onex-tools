@@ -8,32 +8,59 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#panel">Bỏ qua tới nội dung</a>
 <header>
-  <h1>AI Switch</h1>
-  <nav id="tabs" role="tablist" aria-label="Công cụ"></nav>
+  <div class="brand"><span class="logo" aria-hidden="true">⇄</span><h1>AI Switch</h1></div>
+  <nav id="tabs" role="tablist" aria-label="Chọn công cụ"></nav>
 </header>
-<main>
-  <section id="accounts" aria-live="polite">
-    <div class="now" id="now"></div>
-    <div id="warn" class="warn" hidden></div>
-    <div class="bar">
-      <input id="newName" type="text" maxlength="64" placeholder="Tên để lưu (ví dụ: cong-ty, ca-nhan)" aria-label="Tên profile mới" autocomplete="off">
-      <button id="btnSave" class="primary">Lưu tài khoản đang đăng nhập</button>
-      <button id="btnSync" title="Cập nhật token của tài khoản đang dùng, tự tạo profile nếu là tài khoản mới">Tự lưu</button>
+<main id="panel" role="tabpanel" tabindex="-1">
+  <section id="accounts" aria-labelledby="tabs">
+    <div class="now" id="now" aria-live="polite"></div>
+    <div id="warn" class="warn" role="note" hidden></div>
+    <h2 id="listTitle">Tài khoản đã lưu</h2>
+    <p id="hint" class="hint"></p>
+    <ul id="list" class="list" aria-labelledby="listTitle"></ul>
+    <div id="empty" class="empty" hidden>
+      <p class="big">Chưa có tài khoản nào được lưu</p>
+      <ol>
+        <li>Đăng nhập bằng công cụ dòng lệnh của <span id="emptyName"></span> (một lần).</li>
+        <li>Quay lại đây, đặt tên và bấm <b>Lưu profile</b>.</li>
+        <li>Lặp lại với tài khoản khác, rồi bấm <b>Chuyển sang</b> khi cần đổi.</li>
+      </ol>
     </div>
-    <ul id="list" class="list"></ul>
-    <p id="empty" class="muted" hidden>Chưa có profile nào. Đăng nhập bằng CLI một lần, rồi bấm "Lưu tài khoản đang đăng nhập".</p>
+
+    <div class="save">
+      <label for="newName">Thêm tài khoản: lưu tài khoản đang đăng nhập</label>
+      <div class="bar">
+        <input id="newName" type="text" maxlength="64" placeholder="Ví dụ: cong-ty, ca-nhan" autocomplete="off" spellcheck="false" aria-describedby="nameHelp">
+        <button id="btnSave" class="primary" type="button">Lưu profile</button>
+        <button id="btnSync" type="button" aria-describedby="syncHelp">Cập nhật phiên đăng nhập</button>
+      </div>
+      <p id="nameHelp" class="help">Tên gồm chữ, số, dấu gạch ngang hoặc gạch dưới, tối đa 64 ký tự.</p>
+      <p id="syncHelp" class="help">"Cập nhật phiên đăng nhập" lưu lại phiên mới nhất của tài khoản đang dùng, hoặc tạo profile nếu đó là tài khoản mới.</p>
+    </div>
+
   </section>
-  <section id="sync" hidden>
-    <h2>Đồng bộ giao diện giữa hai máy</h2>
-    <p class="muted">Xuất status line, mod panel và theme ra một file, mang sang máy kia rồi nhập. File không chứa token, <code>settings.json</code> hay dữ liệu ticket. Đường dẫn thư mục người dùng được đổi theo từng máy.</p>
-    <div class="bar">
-      <button id="btnExport" class="primary">Xuất ra file</button>
-      <button id="btnImport">Nhập từ file</button>
+
+  <section id="sync" hidden aria-labelledby="syncTitle">
+    <h2 id="syncTitle">Đồng bộ giao diện giữa hai máy</h2>
+    <p class="muted">Mang cách hiển thị Claude Code của bạn sang máy khác trong hai bước.</p>
+    <div class="two">
+      <div class="card">
+        <h3>1. Xuất từ máy này</h3>
+        <p class="muted">Gồm status line, bảng Ticket &amp; Deploy và theme. Không gồm phiên đăng nhập, cấu hình riêng tư hay dữ liệu ticket.</p>
+        <button id="btnExport" class="primary" type="button">Xuất ra file</button>
+      </div>
+      <div class="card">
+        <h3>2. Nhập vào máy kia</h3>
+        <p class="muted">Ứng dụng cho bạn xem danh sách file sẽ ghi và hỏi xác nhận. File cũ được sao lưu với đuôi <code>.bak</code>.</p>
+        <button id="btnImport" type="button">Nhập từ file</button>
+      </div>
     </div>
   </section>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="icons.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
