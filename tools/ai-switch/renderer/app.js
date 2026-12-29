@@ -118,14 +118,35 @@ function keyNav(host, vertical) {
   });
 }
 keyNav($('segTheme')); keyNav($('segLang')); keyNav($('tabs'), true);
-$('btnSettings').addEventListener('click', () => { renderPrefs(); $('dlgSet').showModal(); $('setClose').focus(); });
+$('btnSettings').addEventListener('click', async () => {
+  renderPrefs(); $('dlgSet').showModal(); $('setClose').focus();
+  const v = await window.api.appInfo(); if (v.ok) $('appVersion').textContent = v.data.version + (v.data.packaged ? '' : ' (dev)');
+});
+// ---- Báo cáo chẩn đoán: đã che dữ liệu nhạy cảm ở phía tiến trình chính; người dùng đọc lại rồi sao chép hoặc lưu ----
+$('btnDiag').addEventListener('click', async e => {
+  const d = await run(window.api.diagnostics(), '', e.currentTarget); if (!d) return;
+  $('dlgSet').close(); $('diagText').textContent = d; $('diagCopy').textContent = ''; $('diagSave').textContent = '';
+  $('diagCopy').append(window.icon('copy', 16), ' ', t('diag.copy')); $('diagSave').append(window.icon('export', 16), ' ', t('diag.save'));
+  $('dlgDiag').showModal(); $('diagText').focus();
+});
+$('diagCopy').addEventListener('click', async () => { if (await run(window.api.copyText($('diagText').textContent), t('toast.copied'))) $('diagCopy').focus(); });
+$('diagSave').addEventListener('click', async () => { const r = await run(window.api.saveText($('diagText').textContent, window.I18N.lang)); if (r && !r.cancelled) toast(t('toast.diagSaved', { file: r.file })); });
+$('diagClose').addEventListener('click', () => $('dlgDiag').close());
+$('dlgDiag').addEventListener('close', () => $('btnSettings').focus());
+// ---- Phím tắt (không hoạt động khi đang mở hộp thoại) ----
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'n' && !$('btnAdd').hidden && !$('btnAdd').disabled) { e.preventDefault(); $('btnAdd').click(); }
+  else if ((k === 'f' || k === 'k') && !$('searchWrap').hidden) { e.preventDefault(); $('q').focus(); $('q').select(); }
+});
 $('setClose').addEventListener('click', () => $('dlgSet').close());
 $('dlgSet').addEventListener('close', () => $('btnSettings').focus());
 
 // Đổi ngôn ngữ: dịch lại chữ tĩnh và vẽ lại phần động mà không mất trạng thái.
 function relabel() {
   window.I18N.applyStatic(); renderPrefs(); renderRail(); fillStatic();
-  if (cur && cur !== 'ui') { renderOverview(); if (loginState) rerenderLogin(); }
+  if (cur && cur !== 'ui') { renderOverview(); updateCompat(cur); if (loginState) rerenderLogin(); }
 }
 
 function railBtn(id, icon, label, props = {}) {
@@ -158,11 +179,20 @@ async function select(id) {
 
 function skeleton() { const l = $('list'); l.textContent = ''; l.append(el('li', { class: 'skel', 'aria-hidden': 'true' }), el('li', { class: 'skel', 'aria-hidden': 'true' })); l.setAttribute('aria-busy', 'true'); $('empty').hidden = true; $('noMatch').hidden = true; }
 
+// Cảnh báo khi CLI thiếu hoặc là phiên bản chưa từng thử (chỉ cảnh báo, không chặn). Chạy nền, không làm chậm danh sách.
+async function updateCompat(p) {
+  const prov = providers.find(x => x.id === p), cp = $('compat'); if (!prov) return;
+  const r = await window.api.cliInfo(p); if (cur !== p) return;
+  const cli = r.ok ? r.data : null, show = cli && (cli.state === 'missing' || (cli.tested && (cli.state === 'untested' || cli.state === 'unknown')));
+  cp.hidden = !show; cp.textContent = '';
+  if (show) cp.append(window.icon('warning', 16), ' ', cli.state === 'missing' ? t('compat.missing', { bin: prov.id, name: prov.label }) : cli.state === 'untested' ? t('compat.untested', { name: prov.label, version: cli.version }) : t('compat.unknown', { name: prov.label }));
+}
+
 async function refresh() {
   const p = cur, my = ++token;
   skeleton();
   const d = await run(window.api.overview(p)); if (!d || cur !== p || my !== token) return;
-  lastOverview = d; renderOverview();
+  lastOverview = d; renderOverview(); updateCompat(p);
 }
 
 // Gom các profile cùng một tài khoản thành một dòng: giữ bản đang dùng, nếu không thì bản lưu mới nhất.

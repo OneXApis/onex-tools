@@ -3,6 +3,7 @@
 # Bản này KHÔNG ký số: Windows SmartScreen sẽ cảnh báo lần đầu ("Thông tin thêm" -> "Vẫn chạy").
 # Khi có chứng chỉ ký mã Windows: thêm vào Codemagic, bỏ CSC_IDENTITY_AUTO_DISCOVERY và khai báo CSC_LINK / CSC_KEY_PASSWORD
 # trong nhóm biến của Codemagic, không ghi vào file này.
+# Bước "Tự kiểm tra bản đóng gói" cần máy có màn hình để chụp cửa sổ; nếu máy Codemagic không có, bước này sẽ thất bại và cần chuyển thành bước thủ công (xem docs/RELEASE.md).
 # Không có secret nào trong file này. Chưa được chạy thử trên Codemagic: kiểm tra bằng trình soạn YAML của Codemagic trước khi dùng.
 # macOS (sau này): thêm workflow dùng instance_type mac_mini_m2 và chạy "npm run dist:mac" (xem docs/HANDOVER.md).
 
@@ -10,7 +11,7 @@ workflows:
   ai-switch-win:
     name: AI Switch (Windows)
     instance_type: windows_x2
-    max_build_duration: 30
+    max_build_duration: 40
     environment:
       node: 20.18.0
       vars:
@@ -28,8 +29,14 @@ workflows:
       - name: Chạy test
         script: npm test
         working_directory: tools/ai-switch
+      - name: Kiểm tra phát hành (thẻ khớp phiên bản, có mục CHANGELOG)
+        script: npm run release:check
+        working_directory: tools/ai-switch
       - name: Đóng gói Windows (exe)
         script: npm run dist:win
+        working_directory: tools/ai-switch
+      - name: Tự kiểm tra bản đóng gói (mở ứng dụng với dữ liệu giả, đọc lại giao diện)
+        script: npm run smoke
         working_directory: tools/ai-switch
     artifacts:
       - tools/ai-switch/dist/*.exe

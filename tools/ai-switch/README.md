@@ -4,6 +4,8 @@
 
 > Chỉ dành cho **tài khoản của chính bạn, trên máy của bạn**. Đây là công cụ độc lập của OneXApis, không phải sản phẩm của Anthropic, OpenAI hay Google. Xem [Bảo mật](#bảo-mật).
 >
+> **Hướng dẫn người dùng: [docs/GUIDE.md](docs/GUIDE.md). Phát hành: [docs/RELEASE.md](docs/RELEASE.md). Lịch sử: [CHANGELOG.md](CHANGELOG.md).**
+>
 > **Tài liệu bàn giao đầy đủ (kiến trúc, đóng gói, giới hạn, checklist thử): [docs/HANDOVER.md](docs/HANDOVER.md).**
 
 ## Chạy
