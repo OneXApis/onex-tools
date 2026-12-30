@@ -2,6 +2,11 @@
 const { app, BrowserWindow, ipcMain, dialog, session, nativeTheme, clipboard, shell, Tray, Menu, Notification, nativeImage } = require('electron');
 const { stripTestEnv } = require('./hooks');
 const strippedHooks = stripTestEnv(process.env, app.isPackaged);   // phải chạy trước khi nạp core.js (đọc AI_SWITCH_* khi khởi tạo)
+// Chạy như hook của Claude Code ("<ứng dụng> hook sync|flag"): không mở cửa sổ, xử lý xong thì thoát.
+{
+  const i = process.argv.indexOf('hook');
+  if (app.isPackaged && i > 0 && ['sync', 'flag'].includes(process.argv[i + 1])) { process.argv = [process.argv[0], __filename, 'hook', process.argv[i + 1]]; require('./bin/aisw.js'); return; }
+}
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -149,6 +154,11 @@ handle('trash-list', p => core.trashList(checkP(p)));
 handle('trash-restore', (p, id) => core.trashRestore(checkP(p), id));
 
 // ---- Dành cho người dùng nhóm: quy tắc công ty, cài đặt, báo bản mới, xung đột cswitch, báo lỗi ----
+handle('limit-set', (p, name, on) => { checkP(p); core.checkName(name); if (on) core.markLimited(p, name); else core.limitsClear(p, name); return true; });
+// Hook của Claude Code (settings.json). Bản đã đóng gói: chính file chạy của ứng dụng xử lý "hook sync|flag" không cần cửa sổ; bản dev: node + bin/aisw.js.
+const hookExe = () => app.isPackaged ? app.getPath('exe') : `node ${JSON.stringify(path.join(__dirname, 'bin', 'aisw.js'))}`;
+handle('auto-status', () => core.hookStatus());
+handle('auto-hook', on => on ? core.hookInstall(hookExe()) : core.hookUninstall());
 handle('policy', () => ({ ...policy, problems: policyInfo.problems.length }));
 handle('settings-get', () => settings);
 handle('settings-set', patch => {

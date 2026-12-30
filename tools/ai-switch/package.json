@@ -38,6 +38,7 @@
     },
     "files": [
       "*.js",
+      "bin/**/*",
       "renderer/**/*",
       "assets/icon.png",
       "assets/icon.svg",

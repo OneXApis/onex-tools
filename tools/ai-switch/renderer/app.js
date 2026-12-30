@@ -141,10 +141,16 @@ $('setSave').addEventListener('click', async e => {
   const r = await run(window.api.settingsSet({ updateCheck: $('setUpdate').checked, tray: $('setTray').checked, notify: $('setNotify').checked }), t('toast.setSaved'), e.currentTarget);
   if (r) { settings = r; checkForUpdate(); }
 });
+let hookOn = false;
+async function fillAuto() {
+  const r = await window.api.autoStatus(); hookOn = !!(r.ok && r.data.installed);
+  $('autoState').textContent = hookOn ? t('set.auto.on') : t('set.auto.off'); $('btnAuto').textContent = hookOn ? t('set.auto.remove') : t('set.auto.install');
+}
+$('btnAuto').addEventListener('click', async e => { if (await run(window.api.autoHook(!hookOn), t(hookOn ? 'toast.hookOff' : 'toast.hookOn'), e.currentTarget)) fillAuto(); });
 $('btnReport').addEventListener('click', async e => { if (await run(window.api.reportIssue(), t('toast.reported'), e.currentTarget)) $('dlgSet').close(); });
 $('btnSettings').addEventListener('click', async () => {
   const s = await window.api.settingsGet(); if (s.ok) settings = s.data; fillSettings();
-  renderPrefs(); $('dlgSet').showModal(); $('setClose').focus();
+  renderPrefs(); fillAuto(); $('dlgSet').showModal(); $('setClose').focus();
   const v = await window.api.appInfo(); if (v.ok) $('appVersion').textContent = v.data.version + (v.data.packaged ? '' : ' (dev)');
 });
 // ---- Báo cáo chẩn đoán: đã che dữ liệu nhạy cảm ở phía tiến trình chính; người dùng đọc lại rồi sao chép hoặc lưu ----
@@ -257,6 +263,12 @@ function renderOverview() {
     if (dupCount) chips.append(el('span', { class: 'chip' }, t('dups.chip', { n: dupCount })));
     bn.append(el('div', { class: 'banner', role: 'status' }, chips, dupCount ? btn('trash', t('dups.btn'), 'ghost', { onclick: e => doDedupe(e.currentTarget) }) : ''));
   }
+  const act = d.profiles.find(x => x.active && x.limited != null);
+  if (act) {
+    const nx = d.profiles.filter(x => !x.active && x.limited == null && !(x.health && x.health.state === 'relogin')).sort((a, b) => (b.pinned - a.pinned) || a.name.localeCompare(b.name))[0];
+    bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('warning', 18), el('span', { class: 'txt' }, nx ? t('limit.banner', { name: act.name, next: nx.name }) : t('limit.banner.none', { name: act.name })),
+      nx ? (prov.managed ? btn('play', t('limit.open', { next: nx.name }), '', { onclick: e => doLaunch(nx.name, true, e.currentTarget) }) : btn('switch', t('limit.switch', { next: nx.name }), '', { onclick: e => doUse(nx.name, e.currentTarget) })) : ''));
+  }
   if (p === 'claude' && cswitchHook.conflict) bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('warning', 18), el('span', { class: 'txt' }, t('cswitch.warn', { events: (cswitchHook.events || []).join(', ') }))));
   if (updateInfo && updateInfo.state === 'available') bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('import', 18), el('span', { class: 'txt' }, t('update.avail', { version: updateInfo.version })), btn('', t('update.get'), '', { onclick: () => window.api.openRelease(updateInfo.url) })));
   if (trash.length) {
@@ -310,6 +322,7 @@ function row({ main: pr, also }, prov) {
   if (pr.pinned) chips.push(el('span', { class: 'chip' }, t('chip.pinned')));
   if (pr.label) chips.push(el('span', { class: 'chip' }, pr.label));
   if (pr.active) chips.push(el('span', { class: 'chip ok' }, window.icon('check', 12), t('card.badge')));
+  if (pr.limited != null) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t('limit.chip', { n: pr.limited })));
   if (needs) chips.push(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.relogin')));
   if (stale) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t(h.reason === 'expiring' ? 'health.expiring' : 'health.check')));
   const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), pr.lastUsed ? t('card.used', { age: age(pr.lastUsed) }) : '', pr.note || '', pr.dir || '', h.state === 'ok' && h.days != null ? t('card.expires', { days: h.days }) : '', also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
@@ -322,6 +335,7 @@ function row({ main: pr, also }, prov) {
     if (!needs) items.push({ icon: 'folder', label: t('menu.launchIn'), run: () => doLaunchIn(pr.name, more) });
     if (prov.check && !needs && !policy.disableHealthCheck) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
     if (stale) items.push({ icon: 'user', label: t('act.relogin'), run: () => startLogin(more, pr) });
+    items.push({ icon: 'refresh', label: pr.limited != null ? t('limit.unmark') : t('limit.mark'), run: () => doLimit(pr, more) });
     items.push({ icon: 'edit', label: t('menu.meta'), run: () => doMeta(pr, more) }, { icon: 'pin', label: pr.pinned ? t('menu.unpin') : t('menu.pin'), run: () => doPin(pr) });
     items.push({ icon: 'edit', label: t('act.rename'), run: () => doRename(pr.name, more.closest('.acct')) }, '-', { icon: 'trash', label: t('act.delete'), danger: true, run: () => doRemove(pr.name, more) });
     openMenu(more, items);
@@ -363,6 +377,7 @@ async function doCheckAll(b) {
 $('btnCheck').prepend(window.icon('check', 16));
 $('btnCheck').addEventListener('click', e => doCheckAll(e.currentTarget));
 
+async function doLimit(pr, b) { if (await run(window.api.limitSet(cur, pr.name, pr.limited == null), t(pr.limited == null ? 'toast.limitMarked' : 'toast.limitCleared', { name: pr.name }), b)) refresh(); }
 async function doUse(name, b) { if (await run(window.api.use(cur, name), t('toast.switched', { name }), b)) refresh(); }
 async function doLaunch(name, parallel, b, dir) { if (await run(window.api.launch(cur, name, parallel, dir), dir ? t('toast.launchedIn', { dir }) : t(parallel ? 'toast.parallel' : 'toast.launched'), b)) refresh(); }
 async function doLaunchIn(name, b) { const r = await run(window.api.pickFolder(window.I18N.lang)); if (r && !r.cancelled) doLaunch(name, false, b, r.dir); }

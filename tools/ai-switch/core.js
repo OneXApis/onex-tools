@@ -625,7 +625,7 @@ function makeCore(home = os.homedir(), env = process.env) {
 
   // ---- Hook của Claude Code (settings.json): tự lưu token + báo hết limit ----
   const settingsFile = () => j(claudeDir, 'settings.json');
-  const isOurHook = h => /\bhook (sync|flag)\s*$/.test(String(h.command || '')) && /aisw|ai-switch/i.test(String(h.command || ''));
+  const isOurHook = h => /\bhook (sync|flag)\s*$/.test(String(h.command || '')) && /aisw|ai[- ]?switch/i.test(String(h.command || ''));
   const HOOK_EVENTS = { SessionStart: 'sync', SessionEnd: 'sync', StopFailure: 'flag' };
   const quoteCmd = s => /\s/.test(s) ? `"${s}"` : s;
   function hookStatus() {

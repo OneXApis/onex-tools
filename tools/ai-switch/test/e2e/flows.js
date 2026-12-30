@@ -241,6 +241,30 @@ F.managed = async () => {
   return steps;
 };
 
+// ---- Hết limit và hook tự lưu: đánh dấu, gợi ý chuyển, gắn/gỡ hook trong Cài đặt ----
+F.limit = async () => {
+  await waitList();
+  ok('chưa có nhãn hết limit', !qa('.acct').some(r => T('Hết limit', 'Limit reached').test(r.textContent)));
+  ok('menu có "Đánh dấu hết limit" cho tài khoản đang dùng', await clickMenu('cong-ty', T('Đánh dấu hết limit', 'Mark as limit reached')));
+  ok('dòng cong-ty hiện nhãn Hết limit', !!(await until(() => row('cong-ty') && T('Hết limit', 'Limit reached').test(row('cong-ty').textContent))));
+  ok('có thanh gợi ý chuyển sang tài khoản kế tiếp', !!(await until(() => T('đang hết limit', 'reached its limit').test(q('#banners').textContent))), q('#banners').textContent.slice(0, 120));
+  ok('gợi ý chọn ca-nhan (không phải tài khoản cần đăng nhập lại)', clickBtn('#banners', T('Chuyển sang ca-nhan', 'Switch to ca-nhan')));
+  ok('ca-nhan thành đang dùng', !!(await until(() => row('ca-nhan') && row('ca-nhan').classList.contains('active'))));
+  ok('menu có "Bỏ đánh dấu hết limit" và bỏ được', await clickMenu('cong-ty', T('Bỏ đánh dấu', 'Clear limit mark')));
+  ok('nhãn Hết limit biến mất', !!(await until(() => !T('Hết limit', 'Limit reached').test(row('cong-ty').textContent))));
+  // Cài đặt: gắn / gỡ hook
+  q('#btnSettings').click(); await until(() => q('#dlgSet').open);
+  ok('Cài đặt cho biết hook chưa gắn', !!(await until(() => T('^Chưa gắn', '^Not installed').test(q('#autoState').textContent))), q('#autoState').textContent);
+  q('#btnAuto').click();
+  ok('bấm Gắn hook: trạng thái thành Đã gắn', !!(await until(() => T('^Đã gắn', '^Installed').test(q('#autoState').textContent))), q('#autoState').textContent);
+  const st = await window.api.autoStatus();
+  ok('hook có đủ 3 sự kiện', st.ok && st.data.installed && st.data.events.length === 3, JSON.stringify(st.data));
+  q('#btnAuto').click();
+  ok('bấm Gỡ hook: trạng thái thành Chưa gắn', !!(await until(() => T('^Chưa gắn', '^Not installed').test(q('#autoState').textContent))), q('#autoState').textContent);
+  q('#setClose').click();
+  return steps;
+};
+
 // ---- Codex và Gemini: lưu, chuyển, đổi tên, xoá/hoàn tác, mở song song, đăng nhập thủ công ----
 F.providers = async () => {
   q('#tab-codex').click(); await waitList();

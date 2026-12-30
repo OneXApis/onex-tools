@@ -29,6 +29,13 @@ const jwt = email => 'h.' + b64({ email, 'https://api.openai.com/auth': { chatgp
 const SCEN = {
   main: { env: { AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) } },
   managed: { env: { AI_SWITCH_MANAGED: '1', AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude-managed.js')]) }, seed: { managed: true } },
+  limit: { env: {}, post: h => {
+    const out = []; const ok = (n, c, x) => out.push({ n: 'file: ' + n, ok: !!c, x: x || '' });
+    let st = null; try { st = JSON.parse(fs.readFileSync(path.join(h, '.claude', 'settings.json'), 'utf8')); } catch { /* không có */ }
+    ok('sau khi gỡ, settings.json còn nguyên cài đặt cũ và không còn hook', st && st.theme === 'dark-daltonized' && !st.hooks, JSON.stringify(st));
+    ok('có bản sao lưu settings.json.aisw.bak', fs.existsSync(path.join(h, '.claude', 'settings.json.aisw.bak')));
+    return out;
+  } },
   addnew: { env: { AI_SWITCH_FAKE_LOGIN: 'moi@congty.vn', AI_SWITCH_FAKE_UUID: 'new-1' } },
   reloginOk: { env: { AI_SWITCH_FAKE_LOGIN: 'het.han@congty.vn', AI_SWITCH_FAKE_UUID: 'u3' } },
   reloginWrong: { env: { AI_SWITCH_FAKE_LOGIN: 'nguoi.la@x.vn', AI_SWITCH_FAKE_UUID: 'zzz' } },
