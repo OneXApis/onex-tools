@@ -86,4 +86,4 @@ Tab **Đồng bộ**: **Xuất ra file** ở máy này, mang file sang máy kia 
 
 - Token nằm trong file trên máy bạn (như chính Claude Code, Codex, Gemini CLI lưu). Ứng dụng **không gửi token đi đâu** và không dùng mạng, trừ khi bạn bấm kiểm tra thật (khi đó chính Claude Code gọi máy chủ).
 - Đừng gửi thư mục `~/.claude-profiles` hay file xuất giao diện cho người khác.
-- Gemini: điều khoản của Gemini CLI không cho dùng phần mềm bên thứ ba để lấy hoặc dùng lại OAuth của nó. Ứng dụng chỉ chép file đăng nhập của chính bạn cho chính Gemini CLI dùng; hãy tự cân nhắc theo điều khoản hiện hành.
+- Chỉ dùng cho tài khoản của chính bạn, đừng chia sẻ cho người khác. Tóm tắt điều khoản Anthropic, OpenAI, Google (kể cả điểm rủi ro với Claude và Gemini): [POLICY.md](POLICY.md).
