@@ -1,0 +1,9 @@
+{
+  "name": "pr-check",
+  "version": "0.1.0",
+  "description": "Kiểm tra nhánh, commit và tiêu đề PR theo quy trình OneX trước khi mở PR",
+  "license": "MIT",
+  "bin": { "pr-check": "pr-check.js" },
+  "scripts": { "test": "node --test test/" },
+  "engines": { "node": ">=18" }
+}
