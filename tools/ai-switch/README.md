@@ -116,4 +116,4 @@ Chữ X của OneX (lấy từ `onex-erp/public/Logo Xb_App Icon.svg`, bỏ ch�
 - Tên profile chỉ gồm chữ, số, `_ . -`, không bắt đầu bằng dấu chấm (chặn `..`).
 - Đăng nhập mới dùng thư mục tạm riêng, xoá ngay sau khi lưu; thư mục dở dang quá 24 giờ được dọn.
 - **Không commit** `~/.claude-profiles`, `~/.codex-profiles`, `~/.gemini-profiles` hay file xuất giao diện.
-- **Gemini:** điều khoản của Gemini CLI không cho dùng phần mềm bên thứ ba để lấy hoặc dùng lại OAuth của nó. Công cụ chỉ chép file đăng nhập của chính bạn qua lại để chính Gemini CLI dùng; bạn tự cân nhắc theo điều khoản hiện hành.
+- **Điều khoản nhà cung cấp:** đã đọc điều khoản của Anthropic, OpenAI, Google và tóm tắt ở [docs/POLICY.md](docs/POLICY.md). Điểm chính: chỉ dùng cho tài khoản của chính bạn; Anthropic không cho bên thứ ba lưu thông tin đăng nhập Claude.ai (chế độ thư mục riêng không lưu token, chế độ chép file thì có); Google coi việc dùng OAuth của Gemini CLI trong phần mềm bên thứ ba là vi phạm (công cụ không gọi API của Google, chỉ chép file cho chính `gemini` dùng, vẫn là vùng xám).

@@ -1,0 +1,24 @@
+# Điều khoản của nhà cung cấp và cách AI Switch ứng xử
+
+Đã đọc nguyên văn các trang dưới đây ngày 30/12/2026. Đây là **tóm tắt kỹ thuật, không phải tư vấn pháp lý**; điều khoản có thể đổi, người có thẩm quyền của công ty cần rà lại trước khi phát hành rộng.
+
+| Nhà cung cấp | Nguồn đã đọc | Điều đáng chú ý | Tác động tới AI Switch |
+|---|---|---|---|
+| **Anthropic** (Claude Code) | [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), mục "Authentication and credential use" | Đăng nhập OAuth dành cho người mua gói Free/Pro/Max/Team/Enterprise. Nhà phát triển không được thu thập, lưu hoặc làm trung gian cho thông tin đăng nhập hay token phiên Claude.ai. Anthropic có quyền áp biện pháp mà không báo trước. Không thấy câu cấm dùng nhiều tài khoản của chính mình | **Chế độ thư mục riêng** (mặc định trên macOS) không đọc hay chép token: chính `claude` đăng nhập và lưu. **Chế độ chép file** (mặc định trên Windows) có chép file đăng nhập vào kho profile, tức là *lưu* thông tin đăng nhập; đây là điểm rủi ro cao nhất, xem "Quyết định cần người có thẩm quyền" |
+| **Google** (Gemini CLI) | [tos-privacy.md](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md) | Truy cập trực tiếp dịch vụ phía sau Gemini CLI bằng phần mềm bên thứ ba (ví dụ dùng OAuth của Gemini CLI trong công cụ khác) là vi phạm và có thể bị đình chỉ hoặc chấm dứt tài khoản. Không nói về nhiều tài khoản | AI Switch **không gọi API của Google**; chỉ chép file đăng nhập qua lại và để chính `gemini` chạy. Đây vẫn là vùng xám vì có chép file OAuth. Gemini CLI không có biến thư mục cấu hình nên chưa có chế độ thư mục riêng |
+| **OpenAI** (Codex) | [Terms of Use](https://openai.com/policies/terms-of-use/), [Codex auth](https://developers.openai.com/codex/auth) | Không được chia sẻ thông tin đăng nhập tài khoản hay cho người khác dùng tài khoản của mình; có thể bị đình chỉ nếu vi phạm điều khoản. Tài liệu Codex dặn coi `auth.json` như mật khẩu, và mô tả chép `auth.json` sang máy không giao diện như một cách đăng nhập dự phòng. Không thấy câu cấm dùng nhiều tài khoản của chính mình | Dùng cho tài khoản của chính bạn thì phù hợp. Tuyệt đối không đưa `auth.json` hay thư mục profile cho người khác. Codex hỗ trợ `CODEX_HOME` riêng nên có thể làm chế độ thư mục riêng sau này |
+
+## Cách dùng đúng
+- Chỉ dùng cho **tài khoản của chính bạn, trên máy của bạn**. Không chia sẻ thư mục profile, file xuất hay token cho ai.
+- AI Switch **không gọi API của nhà cung cấp**. Đăng nhập, kiểm tra thật ("hi") và mở công cụ đều do chính CLI chính thức làm.
+- Mỗi tài khoản phải do chính người dùng đăng nhập bằng gói hợp lệ của họ; công cụ không tạo, mua, thuê hay chia sẻ tài khoản.
+
+## Quyết định cần người có thẩm quyền
+1. **Chế độ chép file với Claude trên Windows/Linux**: có phải "lưu thông tin đăng nhập" theo mục trên không? Cách nghiêm hơn là đưa chế độ thư mục riêng thành mặc định cho mọi hệ điều hành (an toàn hơn về điều khoản, đổi lại bấm chuyển không còn đổi tài khoản chính, mà mở CLI theo từng tài khoản). Đã có sẵn và có test; chỉ cần đặt `AI_SWITCH_MANAGED=1`.
+2. **Gemini**: giữ chép file (vùng xám) hay chỉ cho phép khi công ty chấp nhận rủi ro. Quản trị viên có thể tắt Gemini qua `policy.json` (`disableProviders: ["gemini"]`).
+3. **Codex**: có làm chế độ thư mục riêng (không chép token) cho nhất quán với Claude hay không.
+
+## Hạn đăng nhập từng nhà cung cấp (AI Switch đọc được gì)
+- **Claude:** hạn thật (`loginExpiresAt`), báo trước khi hết.
+- **Codex:** đọc `exp` trong `id_token`; OpenAI không công bố hạn phiên tối đa theo ngày, CLI tự làm mới. Chỉ biết chắc khi kiểm tra thật hoặc khi CLI báo lỗi.
+- **Gemini:** đọc `expiry_date` của access token (ngắn hạn, được làm mới bằng refresh token). Tài khoản lưu quá 30 ngày chưa đồng bộ được gắn nhãn "nên kiểm tra".
