@@ -220,7 +220,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       let health = identityHealth(readIdentity(d));
       const ck = readCheck(d), ckOk = ck && now() - ck.at < 24 * 3600 && ck.at >= (ident.at || 0) - 3600;
       if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
-      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true });
+      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge("claude", e.name) });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -248,7 +248,7 @@ function makeCore(home = os.homedir(), env = process.env) {
         if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
         else if (ckOk && ck.state === 'ok' && health.state === 'check' && health.reason === 'stale') health = { state: 'ok', reason: 'ok' };
         const am = readAppMeta(d);
-        out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv });
+        out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv, limited: limitedAge(p, e.name) });
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -588,7 +588,80 @@ function makeCore(home = os.homedir(), env = process.env) {
   function loginCommand(p, opts = {}) { P(p); return opts.legacy && p === 'claude' ? ['claude'] : H.loginArgv(p, opts); }
   function nameFor(p, email) { return H.uniqueName(email, list(p).map(x => x.name)); }
 
-  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep };
+
+  // ---- Tài khoản vừa hết limit (failover) ----
+  // <store>/.limits: mỗi dòng "tên<TAB>epoch" (cùng định dạng cswitch, chỉ có tên và thời điểm, không có token).
+  const limitsFile = p => j(P(p).store, '.limits');
+  const cooldownMin = () => { const n = parseInt(env.AISW_COOLDOWN_MIN || env.CSWITCH_COOLDOWN_MIN || '', 10); return n > 0 ? n : 60; };
+  function readLimits(p) {
+    const out = {};
+    try { for (const l of fs.readFileSync(limitsFile(p), 'utf8').split(/\r?\n/)) { const [n, t] = l.split('\t'); if (n && /^\d+$/.test(t || '')) out[n] = Number(t); } } catch { /* chưa có */ }
+    return out;
+  }
+  function writeLimits(p, obj) {
+    const body = Object.entries(obj).map(([n, t]) => `${n}\t${t}`).join('\n');
+    if (!body) { try { fs.unlinkSync(limitsFile(p)); } catch { /* không có */ } return; }
+    writeFileAtomic(limitsFile(p), body + '\n');
+  }
+  function markLimited(p, name) { checkName(name); const o = readLimits(p); o[name] = now(); fs.mkdirSync(P(p).store, { recursive: true }); writeLimits(p, o); }
+  // Số phút kể từ lúc hết limit nếu còn trong thời gian chờ, ngược lại null.
+  function limitedAge(p, name) { const t = readLimits(p)[name]; if (!t) return null; const m = Math.floor((now() - t) / 60); return m < cooldownMin() ? m : null; }
+  function limitsList(p) {
+    const o = readLimits(p), c = cooldownMin(), rows = [];
+    for (const [name, at] of Object.entries(o)) { const m = Math.floor((now() - at) / 60); if (m < c) rows.push({ name, at, minutes: m, leftMinutes: c - m }); }
+    return rows.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function limitsClear(p, name) { const o = readLimits(p); if (name) delete o[name]; else for (const k of Object.keys(o)) delete o[k]; writeLimits(p, o); }
+  // Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi theo tên.
+  function nextAccount(p, tried = []) {
+    const c = list(p).filter(x => !tried.includes(x.name) && limitedAge(p, x.name) == null && !(x.health && x.health.state === 'relogin'));
+    c.sort((a, b) => (b.pinned - a.pinned) || a.name.localeCompare(b.name));
+    return c.length ? c[0].name : null;
+  }
+  // Profile lâu chưa đồng bộ (mặc định 30 ngày).
+  function staleProfiles(p, days = 30) {
+    return list(p).filter(x => !x.active && x.syncedAt && now() - x.syncedAt > days * 86400).map(x => ({ name: x.name, email: x.email, days: Math.floor((now() - x.syncedAt) / 86400) }));
+  }
+
+  // ---- Hook của Claude Code (settings.json): tự lưu token + báo hết limit ----
+  const settingsFile = () => j(claudeDir, 'settings.json');
+  const isOurHook = h => /\bhook (sync|flag)\s*$/.test(String(h.command || '')) && /aisw|ai[- ]?switch/i.test(String(h.command || ''));
+  const HOOK_EVENTS = { SessionStart: 'sync', SessionEnd: 'sync', StopFailure: 'flag' };
+  const quoteCmd = s => /\s/.test(s) ? `"${s}"` : s;
+  function hookStatus() {
+    let st; try { st = readJson(settingsFile()); } catch { return { installed: false, events: [], file: settingsFile() }; }
+    const events = [];
+    for (const ev of Object.keys(HOOK_EVENTS)) for (const g of (st.hooks && st.hooks[ev]) || []) for (const h of g.hooks || []) if (isOurHook(h)) events.push(ev);
+    return { installed: Object.keys(HOOK_EVENTS).every(e => events.includes(e)), events: [...new Set(events)], file: settingsFile() };
+  }
+  // exe: đường dẫn lệnh chạy hook (đã đủ để gọi "<exe> hook sync|flag"). Giữ nguyên mọi hook khác của người dùng.
+  function hookInstall(exe) {
+    if (!exe) throw fail('badArg', 'Thiếu đường dẫn lệnh hook');
+    let st = {}; const f = settingsFile();
+    if (exists(f)) { st = readJson(f); fs.copyFileSync(f, f + '.aisw.bak'); }
+    st.hooks = st.hooks || {};
+    for (const [ev, mode] of Object.entries(HOOK_EVENTS)) {
+      const arr = (st.hooks[ev] = st.hooks[ev] || []);
+      for (const g of arr) g.hooks = (g.hooks || []).filter(h => !isOurHook(h));
+      st.hooks[ev] = arr.filter(g => (g.hooks || []).length);
+      st.hooks[ev].push({ hooks: [{ type: 'command', timeout: 10, command: `${/^"|\s--?\w|^node /.test(exe) ? exe : quoteCmd(exe)} hook ${mode}` }] });
+    }
+    writeFileAtomic(f, JSON.stringify(st, null, 2));
+    return hookStatus();
+  }
+  function hookUninstall() {
+    const f = settingsFile(); if (!exists(f)) return hookStatus();
+    const st = readJson(f); fs.copyFileSync(f, f + '.aisw.bak');
+    for (const ev of Object.keys(st.hooks || {})) {
+      st.hooks[ev] = st.hooks[ev].map(g => ({ ...g, hooks: (g.hooks || []).filter(h => !isOurHook(h)) })).filter(g => g.hooks.length);
+      if (!st.hooks[ev].length) delete st.hooks[ev];
+    }
+    if (!Object.keys(st.hooks || {}).length) delete st.hooks;
+    writeFileAtomic(f, JSON.stringify(st, null, 2));
+    return hookStatus();
+  }
+
+  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep, markLimited, limitedAge, limitsList, limitsClear, nextAccount, staleProfiles, cooldownMin, hookStatus, hookInstall, hookUninstall };
 }
 
 module.exports = { makeCore, NAME_RE };

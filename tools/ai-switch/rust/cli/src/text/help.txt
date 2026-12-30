@@ -13,6 +13,10 @@ Lệnh
   rename <cũ> <mới>    Đổi tên profile
   rm <tên>             Xoá (vào thùng rác 30 phút, khôi phục được)
   trash                Liệt kê bản đã xoá;  restore <mã>  khôi phục
+  claude [tên] [-- ...]  Chạy Claude Code có giám sát: hết limit thì tự chuyển tài khoản kế tiếp và nối lại (--continue)
+  limits [--clear [tên]] Tài khoản đang trong thời gian chờ sau khi hết limit
+  hook install|uninstall|status   Gắn/gỡ hook Claude Code (tự lưu token, báo hết limit); hook sync|flag do Claude Code gọi
+  prune [--days N] [--yes]  Liệt kê profile lâu chưa đồng bộ, hỏi từng cái trước khi xoá
   health [tên|--all]   Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code; gọi dịch vụ bằng token của tài khoản đó)
   doctor               Kiểm tra máy: phiên bản CLI, xung đột cswitch, lưu ý theo hệ điều hành
   completions <shell>  In mã gợi ý lệnh: bash | zsh | fish | powershell
@@ -25,6 +29,8 @@ Tuỳ chọn chung
 Tuỳ chọn riêng
   run:    --dir <thư mục>   chạy ở thư mục này (mặc định: thư mục hiện tại)
   login:  --name <tên>      đặt tên profile (mặc định lấy từ email);  --email <email> điền sẵn trang đăng nhập
+  hook install: --exe <lệnh>  lệnh chạy hook (mặc định: chính file này)
+  limits: --clear [tên]  xoá cờ hết limit;  prune: --days <N> (mặc định 30), --yes xoá hết không hỏi
   health: --all             kiểm tra mọi tài khoản còn dùng được
 
 Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bị dùng/bận

@@ -26,3 +26,10 @@ else { [src] = pick('appimage', '.AppImage'); name = `AI-Switch-${pkg.version}-x
 if (!src) { console.error('Không thấy bộ cài vừa dựng trong ' + bdir); process.exit(1); }
 fs.copyFileSync(src, path.join(out, name));
 console.log('Đã tạo dist-tauri/' + name + ' (' + (fs.statSync(path.join(out, name)).size / 1048576).toFixed(2) + ' MiB)');
+
+// Dòng lệnh aisw (lõi Rust, một file, không cần Node): đi kèm bản phát hành để dùng `aisw claude`, hook, script.
+run('cargo', ['build', '--release', '-p', 'aisw'], path.join(root, 'rust'));
+const cliSrc = path.join(root, 'rust', 'target', 'release', process.platform === 'win32' ? 'aisw.exe' : 'aisw');
+const cliName = process.platform === 'win32' ? `aisw-${pkg.version}-x64.exe` : `aisw-${pkg.version}-${process.platform === 'darwin' ? (process.arch === 'arm64' ? 'macos-arm64' : 'macos-x64') : 'linux-x64'}`;
+fs.copyFileSync(cliSrc, path.join(out, cliName));
+console.log('Đã tạo dist-tauri/' + cliName + ' (' + (fs.statSync(path.join(out, cliName)).size / 1048576).toFixed(2) + ' MiB)');

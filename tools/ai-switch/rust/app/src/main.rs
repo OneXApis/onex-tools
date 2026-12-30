@@ -67,7 +67,7 @@ fn user_data_dir(home: &Path) -> PathBuf {
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
-           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side})
+           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited})
 }
 fn account_json(a: &Option<aisw_core::Account>) -> Value {
     a.as_ref().map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null)
@@ -206,6 +206,20 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
             match app.dialog().file().set_title(if vi { "Chọn thư mục làm việc" } else { "Choose a working folder" }).blocking_pick_folder().and_then(|f| f.into_path().ok()) {
                 Some(p) => Ok(json!({"cancelled": false, "dir": p.to_string_lossy()})), None => Ok(json!({"cancelled": true})),
             }
+        }
+        "limit-set" => {
+            let p = sa(a, 0); st.check_p(&p)?; let name = sa(a, 1); c.check_name(&name)?;
+            if a.get(2).and_then(|v| v.as_bool()).unwrap_or(false) { c.mark_limited(&p, &name)?; } else { c.limits_clear(&p, Some(&name))?; }
+            Ok(json!(true))
+        }
+        // Hook của Claude Code: lệnh trỏ vào chính file chạy này ("<ai-switch.exe> hook sync|flag", xem run_hook).
+        "auto-status" => { let h = c.hook_status(); Ok(json!({"installed": h.installed, "events": h.events, "file": h.file})) }
+        "auto-hook" => {
+            let h = if a.get(0).and_then(|v| v.as_bool()).unwrap_or(false) {
+                let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                c.hook_install(&exe)?
+            } else { c.hook_uninstall()? };
+            Ok(json!({"installed": h.installed, "events": h.events, "file": h.file}))
         }
         "meta-set" => { let p = sa(a, 0); st.check_p(&p)?; c.set_app_meta(&p, &sa(a, 1), a.get(2).filter(|v| v.is_object()).unwrap_or(&json!({}))) }
         "trash-list" => { let p = sa(a, 0); st.check_p(&p)?; Ok(Value::Array(c.trash_list(&p)?.into_iter().map(|t| json!({"id": t.id, "name": t.name, "email": t.email, "at": t.at, "expiresAt": t.expires_at, "ms": t.ms})).collect())) }
@@ -438,6 +452,22 @@ fn run_reminders(app: &AppHandle, st: &St) {
     st.log.info("nhắc hết hạn", Some(&json!({"n": due.len()})));
 }
 
+// Chạy như hook của Claude Code ("<ứng dụng> hook sync|flag"): không mở cửa sổ, luôn thoát 0 và không in gì.
+fn run_hook(core: &Core, mode: &str) -> ! {
+    if mode == "sync" { let _ = core.sync("claude"); std::process::exit(0); }
+    let mut input = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
+    if let Ok(j) = serde_json::from_str::<Value>(input.trim_start_matches('\u{feff}')) {
+        if j.get("error").and_then(|e| e.as_str()) == Some("rate_limit") {
+            match std::env::var("AISW_FLAG").ok().filter(|f| !f.is_empty()) {
+                Some(f) => { let _ = std::fs::write(f, format!("rate_limit {}\n", aisw_core::now())); }
+                None => { if let Some(act) = core.active_profile("claude") { let _ = core.mark_limited("claude", &act); } }
+            }
+        }
+    }
+    std::process::exit(0);
+}
+
 fn main() {
     // Móc kiểm thử AI_SWITCH_*: bản phát hành xoá chúng ngay khi khởi động (trừ khi AI_SWITCH_ALLOW_TEST_HOOKS=1); phải chạy trước khi lõi đọc môi trường.
     let mut stripped = 0;
@@ -447,6 +477,7 @@ fn main() {
     let home = env_flag("AI_SWITCH_HOME").map(PathBuf::from).or_else(|| env_flag("USERPROFILE").or_else(|| env_flag("HOME")).map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("."));
     let user_data = user_data_dir(&home);
     let core = Core::from_process(home.clone());
+    { let args: Vec<String> = std::env::args().collect(); if args.len() >= 3 && args[1] == "hook" && (args[2] == "sync" || args[2] == "flag") { run_hook(&core, &args[2]); } }
     let log = Logger::new(user_data.join("logs"), &home.to_string_lossy());
     log.info("khởi động", Some(&json!({"version": VERSION, "packaged": !cfg!(debug_assertions), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "runtime": "tauri", "testHooksRemoved": stripped})));
     let loaded = load_policy(policy_path(&core.env));

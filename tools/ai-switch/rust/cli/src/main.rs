@@ -3,10 +3,11 @@
 use aisw_core::compat::{compat_state, detect_cswitch_hook};
 use aisw_core::err::Fail;
 use aisw_core::exec::{build_command, hide_window, resolve_bin, run_cli, Resolved};
-use aisw_core::{Core, Entry};
+use aisw_core::{Core, Entry, HookStatus};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::io::{IsTerminal, Read};
 use std::process::Stdio;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -64,6 +65,10 @@ struct Opts {
     dir: Option<String>,
     name: Option<String>,
     email: Option<String>,
+    exe: Option<String>,
+    days: Option<String>,
+    yes: bool,
+    clear: bool,
 }
 
 fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
@@ -83,6 +88,10 @@ fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
                 "dir" => o.dir = Some(take(&mut i, inline)?),
                 "name" => o.name = Some(take(&mut i, inline)?),
                 "email" => o.email = Some(take(&mut i, inline)?),
+                "exe" => o.exe = Some(take(&mut i, inline)?),
+                "days" => o.days = Some(take(&mut i, inline)?),
+                "yes" => o.yes = true,
+                "clear" => o.clear = true,
                 "json" => o.json = true,
                 "help" => o.help = true,
                 "version" => o.version = true,
@@ -106,7 +115,7 @@ fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
 
 fn view(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "email": e.email, "plan": e.plan, "active": e.active, "state": e.health.state, "reason": e.health.reason,
-           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir})
+           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir, "limited": e.limited.is_some()})
 }
 
 fn table(rows: &[&Entry]) -> String {
@@ -116,7 +125,7 @@ fn table(rows: &[&Entry]) -> String {
     let data: Vec<Vec<String>> = rows.iter().map(|r| vec![
         (if r.active { "*" } else if r.pinned { "+" } else { " " }).to_string(),
         format!("{}{}", r.name, if r.label.is_empty() { String::new() } else { format!(" ({})", r.label) }),
-        r.email.clone(), r.plan.clone(), st(&r.health.state), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(),
+        r.email.clone(), r.plan.clone(), format!("{}{}", st(&r.health.state), if r.limited.is_some() { " [hết limit]" } else { "" }), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(),
     ]).collect();
     let w: Vec<usize> = (0..cols.len()).map(|i| data.iter().map(|d| d[i].chars().count()).chain([cols[i].chars().count()]).max().unwrap()).collect();
     let line = |d: &[String]| d.iter().enumerate().map(|(i, x)| format!("{x:<w$}", w = w[i])).collect::<Vec<_>>().join("  ").trim_end().to_string();
@@ -232,6 +241,143 @@ fn cmd_health(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) -> ! {
     std::process::exit(worst);
 }
 
+// ---- failover: chạy Claude Code có giám sát ----
+fn kill_tree(child: &mut std::process::Child) {
+    if cfg!(windows) {
+        let mut k = std::process::Command::new("taskkill");
+        k.args(["/PID", &child.id().to_string(), "/T", "/F"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        hide_window(&mut k);
+        let _ = k.status();
+    } else {
+        let _ = child.kill();
+    }
+}
+
+fn cmd_claude(c: &Ctx, name: Option<&str>, rest: &[String]) -> ! {
+    let managed = c.ok(c.core.provider("claude")).managed;
+    let Some(mut cur) = name.map(String::from).or_else(|| c.core.active_profile("claude")) else {
+        c.die(E_USAGE, "Chưa biết dùng tài khoản nào: gõ \"aisw claude <tên>\" (xem: aisw list).", "usage");
+    };
+    let mut tried: Vec<String> = vec![];
+    let mut args: Vec<String> = rest.to_vec();
+    let wait_ms: u64 = match std::env::var("AISW_FAILOVER_WAIT_MS") {
+        Ok(v) => { let t = v.trim(); if t.is_empty() { 0 } else { t.parse::<f64>().ok().filter(|n| *n >= 0.0).map(|n| n as u64).unwrap_or(3000) } }
+        Err(_) => 3000,
+    };
+    let mut first = true;
+    loop {
+        let flag = std::env::temp_dir().join(format!("aisw-limit-{}.flag", std::process::id()));
+        let _ = std::fs::remove_file(&flag);
+        let mut env = c.core.env.clone();
+        if !(first && name.is_none() && !managed) {
+            if managed { env.insert("CLAUDE_CONFIG_DIR".into(), c.ok(c.core.side("claude", &cur)).to_string_lossy().into_owned()); }
+            else { c.ok(c.core.use_profile("claude", &cur)); }
+        }
+        first = false;
+        env.insert("AISW_FLAG".into(), flag.to_string_lossy().into_owned());
+        let r = resolve(c, "claude");
+        let mut cmd = match build_command(&r, &args) {
+            Ok(x) => x,
+            Err(_) => c.die(E_USAGE, "CLI này là .cmd nên chỉ nhận đối số đơn giản (chữ, số, _ . - : = + / \\ @). Hãy dùng bản cài native của CLI để truyền đối số tuỳ ý.", "unsafeArg"),
+        };
+        cmd.env_clear().envs(&env).current_dir(std::env::current_dir().unwrap_or_else(|_| c.home.clone())).stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+        let mut child = match cmd.spawn() { Ok(ch) => ch, Err(_) => std::process::exit(E_ERROR) };
+        let mut kill_at: Option<std::time::Instant> = None;
+        let mut killed = false;
+        let mut last_poll = std::time::Instant::now();
+        let code = loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break s.code().unwrap_or(128),
+                Ok(None) => {}
+                Err(_) => break E_ERROR,
+            }
+            if kill_at.is_none() && last_poll.elapsed() >= std::time::Duration::from_millis(250) {
+                last_poll = std::time::Instant::now();
+                if flag.exists() { kill_at = Some(std::time::Instant::now() + std::time::Duration::from_millis(wait_ms)); }
+            }
+            if let (Some(at), false) = (kill_at, killed) {
+                if std::time::Instant::now() >= at { killed = true; kill_tree(&mut child); }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        };
+        if !managed { let _ = c.core.sync("claude"); } else { c.core.sync_from_side("claude", &cur); }
+        if !flag.exists() { std::process::exit(code); }
+        let _ = std::fs::remove_file(&flag);
+        tried.push(cur.clone());
+        c.ok(c.core.mark_limited("claude", &cur));
+        let Some(next) = c.ok(c.core.next_account("claude", &tried)) else {
+            let rows = c.core.limits_list("claude").iter().map(|r| format!("{} (hết limit {} phút trước)", r.name, r.minutes)).collect::<Vec<_>>().join(", ");
+            eprintln!("\nTất cả tài khoản đã lưu đều đang hết limit: {rows}. Đợi limit reset rồi chạy lại (chờ tối đa {} phút trước khi tự thử lại; đổi bằng AISW_COOLDOWN_MIN).", c.core.cooldown_min());
+            std::process::exit(E_BUSY);
+        };
+        eprintln!("\nHết limit ở '{cur}'. Chuyển sang '{next}'{}...", if managed { "" } else { " và nối lại cuộc trò chuyện" });
+        cur = next;
+        if !args.iter().any(|a| matches!(a.as_str(), "--continue" | "-c" | "--resume" | "-r")) { args.insert(0, "--continue".into()); }
+    }
+}
+
+fn cmd_limits(c: &Ctx, p: &str, o: &Opts, name: Option<&str>) {
+    if o.clear { c.ok(c.core.limits_clear(p, name)); }
+    let rows = c.core.limits_list(p);
+    let txt = if rows.is_empty() { "(không có tài khoản nào đang trong thời gian chờ)".to_string() } else { rows.iter().map(|r| format!("{}: hết limit {} phút trước, còn chờ {} phút", r.name, r.minutes, r.left_minutes)).collect::<Vec<_>>().join("\n") };
+    c.out(json!({"ok": true, "provider": p, "cooldownMin": c.core.cooldown_min(), "limited": rows.iter().map(|r| json!({"name": r.name, "at": r.at, "minutes": r.minutes, "leftMinutes": r.left_minutes})).collect::<Vec<_>>()}), Some(txt));
+}
+
+fn cmd_prune(c: &Ctx, p: &str, o: &Opts) {
+    let days: i64 = match &o.days { Some(d) => d.trim().parse().unwrap_or(0), None => 30 };
+    if days <= 0 { c.usage("--days phải là số dương."); }
+    let rows = c.ok(c.core.stale_profiles(p, days));
+    let stale: Vec<Value> = rows.iter().map(|r| json!({"name": r.name, "email": r.email, "days": r.days})).collect();
+    if rows.is_empty() { c.out(json!({"ok": true, "provider": p, "stale": [], "removed": []}), Some(format!("Không có profile nào quá {days} ngày chưa đồng bộ."))); return; }
+    let mut removed: Vec<String> = vec![];
+    for r in &rows {
+        let mut yes = o.yes;
+        if !yes && !c.json && std::io::stdin().is_terminal() {
+            eprint!("Xoá '{}' ({}, {} ngày chưa đồng bộ)? [y/N] ", r.name, r.email, r.days);
+            let mut a = String::new();
+            let _ = std::io::stdin().read_line(&mut a);
+            yes = a.trim_start().to_lowercase().starts_with('y');
+        }
+        if yes { c.ok(c.core.remove(p, &r.name)); removed.push(r.name.clone()); }
+    }
+    c.out(json!({"ok": true, "provider": p, "stale": stale, "removed": removed}), Some(format!("{} profile quá {days} ngày; đã xoá {} (vào thùng rác 30 phút, khôi phục: aisw restore).", rows.len(), removed.len())));
+}
+
+fn hook_json(st: &HookStatus) -> Value {
+    json!({"installed": st.installed, "events": st.events, "file": st.file})
+}
+
+fn cmd_hook(c: &Ctx, sub: &str, o: &Opts) {
+    match sub {
+        "sync" => { let _ = c.core.sync("claude"); std::process::exit(0); }
+        "flag" => {
+            // Có giám sát (aisw claude đặt AISW_FLAG): ghi cờ để nó tự chuyển. Không có giám sát: ghi nhớ tài khoản đang dùng là hết limit.
+            let mut input = String::new();
+            let _ = std::io::stdin().read_to_string(&mut input);
+            if let Ok(j) = serde_json::from_str::<Value>(input.trim_start_matches('\u{feff}')) {
+                if j.get("error").and_then(|e| e.as_str()) == Some("rate_limit") {
+                    match std::env::var("AISW_FLAG").ok().filter(|f| !f.is_empty()) {
+                        Some(f) => { let _ = std::fs::write(f, format!("rate_limit {}\n", aisw_core::now())); }
+                        None => { if let Some(act) = c.core.active_profile("claude") { let _ = c.core.mark_limited("claude", &act); } }
+                    }
+                }
+            }
+            std::process::exit(0);
+        }
+        "install" => {
+            let exe = o.exe.clone().unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+            let st = c.ok(c.core.hook_install(&exe));
+            c.out(json!({"ok": true, "hook": hook_json(&st)}), Some(format!("Đã gắn hook vào {} ({}). Bản cũ lưu ở settings.json.aisw.bak.", st.file, st.events.join(", "))));
+        }
+        "uninstall" => { let st = c.ok(c.core.hook_uninstall()); c.out(json!({"ok": true, "hook": hook_json(&st)}), Some("Đã gỡ hook của aisw (hook khác giữ nguyên).".into())); }
+        "status" => {
+            let st = c.core.hook_status();
+            c.out(json!({"ok": true, "hook": hook_json(&st)}), Some(if st.installed { format!("Hook đã gắn: {}", st.events.join(", ")) } else { "Chưa gắn hook. Chạy: aisw hook install".into() }));
+        }
+        _ => c.usage("hook cần: install | uninstall | status"),
+    }
+}
+
 fn version_of(r: &Resolved) -> Option<String> {
     let env: HashMap<String, String> = std::env::vars().collect();
     let res = run_cli(r, &["--version".into()], &env, &std::env::temp_dir(), 8000);
@@ -294,6 +440,10 @@ fn main() {
                 if o.quiet { None } else if action == "skipped" { Some("Chưa đăng nhập, không có gì để lưu.".into()) } else { Some(format!("Đã {} profile '{}'.", if action == "created" { "tạo" } else { "cập nhật" }, name.clone().unwrap_or_default())) }),
             Err(e) => { if !o.quiet { c.fail(e); } }
         },
+        "claude" => cmd_claude(&c, args.first().map(|s| s.as_str()), &rest),
+        "limits" => cmd_limits(&c, &p, &o, args.first().map(|s| s.as_str())),
+        "hook" => { need(1, "install | uninstall | status"); cmd_hook(&c, &args[0], &o) }
+        "prune" => cmd_prune(&c, &p, &o),
         "login" => cmd_login(&c, &p, &o),
         "rename" => { need(2, "tên cũ và tên mới"); c.ok(c.core.rename(&p, &args[0], &args[1])); c.out(json!({"ok": true, "provider": p, "from": args[0], "to": args[1]}), Some(format!("Đã đổi tên '{}' thành '{}'.", args[0], args[1]))); }
         "rm" | "remove" => {

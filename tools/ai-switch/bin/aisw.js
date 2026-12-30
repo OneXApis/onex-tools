@@ -34,6 +34,10 @@ Lệnh
   rename <cũ> <mới>    Đổi tên profile
   rm <tên>             Xoá (vào thùng rác 30 phút, khôi phục được)
   trash                Liệt kê bản đã xoá;  restore <mã>  khôi phục
+  claude [tên] [-- ...]  Chạy Claude Code có giám sát: hết limit thì tự chuyển tài khoản kế tiếp và nối lại (--continue)
+  limits [--clear [tên]] Tài khoản đang trong thời gian chờ sau khi hết limit
+  hook install|uninstall|status   Gắn/gỡ hook Claude Code (tự lưu token, báo hết limit); hook sync|flag do Claude Code gọi
+  prune [--days N] [--yes]  Liệt kê profile lâu chưa đồng bộ, hỏi từng cái trước khi xoá
   health [tên|--all]   Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code; gọi dịch vụ bằng token của tài khoản đó)
   doctor               Kiểm tra máy: phiên bản CLI, xung đột cswitch, lưu ý theo hệ điều hành
   completions <shell>  In mã gợi ý lệnh: bash | zsh | fish | powershell
@@ -46,6 +50,8 @@ Tuỳ chọn chung
 Tuỳ chọn riêng
   run:    --dir <thư mục>   chạy ở thư mục này (mặc định: thư mục hiện tại)
   login:  --name <tên>      đặt tên profile (mặc định lấy từ email);  --email <email> điền sẵn trang đăng nhập
+  hook install: --exe <lệnh>  lệnh chạy hook (mặc định: chính file này)
+  limits: --clear [tên]  xoá cờ hết limit;  prune: --days <N> (mặc định 30), --yes xoá hết không hỏi
   health: --all             kiểm tra mọi tài khoản còn dùng được
 
 Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bị dùng/bận
@@ -95,13 +101,13 @@ const waitExit = c => new Promise(res => { c.on('error', () => res(EXIT.error));
 // ---- hiển thị ----
 function view(e) {
   const h = e.health || {};
-  return { name: e.name, label: e.label || '', email: e.email || '', plan: e.plan || '', active: !!e.active, state: h.state || 'ok', reason: h.reason || '', daysLeft: h.days == null ? null : h.days, pinned: !!e.pinned, lastUsed: e.lastUsed || null, dir: e.dir || '' };
+  return { name: e.name, label: e.label || '', email: e.email || '', plan: e.plan || '', active: !!e.active, state: h.state || 'ok', reason: h.reason || '', daysLeft: h.days == null ? null : h.days, pinned: !!e.pinned, lastUsed: e.lastUsed || null, dir: e.dir || '', limited: e.limited != null };
 }
 const STATE_TXT = { ok: 'ok', check: 'chú ý', relogin: 'CẦN ĐĂNG NHẬP LẠI' };
 function table(rows) {
   if (!rows.length) return '(chưa có tài khoản nào được lưu)';
   const cols = ['', 'TÊN', 'EMAIL', 'GÓI', 'TRẠNG THÁI', 'HẠN'];
-  const data = rows.map(r => [r.active ? '*' : (r.pinned ? '+' : ' '), r.name + (r.label ? ` (${r.label})` : ''), r.email, r.plan, STATE_TXT[r.state] || r.state, r.daysLeft == null ? '' : r.daysLeft + ' ngày']);
+  const data = rows.map(r => [r.active ? '*' : (r.pinned ? '+' : ' '), r.name + (r.label ? ` (${r.label})` : ''), r.email, r.plan, (STATE_TXT[r.state] || r.state) + (r.limited ? ' [hết limit]' : ''), r.daysLeft == null ? '' : r.daysLeft + ' ngày']);
   const w = cols.map((c, i) => Math.max(c.length, ...data.map(d => String(d[i]).length)));
   const line = d => d.map((x, i) => String(x).padEnd(w[i])).join('  ').trimEnd();
   return [line(cols), ...data.map(line), '', '* đang dùng   + đã ghim'].join('\n');
@@ -202,8 +208,78 @@ function cmdDoctor() {
   out({ ok: true, platform: process.platform, node: process.version, home: HOME, providers: items, cswitchHook: hook, notes },
     ['aisw ' + pkg.version + ' | node ' + process.version + ' | ' + process.platform, ...items.map(i => `${i.provider.padEnd(7)} ${i.installed ? ('đã cài ' + (i.version || '(không đọc được phiên bản)') + ' [' + i.compat + ']') : 'CHƯA CÀI'}; ${i.accounts} tài khoản đã lưu`), ...notes.map(n => '! ' + n)].join('\n'));
 }
+
+// ---- failover: chạy Claude Code có giám sát ----
+const killTree = c => { try { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }); else c.kill('SIGTERM'); } catch { /* đã thoát */ } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function cmdClaude(name, rest) {
+  const prov = core.providers.claude, managed = !!prov.managed;
+  let cur = name || core.activeProfile('claude');
+  if (!cur) die(EXIT.usage, 'Chưa biết dùng tài khoản nào: gõ "aisw claude <tên>" (xem: aisw list).', 'usage');
+  const tried = []; let args = rest; const wait = +process.env.AISW_FAILOVER_WAIT_MS >= 0 && process.env.AISW_FAILOVER_WAIT_MS !== undefined ? +process.env.AISW_FAILOVER_WAIT_MS : 3000;
+  const launch = n => managed ? { env: { CLAUDE_CONFIG_DIR: core.side('claude', n) } } : (core.use('claude', n), { env: {} });
+  let first = true;
+  for (;;) {
+    const flag = path.join(os.tmpdir(), `aisw-limit-${process.pid}.flag`); try { fs.unlinkSync(flag); } catch { /* chưa có */ }
+    const l = first && !name && !managed ? { env: {} } : launch(cur); first = false;
+    const child = spawnCli('claude', args, { env: { ...process.env, ...l.env, AISW_FLAG: flag }, cwd: process.cwd() });
+    let killing = false;
+    const timer = setInterval(() => { if (!killing && fs.existsSync(flag)) { killing = true; setTimeout(() => killTree(child), wait); } }, 250);
+    const code = await waitExit(child); clearInterval(timer);
+    if (!managed) { try { core.sync('claude'); } catch { /* chưa đăng nhập */ } } else { try { core.syncFromSide('claude', cur); } catch { /* bỏ qua */ } }
+    if (!fs.existsSync(flag)) process.exit(code);
+    try { fs.unlinkSync(flag); } catch { /* đã xoá */ }
+    tried.push(cur); core.markLimited('claude', cur);
+    const next = core.nextAccount('claude', tried);
+    if (!next) {
+      const rows = core.limitsList('claude').map(r => `${r.name} (hết limit ${r.minutes} phút trước)`).join(', ');
+      console.error(`\nTất cả tài khoản đã lưu đều đang hết limit: ${rows}. Đợi limit reset rồi chạy lại (chờ tối đa ${core.cooldownMin()} phút trước khi tự thử lại; đổi bằng AISW_COOLDOWN_MIN).`);
+      process.exit(EXIT.busy);
+    }
+    console.error(`\nHết limit ở '${cur}'. Chuyển sang '${next}'${managed ? '' : ' và nối lại cuộc trò chuyện'}...`);
+    cur = next;
+    if (!/^(--continue|-c|--resume|-r)$/.test(args.join(' ')) && !args.some(a => /^(--continue|-c|--resume|-r)$/.test(a))) args = ['--continue', ...args];
+  }
+}
+function cmdLimits(p, o, name) {
+  if (o.clear) core.limitsClear(p, name);
+  const rows = core.limitsList(p);
+  out({ ok: true, provider: p, cooldownMin: core.cooldownMin(), limited: rows }, rows.length ? rows.map(r => `${r.name}: hết limit ${r.minutes} phút trước, còn chờ ${r.leftMinutes} phút`).join('\n') : '(không có tài khoản nào đang trong thời gian chờ)');
+}
+async function cmdPrune(p, o) {
+  const days = o.days ? parseInt(o.days, 10) : 30; if (!(days > 0)) usageErr('--days phải là số dương.');
+  const rows = core.staleProfiles(p, days);
+  if (!rows.length) return out({ ok: true, provider: p, stale: [], removed: [] }, `Không có profile nào quá ${days} ngày chưa đồng bộ.`);
+  const removed = [];
+  for (const r of rows) {
+    let yes = !!o.yes;
+    if (!yes && !jsonMode && process.stdin.isTTY) { const rl = require('readline').createInterface({ input: process.stdin, output: process.stderr }); yes = await new Promise(res => rl.question(`Xoá '${r.name}' (${r.email}, ${r.days} ngày chưa đồng bộ)? [y/N] `, a => { rl.close(); res(/^y/i.test(a)); })); }
+    if (yes) { core.remove(p, r.name); removed.push(r.name); }
+  }
+  out({ ok: true, provider: p, stale: rows, removed }, `${rows.length} profile quá ${days} ngày; đã xoá ${removed.length} (vào thùng rác 30 phút, khôi phục: aisw restore).`);
+}
+function hookExe(o) { return o.exe || (/\.exe$/i.test(process.argv[0]) && !/node(\.exe)?$/i.test(process.argv[0]) ? process.argv[0] : `node ${JSON.stringify(path.resolve(__filename))}`); }
+async function cmdHook(sub, o) {
+  if (sub === 'sync') { try { core.sync('claude'); } catch { /* im lặng */ } process.exit(0); }
+  if (sub === 'flag') {
+    // Có giám sát (aisw claude đặt AISW_FLAG): ghi cờ để nó tự chuyển. Không có giám sát: ghi nhớ tài khoản đang dùng là hết limit để giao diện báo và gợi ý chuyển.
+    const f = process.env.AISW_FLAG;
+    try {
+      const j = JSON.parse(fs.readFileSync(0, 'utf8'));
+      if (j.error === 'rate_limit') {
+        if (f) fs.writeFileSync(f, 'rate_limit ' + new Date().toISOString() + '\n');
+        else { const act = core.activeProfile('claude'); if (act) core.markLimited('claude', act); }
+      }
+    } catch { /* không phải JSON */ }
+    process.exit(0);
+  }
+  if (sub === 'install') { const st = core.hookInstall(hookExe(o)); return out({ ok: true, hook: st }, `Đã gắn hook vào ${st.file} (${st.events.join(', ')}). Bản cũ lưu ở settings.json.aisw.bak.`); }
+  if (sub === 'uninstall') { const st = core.hookUninstall(); return out({ ok: true, hook: st }, 'Đã gỡ hook của aisw (hook khác giữ nguyên).'); }
+  if (sub === 'status') { const st = core.hookStatus(); return out({ ok: true, hook: st }, st.installed ? `Hook đã gắn: ${st.events.join(', ')}` : 'Chưa gắn hook. Chạy: aisw hook install'); }
+  usageErr('hook cần: install | uninstall | status');
+}
 function cmdCompletions(shell) {
-  const cmds = 'list current use run save sync login rename rm trash restore health doctor completions';
+  const cmds = 'list current use run claude limits hook prune save sync login rename rm trash restore health doctor completions';
   const S = {
     bash: `_aisw() { local c=\${COMP_WORDS[1]} cur=\${COMP_WORDS[COMP_CWORD]}; if [ "$COMP_CWORD" = 1 ]; then COMPREPLY=($(compgen -W "${cmds}" -- "$cur")); else case "$c" in use|run|save|rename|rm|health) COMPREPLY=($(compgen -W "$(aisw list --names 2>/dev/null)" -- "$cur"));; completions) COMPREPLY=($(compgen -W "bash zsh fish powershell" -- "$cur"));; esac; fi; }\ncomplete -F _aisw aisw`,
     zsh: `#compdef aisw\n_aisw() { local -a cmds; cmds=(${cmds}); if (( CURRENT == 2 )); then _describe 'lệnh' cmds; else case $words[2] in use|run|save|rename|rm|health) compadd -- \${(f)"$(aisw list --names 2>/dev/null)"};; completions) compadd bash zsh fish powershell;; esac; fi }\ncompdef _aisw aisw`,
@@ -221,7 +297,7 @@ async function main() {
   const own = sep >= 0 ? argv.slice(0, sep) : argv, rest = sep >= 0 ? argv.slice(sep + 1) : [];
   let parsed;
   try {
-    parsed = parseArgs({ args: own, allowPositionals: true, options: { provider: { type: 'string', short: 'p' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, names: { type: 'boolean' }, quiet: { type: 'boolean' }, all: { type: 'boolean' }, dir: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' } } });
+    parsed = parseArgs({ args: own, allowPositionals: true, options: { provider: { type: 'string', short: 'p' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, names: { type: 'boolean' }, quiet: { type: 'boolean' }, all: { type: 'boolean' }, dir: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, exe: { type: 'string' }, days: { type: 'string' }, yes: { type: 'boolean' }, clear: { type: 'boolean' } } });
   } catch (e) { jsonMode = own.includes('--json'); usageErr(e.message); }
   const o = parsed.values, [cmd, ...pos] = parsed.positionals;
   jsonMode = !!o.json;
@@ -235,6 +311,10 @@ async function main() {
     case 'current': return cmdCurrent(p);
     case 'use': need(1, 'tên tài khoản'); return cmdUse(p, pos[0]);
     case 'run': need(1, 'tên tài khoản'); return cmdRun(p, pos[0], [...pos.slice(1), ...rest], o);
+    case 'claude': return cmdClaude(pos[0], rest);
+    case 'limits': return cmdLimits(p, o, pos[0]);
+    case 'hook': need(1, 'install | uninstall | status'); return cmdHook(pos[0], o);
+    case 'prune': return cmdPrune(p, o);
     case 'save': need(1, 'tên'); return cmdSave(p, pos[0]);
     case 'sync': return cmdSync(p, o);
     case 'login': return cmdLogin(p, o);

@@ -1,6 +1,7 @@
 use crate::err::{fail, fail_p, Fail, R};
 use crate::exec::{resolve_bin, run_cli};
 use crate::health as H;
+use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -67,6 +68,8 @@ pub struct Entry {
     pub active: bool,
     pub synced_at: i64,
     pub has_side: bool,
+    /// Số phút kể từ lúc hết limit nếu còn trong thời gian chờ.
+    pub limited: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -452,7 +455,7 @@ impl Core {
                     pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                     last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                     check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
-                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(),
+                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n),
                 });
             }
         }
@@ -761,13 +764,14 @@ impl Core {
             let ck_ok = ck.as_ref().map(|c| { let at = c.get("at").and_then(|x| x.as_i64()).unwrap_or(0); now() - at < 24 * 3600 && at >= iat - 3600 }).unwrap_or(false);
             if ck_ok && ck.as_ref().and_then(|c| c.get("state")).and_then(|x| x.as_str()) == Some("relogin") && h.state != "relogin" { h = health("relogin", "rejected"); }
             let email = ident.as_ref().map(|i| s(i, "email")).unwrap_or_default();
+            let lim = self.limited_age("claude", &n);
             out.push(Entry {
                 name: n, label: am.get("label").and_then(|x| x.as_str()).unwrap_or("").into(), note: am.get("note").and_then(|x| x.as_str()).unwrap_or("").into(),
                 pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                 last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                 check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
                 id: if email.is_empty() { None } else { Some(email.to_lowercase()) }, email,
-                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true,
+                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim,
             });
         }
         out.sort_by(|a, b| name_cmp(&a.name, &b.name));
@@ -986,7 +990,175 @@ impl Core {
         let taken: Vec<String> = self.list(p)?.into_iter().map(|e| e.name).collect();
         Ok(H::unique_name(email, &taken))
     }
+
+    // ---------- tài khoản vừa hết limit (failover) ----------
+    // <store>/.limits: mỗi dòng "tên<TAB>epoch" (chỉ tên và thời điểm, không có token).
+    fn limits_file(&self, p: &str) -> R<PathBuf> {
+        Ok(self.provider(p)?.store.join(".limits"))
+    }
+    pub fn cooldown_min(&self) -> i64 {
+        for k in ["AISW_COOLDOWN_MIN", "CSWITCH_COOLDOWN_MIN"] {
+            if let Some(n) = self.env.get(k).and_then(|v| leading_int(v)).filter(|n| *n > 0) { return n; }
+            if self.env.get(k).map(|v| !v.is_empty()).unwrap_or(false) { break; }
+        }
+        60
+    }
+    fn read_limits(&self, p: &str) -> Vec<(String, i64)> {
+        let mut out: Vec<(String, i64)> = vec![];
+        let Ok(f) = self.limits_file(p) else { return out };
+        let Ok(t) = fs::read_to_string(f) else { return out };
+        for l in t.lines() {
+            let mut it = l.split('\t');
+            let (n, ts) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
+            if n.is_empty() || ts.is_empty() || !ts.chars().all(|c| c.is_ascii_digit()) { continue; }
+            let Ok(v) = ts.parse::<i64>() else { continue };
+            match out.iter_mut().find(|(k, _)| k == n) { Some(e) => e.1 = v, None => out.push((n.to_string(), v)) }
+        }
+        out
+    }
+    fn write_limits(&self, p: &str, rows: &[(String, i64)]) -> R<()> {
+        let f = self.limits_file(p)?;
+        if rows.is_empty() { let _ = fs::remove_file(&f); return Ok(()); }
+        let body: Vec<String> = rows.iter().map(|(n, t)| format!("{n}\t{t}")).collect();
+        write_atomic(&f, format!("{}\n", body.join("\n")).as_bytes())
+    }
+    pub fn mark_limited(&self, p: &str, name: &str) -> R<()> {
+        self.check_name(name)?;
+        let mut o = self.read_limits(p);
+        match o.iter_mut().find(|(k, _)| k == name) { Some(e) => e.1 = now(), None => o.push((name.to_string(), now())) }
+        fs::create_dir_all(&self.provider(p)?.store)?;
+        self.write_limits(p, &o)
+    }
+    /// Số phút kể từ lúc hết limit nếu còn trong thời gian chờ, ngược lại None.
+    pub fn limited_age(&self, p: &str, name: &str) -> Option<i64> {
+        let t = self.read_limits(p).into_iter().find(|(k, _)| k == name)?.1;
+        if t == 0 { return None; }
+        let m = (now() - t).div_euclid(60);
+        if m < self.cooldown_min() { Some(m) } else { None }
+    }
+    pub fn limits_list(&self, p: &str) -> Vec<LimitRow> {
+        let c = self.cooldown_min();
+        let mut rows: Vec<LimitRow> = self.read_limits(p).into_iter().filter_map(|(name, at)| {
+            let m = (now() - at).div_euclid(60);
+            if m < c { Some(LimitRow { name, at, minutes: m, left_minutes: c - m }) } else { None }
+        }).collect();
+        rows.sort_by(|a, b| name_cmp(&a.name, &b.name));
+        rows
+    }
+    pub fn limits_clear(&self, p: &str, name: Option<&str>) -> R<()> {
+        let mut o = self.read_limits(p);
+        match name { Some(n) if !n.is_empty() => o.retain(|(k, _)| k != n), _ => o.clear() }
+        self.write_limits(p, &o)
+    }
+    /// Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi theo tên.
+    pub fn next_account(&self, p: &str, tried: &[String]) -> R<Option<String>> {
+        let mut c: Vec<Entry> = self.list(p)?.into_iter().filter(|x| !tried.contains(&x.name) && self.limited_age(p, &x.name).is_none() && x.health.state != "relogin").collect();
+        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(a.name.cmp(&b.name)));
+        Ok(c.into_iter().next().map(|e| e.name))
+    }
+    /// Profile lâu chưa đồng bộ (mặc định 30 ngày): (tên, email, số ngày).
+    pub fn stale_profiles(&self, p: &str, days: i64) -> R<Vec<StaleRow>> {
+        let n = now();
+        Ok(self.list(p)?.into_iter().filter(|x| !x.active && x.synced_at != 0 && n - x.synced_at > days * 86400)
+            .map(|x| StaleRow { name: x.name, email: x.email, days: (n - x.synced_at) / 86400 }).collect())
+    }
+
+    // ---------- hook của Claude Code (settings.json): tự lưu token + báo hết limit ----------
+    fn settings_file(&self) -> PathBuf {
+        self.claude_dir.join("settings.json")
+    }
+    pub fn hook_status(&self) -> HookStatus {
+        let file = self.settings_file().to_string_lossy().into_owned();
+        let Ok(st) = read_json(&self.settings_file()) else { return HookStatus { installed: false, events: vec![], file } };
+        let mut events: Vec<String> = vec![];
+        for (ev, _) in HOOK_EVENTS {
+            for g in st.get("hooks").and_then(|h| h.get(ev)).and_then(|a| a.as_array()).into_iter().flatten() {
+                for h in g.get("hooks").and_then(|a| a.as_array()).into_iter().flatten() {
+                    if is_our_hook(h) && !events.iter().any(|e| e == ev) { events.push(ev.to_string()); }
+                }
+            }
+        }
+        HookStatus { installed: HOOK_EVENTS.iter().all(|(e, _)| events.iter().any(|x| x == e)), events, file }
+    }
+    /// exe: lệnh chạy hook (đủ để gọi "<exe> hook sync|flag"). Giữ nguyên mọi hook khác của người dùng.
+    pub fn hook_install(&self, exe: &str) -> R<HookStatus> {
+        if exe.is_empty() { return Err(fail("badArg", "Thiếu đường dẫn lệnh hook")); }
+        let f = self.settings_file();
+        let mut st = json!({});
+        if exists(&f) { st = read_json(&f)?; fs::copy(&f, format!("{}.aisw.bak", f.display()))?; }
+        if !st.is_object() { st = json!({}); }
+        if !st.get("hooks").map(|h| h.is_object()).unwrap_or(false) { st["hooks"] = json!({}); }
+        let cmd_exe = if Regex::new(r#"^"|\s--?\w|^node "#).unwrap().is_match(exe) || !exe.chars().any(|c| c.is_whitespace()) { exe.to_string() } else { format!("\"{exe}\"") };
+        for (ev, mode) in HOOK_EVENTS {
+            let mut arr: Vec<Value> = st["hooks"].get(ev).and_then(|a| a.as_array()).cloned().unwrap_or_default();
+            for g in arr.iter_mut() {
+                let kept: Vec<Value> = g.get("hooks").and_then(|a| a.as_array()).cloned().unwrap_or_default().into_iter().filter(|h| !is_our_hook(h)).collect();
+                g["hooks"] = Value::Array(kept);
+            }
+            arr.retain(|g| g.get("hooks").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false));
+            arr.push(json!({"hooks": [{"type": "command", "timeout": 10, "command": format!("{cmd_exe} hook {mode}")}]}));
+            st["hooks"][ev] = Value::Array(arr);
+        }
+        write_atomic(&f, serde_json::to_string_pretty(&st)?.as_bytes())?;
+        Ok(self.hook_status())
+    }
+    pub fn hook_uninstall(&self) -> R<HookStatus> {
+        let f = self.settings_file();
+        if !exists(&f) { return Ok(self.hook_status()); }
+        let mut st = read_json(&f)?;
+        fs::copy(&f, format!("{}.aisw.bak", f.display()))?;
+        if let Some(hooks) = st.get_mut("hooks").and_then(|h| h.as_object_mut()) {
+            let keys: Vec<String> = hooks.keys().cloned().collect();
+            for ev in keys {
+                let mut arr: Vec<Value> = hooks[&ev].as_array().cloned().unwrap_or_default();
+                for g in arr.iter_mut() {
+                    let kept: Vec<Value> = g.get("hooks").and_then(|a| a.as_array()).cloned().unwrap_or_default().into_iter().filter(|h| !is_our_hook(h)).collect();
+                    g["hooks"] = Value::Array(kept);
+                }
+                arr.retain(|g| g.get("hooks").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false));
+                if arr.is_empty() { hooks.remove(&ev); } else { hooks.insert(ev, Value::Array(arr)); }
+            }
+            if hooks.is_empty() { st.as_object_mut().unwrap().remove("hooks"); }
+        }
+        write_atomic(&f, serde_json::to_string_pretty(&st)?.as_bytes())?;
+        Ok(self.hook_status())
+    }
     pub fn all_ids() -> HashSet<&'static str> { ["claude", "codex", "gemini"].into_iter().collect() }
+}
+
+#[derive(Debug, Clone)]
+pub struct LimitRow {
+    pub name: String,
+    pub at: i64,
+    pub minutes: i64,
+    pub left_minutes: i64,
+}
+#[derive(Debug, Clone)]
+pub struct StaleRow {
+    pub name: String,
+    pub email: String,
+    pub days: i64,
+}
+#[derive(Debug, Clone)]
+pub struct HookStatus {
+    pub installed: bool,
+    pub events: Vec<String>,
+    pub file: String,
+}
+const HOOK_EVENTS: [(&str, &str); 3] = [("SessionStart", "sync"), ("SessionEnd", "sync"), ("StopFailure", "flag")];
+fn is_our_hook(h: &Value) -> bool {
+    use std::sync::OnceLock;
+    static A: OnceLock<Regex> = OnceLock::new();
+    static B: OnceLock<Regex> = OnceLock::new();
+    let c = h.get("command").and_then(|x| x.as_str()).unwrap_or("");
+    A.get_or_init(|| Regex::new(r"\bhook (sync|flag)\s*$").unwrap()).is_match(c) && B.get_or_init(|| Regex::new(r"(?i)aisw|ai[- ]?switch").unwrap()).is_match(c)
+}
+/// Như parseInt(v, 10): số nguyên ở đầu chuỗi (bỏ khoảng trắng đầu, cho phép dấu).
+fn leading_int(v: &str) -> Option<i64> {
+    let t = v.trim_start();
+    let (neg, d) = match t.strip_prefix('-') { Some(r) => (true, r), None => (false, t.strip_prefix('+').unwrap_or(t)) };
+    let digits: String = d.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse::<i64>().ok().map(|n| if neg { -n } else { n })
 }
 
 /// Phân tích ngày giờ dạng RFC 3339 đơn giản (YYYY-MM-DDTHH:MM:SS[.fff]Z) ra mili giây; không hỗ trợ múi giờ khác Z.
@@ -1090,6 +1262,56 @@ mod tests {
         let c = Core::new(h.clone(), HashMap::from([("AI_SWITCH_MANAGED".to_string(), "1".to_string())]));
         for e in [c.use_profile("claude", "x").unwrap_err(), c.save("claude", "x").unwrap_err(), c.sync("claude").unwrap_err()] { assert_eq!(e.code, "macManaged"); }
         assert!(c.current("claude").is_none());
+        let _ = fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn limits_mark_age_list_clear_and_next_account() {
+        let h = tmp("lim");
+        seed(&h, "a", "u1", "a@x.vn", 20); seed(&h, "b", "u2", "b@x.vn", 20); seed(&h, "c", "u3", "c@x.vn", 20);
+        let c = core(&h);
+        assert_eq!(c.limited_age("claude", "a"), None);
+        c.mark_limited("claude", "a").unwrap();
+        assert_eq!(c.limited_age("claude", "a"), Some(0));
+        assert_eq!(c.mark_limited("claude", "..").unwrap_err().code, "badName");
+        let raw = fs::read_to_string(h.join(".claude-profiles/.limits")).unwrap();
+        assert!(raw.starts_with("a\t") && raw.ends_with('\n') && !raw.contains("r-a"));
+        assert_eq!(c.list("claude").unwrap().iter().find(|e| e.name == "a").unwrap().limited, Some(0));
+        assert_eq!(c.next_account("claude", &["b".to_string()]).unwrap().as_deref(), Some("c"));
+        assert_eq!(c.limits_list("claude").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), vec!["a"]);
+        fs::write(h.join(".claude-profiles/.limits"), format!("a\t{}\nb\t{}\nrac\n", now() - 7200, now())).unwrap();   // a đã quá hạn chờ
+        assert_eq!(c.limited_age("claude", "a"), None);
+        assert_eq!(c.limits_list("claude").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), vec!["b"]);
+        c.limits_clear("claude", Some("b")).unwrap();
+        c.limits_clear("claude", None).unwrap();
+        assert!(!h.join(".claude-profiles/.limits").exists());
+        assert_eq!(c.stale_profiles("claude", 30).unwrap().len(), 0);
+        let _ = fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn hook_install_idempotent_keeps_user_hooks_and_uninstall() {
+        let h = tmp("hook");
+        let c = core(&h);
+        let f = h.join(".claude").join("settings.json");
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(&f, json!({"theme": "dark", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}).to_string()).unwrap();
+        assert!(!c.hook_status().installed);
+        c.hook_install("C:/Program Files/AI Switch/aisw.exe").unwrap();
+        let st = c.hook_install("C:/Program Files/AI Switch/aisw.exe").unwrap();
+        assert!(st.installed && st.events.len() == 3);
+        let v: Value = serde_json::from_str(&fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["SessionStart"][0]["hooks"][0]["command"], "echo mine");
+        assert_eq!(v["hooks"]["SessionStart"][1]["hooks"][0]["command"], "\"C:/Program Files/AI Switch/aisw.exe\" hook sync");
+        assert_eq!(v["hooks"]["StopFailure"].as_array().unwrap().len(), 1);
+        assert!(v["hooks"]["StopFailure"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("hook flag"));
+        assert!(h.join(".claude").join("settings.json.aisw.bak").exists());
+        c.hook_uninstall().unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v, json!({"theme": "dark", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}));
+        assert_eq!(c.hook_install("").unwrap_err().code, "badArg");
+        assert!(is_our_hook(&json!({"command": "/Applications/AI Switch.app/Contents/MacOS/AI Switch hook sync"})));
+        assert!(!is_our_hook(&json!({"command": "echo hook sync"})) && !is_our_hook(&json!({"command": "aisw hook sync now"})));
         let _ = fs::remove_dir_all(&h);
     }
 
