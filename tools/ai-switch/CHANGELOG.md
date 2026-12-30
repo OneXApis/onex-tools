@@ -4,6 +4,11 @@
 
 ## Chưa phát hành
 
+## 0.5.1 - 2026-12-30
+
+### Sửa
+- **Màu logo:** hai nhánh ngang của chữ X trước đây là cam 70% độ đục trên nền tối nên ra màu nâu vàng. Nay dùng đúng hai tông cam của logo OneX (`#ff910b` và `#ffb153`), ở cả biểu tượng ứng dụng, logo trong giao diện, khay hệ thống và bộ cài.
+
 ### Thêm
 - Chuẩn bị bản **Tauri cho macOS** (thử nghiệm, chưa dựng trên Mac): bộ biểu tượng `.icns`, cấu hình dmg, `npm run tauri:build` dựng dmg trên macOS, quy trình Codemagic `ai-switch-tauri-mac-verify` (chạy tay), `smoke --tauri`, và phần "Bản Tauri trên macOS" trong `docs/MAC-CHECKLIST.md`. Lõi và CLI đã biên dịch thử cho `aarch64` và `x86_64-apple-darwin` từ Windows (qua); crate ứng dụng không kiểm tra chéo được nên cần Mac thật.
 
