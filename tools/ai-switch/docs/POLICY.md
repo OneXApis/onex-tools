@@ -13,10 +13,13 @@
 - AI Switch **không gọi API của nhà cung cấp**. Đăng nhập, kiểm tra thật ("hi") và mở công cụ đều do chính CLI chính thức làm.
 - Mỗi tài khoản phải do chính người dùng đăng nhập bằng gói hợp lệ của họ; công cụ không tạo, mua, thuê hay chia sẻ tài khoản.
 
-## Quyết định cần người có thẩm quyền
-1. **Chế độ chép file với Claude trên Windows/Linux**: có phải "lưu thông tin đăng nhập" theo mục trên không? Cách nghiêm hơn là đưa chế độ thư mục riêng thành mặc định cho mọi hệ điều hành (an toàn hơn về điều khoản, đổi lại bấm chuyển không còn đổi tài khoản chính, mà mở CLI theo từng tài khoản). Đã có sẵn và có test; chỉ cần đặt `AI_SWITCH_MANAGED=1`.
-2. **Gemini**: giữ chép file (vùng xám) hay chỉ cho phép khi công ty chấp nhận rủi ro. Quản trị viên có thể tắt Gemini qua `policy.json` (`disableProviders: ["gemini"]`).
-3. **Codex**: có làm chế độ thư mục riêng (không chép token) cho nhất quán với Claude hay không.
+## Quyết định đã chốt (30/12/2026, chủ dự án)
+Ưu tiên **tiện cho người dùng**, giữ nguyên hành vi hiện tại:
+1. **Claude:** Windows/Linux giữ chế độ chép file (bấm là chuyển ngay); macOS giữ chế độ thư mục riêng. Ai muốn nghiêm hơn về điều khoản đặt `AI_SWITCH_MANAGED=1`.
+2. **Gemini:** giữ chép file, vẫn bật. Quản trị viên công ty muốn tắt thì dùng `policy.json` (`disableProviders: ["gemini"]`).
+3. **Codex:** giữ như hiện tại, chưa làm chế độ thư mục riêng.
+
+Rủi ro còn lại (Anthropic không cho bên thứ ba lưu thông tin đăng nhập; Google cấm dùng OAuth của Gemini CLI trong phần mềm bên thứ ba) do chủ dự án chấp nhận khi chọn hướng này. Nếu có nhà cung cấp cảnh báo hay đình chỉ tài khoản, quay lại mục này và đổi mặc định.
 
 ## Hạn đăng nhập từng nhà cung cấp (AI Switch đọc được gì)
 - **Claude:** hạn thật (`loginExpiresAt`), báo trước khi hết.
