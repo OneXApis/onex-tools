@@ -139,7 +139,7 @@ function fillSettings() {
 }
 $('setSave').addEventListener('click', async e => {
   const r = await run(window.api.settingsSet({ updateCheck: $('setUpdate').checked, tray: $('setTray').checked, notify: $('setNotify').checked }), t('toast.setSaved'), e.currentTarget);
-  if (r) { settings = r; checkForUpdate(); }
+  if (r) { settings = r; checkForUpdate(); $('dlgSet').close(); }   // lưu xong thì đóng hộp thoại; thông báo "Đã lưu cài đặt" vẫn hiện, tiêu điểm trả về nút Cài đặt
 });
 let hookOn = false;
 async function fillAuto() {

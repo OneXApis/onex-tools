@@ -328,7 +328,7 @@ F.update = async () => {
   await waitList();
   ok('mặc định không có banner bản mới (tuỳ chọn tắt)', !T('bản mới', 'new version').test(q('#banners').textContent));
   q('#btnSettings').click(); await until(() => q('#dlgSet').open);
-  q('#setUpdate').checked = true; q('#setSave').click(); await until(() => T('Đã lưu cài đặt', 'Settings saved').test(toastText())); q('#setClose').click(); await S(200);
+  q('#setUpdate').checked = true; q('#setSave').click(); await until(() => T('Đã lưu cài đặt', 'Settings saved').test(toastText())); ok('lưu cài đặt xong thì hộp thoại tự đóng và thông báo vẫn hiện', !!(await until(() => !q('#dlgSet').open)) && T('Đã lưu cài đặt', 'Settings saved').test(toastText()), toastText()); q('#setClose').click(); await S(200);
   ok('bật báo bản mới: banner hiện đúng phiên bản mới nhất của AI Switch (bỏ thẻ công cụ khác)', !!(await until(() => /9\.9\.9/.test(q('#banners').textContent) && !/99\.0\.0/.test(q('#banners').textContent))), q('#banners').textContent.slice(0, 80));
   ok('nút Xem bản mới bấm được', clickBtn('#banners', T('Xem bản mới', 'View release')));
   await S(400);
