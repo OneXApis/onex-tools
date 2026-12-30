@@ -40,7 +40,7 @@ try {
   const t0 = Date.now();
   const r = spawnSync(exe, [], {
     timeout: 45000, windowsHide: true,
-    env: { ...process.env, AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_THEME: 'dark', AI_SWITCH_W: '1000', AI_SWITCH_H: '700', AI_SWITCH_EVAL: probe },
+    env: { ...process.env, AI_SWITCH_MANAGED: '0', AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_THEME: 'dark', AI_SWITCH_W: '1000', AI_SWITCH_H: '700', AI_SWITCH_EVAL: probe },
   });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (r.error) { fail(`không chạy được / quá thời gian (${r.error.code || r.error.message}). Nếu quá thời gian, nhiều khả năng ứng dụng chết ngay khi mở (thiếu file trong gói?)`); return; }

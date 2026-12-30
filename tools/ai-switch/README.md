@@ -14,7 +14,7 @@
 |---|---|---|
 | **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.6.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/AI-Switch-Setup-0.6.0-x64.exe)** | khoảng 2,3 MB |
 | **Dòng lệnh `aisw` (Windows)** — chạy được không cần Node, dùng cho `aisw claude`, hook, script | **[aisw-0.6.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/aisw-0.6.0-x64.exe)** | khoảng 1,5 MB |
-| macOS | Chưa có bản cài sẵn (đang chờ dựng trên máy Mac) | — |
+| **macOS (Apple Silicon, thử nghiệm, chưa ký)** | **[AI-Switch-0.6.0-arm64.dmg](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/AI-Switch-0.6.0-arm64.dmg)** (mở: chuột phải → Mở; chưa ai thử tay trên Mac, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md)). Mac Intel chưa có bản | khoảng 3,2 MB |
 
 Tải xong chạy file, bấm **Next** là xong (không cần quyền quản trị). Lần đầu Windows hiện *"Windows đã bảo vệ PC của bạn"* vì bản này chưa ký số: bấm **Thông tin thêm → Vẫn chạy**. Mọi bản cũ nằm ở [trang Releases](https://github.com/OneXApis/onex-tools/releases).
 

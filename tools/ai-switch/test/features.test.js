@@ -17,7 +17,7 @@ function seed(home, name, id, email, days = 20) {
 }
 
 test('nhãn, ghi chú, ghim, thư mục mặc định: lưu, kiểm tra giới hạn, xoá bằng chuỗi rỗng, theo profile khi đổi tên', () => {
-  const home = mk('aisw-f1-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn');
+  const home = mk('aisw-f1-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }); seed(home, 'a', 'u1', 'a@x.vn');
   const dir = mk('aisw-f1d-');
   core.setAppMeta('claude', 'a', { label: ' Công ty ', note: 'dùng cho khách A', pinned: true, dir });
   let e = core.list('claude')[0];
@@ -34,7 +34,7 @@ test('nhãn, ghi chú, ghim, thư mục mặc định: lưu, kiểm tra giới h
 });
 
 test('dùng lần cuối: ghi khi chuyển tài khoản; file meta hỏng không làm hỏng danh sách', () => {
-  const home = mk('aisw-f2-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
+  const home = mk('aisw-f2-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
   assert.strictEqual(core.list('claude').find(x => x.name === 'a').lastUsed, null);
   core.use('claude', 'a');
   const t = core.list('claude').find(x => x.name === 'a').lastUsed; assert.ok(t > 1e9);
@@ -43,7 +43,7 @@ test('dùng lần cuối: ghi khi chuyển tài khoản; file meta hỏng không
 });
 
 test('xoá có thể hoàn tác: vào thùng rác, khôi phục đúng tên, không đè profile trùng tên, quá hạn thì bị dọn', () => {
-  const home = mk('aisw-f3-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
+  const home = mk('aisw-f3-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
   core.setAppMeta('claude', 'a', { label: 'giữ nhãn' });
   core.remove('claude', 'a');
   assert.deepStrictEqual(core.list('claude').map(x => x.name), ['b']);
@@ -65,7 +65,7 @@ test('xoá có thể hoàn tác: vào thùng rác, khôi phục đúng tên, kh�
 });
 
 test('dọn bản trùng cũng vào thùng rác (hoàn tác được)', () => {
-  const home = mk('aisw-f4-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'a2', 'u1', 'a@x.vn');
+  const home = mk('aisw-f4-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'a2', 'u1', 'a@x.vn');
   const r = core.dedupe('claude'); assert.strictEqual(r.removed.length, 1);
   assert.strictEqual(core.trashList('claude').length, 1);
 });
@@ -131,7 +131,7 @@ test('mở terminal ở thư mục chọn: macOS thêm cd, từ chối ký tự 
 });
 
 test('đổi tên: trả về tên mới (để giao diện làm mới), từ chối tên trùng/không hợp lệ/không tồn tại, giữ nhãn và thùng rác độc lập', () => {
-  const home = mk('aisw-rn-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
+  const home = mk('aisw-rn-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
   core.setAppMeta('claude', 'a', { label: 'Giữ', pinned: true });
   assert.deepStrictEqual(core.rename('claude', 'a', 'a2'), { name: 'a2' });
   assert.deepStrictEqual(core.rename('claude', 'a2', 'a3'), { name: 'a3' });   // đổi tên liên tiếp
@@ -145,7 +145,7 @@ test('đổi tên: trả về tên mới (để giao diện làm mới), từ ch
 });
 
 test('thùng rác: hai lần xoá cùng tên liên tiếp (cùng mili giây) không đè nhau; khôi phục lấy bản MỚI NHẤT', () => {
-  const home = mk('aisw-tr2-'), core = makeCore(home, {}), realNow = Date.now;
+  const home = mk('aisw-tr2-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }), realNow = Date.now;
   try {
     Date.now = () => 1800000000000;   // cố ý cùng một mili giây
     seed(home, 'a', 'u1', 'cu@x.vn'); core.setAppMeta('claude', 'a', { label: 'bản cũ' }); core.remove('claude', 'a');
@@ -157,7 +157,7 @@ test('thùng rác: hai lần xoá cùng tên liên tiếp (cùng mili giây) kh�
 });
 
 test('token xoay trong thư mục riêng (side/) được chép ngược về profile; bản cũ/hỏng/không có refresh token thì không', () => {
-  const home = mk('aisw-sd-'), core = makeCore(home, {}); seed(home, 'a', 'u1', 'a@x.vn');
+  const home = mk('aisw-sd-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' }); seed(home, 'a', 'u1', 'a@x.vn');
   const pd = path.join(home, '.claude-profiles', 'a'), sf = path.join(pd, 'side', '.credentials.json'), pf = path.join(pd, 'credentials.json');
   const cred = rt => JSON.stringify({ claudeAiOauth: { accessToken: 'x', refreshToken: rt, expiresAt: 1, refreshTokenExpiresAt: Date.now() + 27 * 864e5 } });
   const setTime = (f, secs) => { const t = new Date(Date.now() + secs * 1000); fs.utimesSync(f, t, t); };

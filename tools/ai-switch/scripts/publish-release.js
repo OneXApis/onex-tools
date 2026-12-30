@@ -75,10 +75,11 @@ if (require.main === module) {
     const m = /^ai-switch-v(\d+\.\d+\.\d+)$/.exec(tag);
     if (!m) { console.error('Thiếu hoặc sai thẻ (cần ai-switch-vX.Y.Z), không đưa lên Releases.'); process.exitCode = 1; return; }
     const dirArg = process.argv.indexOf('--dir'), dir = dirArg > 0 ? process.argv[dirArg + 1] : 'dist';   // dist = bản Electron, dist-tauri = bản Tauri
-    const files = collectFiles(path.join(root, dir));
+    const files = collectFiles(path.resolve(root, dir));   // chấp nhận cả đường dẫn tuyệt đối (vd. bản dựng macOS tải từ CI)
     if (!files.length) { console.error('Không có file cài trong ' + dir + '/ để đưa lên.'); process.exitCode = 1; return; }
     const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-    const osName = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform] || process.platform;
+    const osArg = process.argv.indexOf('--os');   // đưa file dựng ở máy khác lên: --os macos để không ghi đè SHA256SUMS của hệ điều hành này
+    const osName = osArg > 0 && /^(windows|macos|linux)$/.test(process.argv[osArg + 1] || '') ? process.argv[osArg + 1] : ({ win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform] || process.platform);
     const sumsFile = { name: `SHA256SUMS-${osName}.txt`, data: Buffer.from(files.map(f => `${f.sha256}  ${f.name}`).join('\n') + '\n'), sha256: '' };
     const repo = process.env.CM_REPO_SLUG || 'OneXApis/onex-tools';
     try {
