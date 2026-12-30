@@ -4,6 +4,19 @@
 
 ## Chưa phát hành
 
+## 0.6.0 - 2026-12-30
+
+### Thêm
+- **Tự chuyển khi hết limit (thay `cswitch`/`cc`)**: `aisw claude [tên]` chạy Claude Code có giám sát; khi hook báo `rate_limit` thì đợi 3 giây, tắt Claude, ghi nhớ tài khoản vừa hết limit (mặc định 60 phút, `AISW_COOLDOWN_MIN`), chuyển sang tài khoản kế tiếp và mở lại với `--continue`. Không còn lựa chọn thì dừng với mã 5.
+- `aisw hook install|uninstall|status`: gắn/gỡ hook vào `settings.json` của Claude Code (tự lưu token khi mở/đóng phiên, báo hết limit); giữ nguyên hook khác, lưu `settings.json.aisw.bak`. Ứng dụng tự xử lý `hook sync|flag` không cần cửa sổ.
+- `aisw limits [--clear [tên]]` và `aisw prune [--days N] [--yes]` (liệt kê profile lâu chưa đồng bộ, hỏi từng cái, xoá vào thùng rác 30 phút).
+- **Giao diện:** nhãn "Hết limit" trên tài khoản, thanh gợi ý chuyển sang tài khoản kế tiếp, mục đánh dấu/bỏ đánh dấu hết limit trong menu, nút Gắn/Gỡ hook ở Cài đặt.
+- Bản phát hành Windows kèm `aisw-<phiên bản>-x64.exe` (dòng lệnh Rust, một file, không cần Node).
+
+### Giới hạn
+- Failover mới kiểm chứng với `claude` giả; chưa kiểm chứng với limit theo gói thật của Anthropic. Hook không có `aisw claude` giám sát chỉ đánh dấu và gợi ý, không tự chuyển.
+- Trên macOS (thư mục riêng từng tài khoản) `--continue` sau khi chuyển không nối được cuộc trò chuyện cũ. Chưa chạy trên Mac thật.
+
 ## 0.5.1 - 2026-12-30
 
 ### Sửa

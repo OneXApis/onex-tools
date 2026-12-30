@@ -220,7 +220,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       let health = identityHealth(readIdentity(d));
       const ck = readCheck(d), ckOk = ck && now() - ck.at < 24 * 3600 && ck.at >= (ident.at || 0) - 3600;
       if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
-      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true });
+      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge("claude", e.name) });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }

@@ -1,7 +1,7 @@
 Register-ArgumentCompleter -Native -CommandName aisw -ScriptBlock {
   param($word, $ast, $pos)
   $t = $ast.ToString().Trim() -split '\s+'
-  if ($t.Count -le 2 -and $ast.ToString() -notmatch '\s$') { 'list current use run save sync login rename rm trash restore health doctor completions'.Split(' ') | Where-Object { $_ -like "$word*" } }
+  if ($t.Count -le 2 -and $ast.ToString() -notmatch '\s$') { 'list current use run claude limits hook prune save sync login rename rm trash restore health doctor completions'.Split(' ') | Where-Object { $_ -like "$word*" } }
   elseif ($t[1] -in 'use','run','save','rename','rm','health') { (aisw list --names 2>$null) -split "`n" | Where-Object { $_ -like "$word*" } }
   elseif ($t[1] -eq 'completions') { 'bash','zsh','fish','powershell' | Where-Object { $_ -like "$word*" } }
 }
