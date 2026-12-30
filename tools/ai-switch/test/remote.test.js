@@ -10,7 +10,7 @@ const { makeRemote, extractUrl, isAllowedLoginUrl, validCode } = require('../rem
 
 const FAKE = path.join(__dirname, 'fake-claude-remote.js');
 const setup = (mode = 'ok', extraEnv = {}) => {
-  const home = mk('aisw-r-'), core = makeCore(home, {});
+  const home = mk('aisw-r-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' });
   const remote = makeRemote({ core, env: { ...process.env, FAKE_MODE: mode, ANTHROPIC_API_KEY: 'sk-secret', CLAUDE_CODE_OAUTH_TOKEN: 'tok', ...extraEnv }, urlTimeoutMs: 5000, launch: (_argv, { env }) => spawn(process.execPath, [FAKE], { env, stdio: ['pipe', 'pipe', 'pipe'] }) });
   return { home, core, remote };
 };
@@ -65,7 +65,7 @@ test('đăng nhập từ xa: huỷ dừng tiến trình CLI; mã cho phiên khô
 });
 
 test('đăng nhập từ xa: phiên hết hạn tự dọn (tiến trình và thư mục tạm)', async () => {
-  const home = mk('aisw-r2-'), core = makeCore(home, {});
+  const home = mk('aisw-r2-'), core = makeCore(home, { AI_SWITCH_MANAGED: '0' });
   const remote = makeRemote({ core, env: { ...process.env, FAKE_MODE: 'ok' }, lifeMs: 2500,   // đủ dài để khởi động tiến trình giả kịp trên máy bận, đủ ngắn để test không lâu
      launch: (_a, { env }) => spawn(process.execPath, [FAKE], { env, stdio: ['pipe', 'pipe', 'pipe'] }) });
   const { id } = await remote.start('claude', {});

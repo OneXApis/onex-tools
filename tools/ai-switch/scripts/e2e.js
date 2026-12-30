@@ -121,7 +121,7 @@ for (const [name, sc] of Object.entries(SCEN)) {
     seed(home, sc.seed || {});
     const shot = path.join(home, 'out.png');
     const src = '(function(){' + flowsSrc.replace("'__FLOW__'", JSON.stringify(name)) + '})()';
-    const env = { ...process.env, AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_W: '1000', AI_SWITCH_H: '760', AI_SWITCH_EVAL: src, ...(typeof sc.env === 'function' ? sc.env(home) : sc.env) };
+    const env = { ...process.env, AI_SWITCH_MANAGED: '0', AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_W: '1000', AI_SWITCH_H: '760', AI_SWITCH_EVAL: src, ...(typeof sc.env === 'function' ? sc.env(home) : sc.env) };
     delete env.ELECTRON_RUN_AS_NODE;
     for (const k of Object.keys(env)) if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH)/.test(k)) delete env[k];
     // Chạy tối đa 2 lần: lần đầu sau khi dựng có thể chậm vì quét virus, hoặc máy đang bận. Lỗi chuẩn của ứng dụng được ghi để chẩn đoán.

@@ -13,7 +13,7 @@ const DAY = 864e5;
 const w = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof o === 'string' ? o : JSON.stringify(o)); };
 const r = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const cred = (refresh, expiresInMs) => ({ claudeAiOauth: { accessToken: 'ACCESS_SECRET', refreshToken: refresh, expiresAt: Date.now() - 1000, ...(expiresInMs == null ? {} : { refreshTokenExpiresAt: Date.now() + expiresInMs }) } });
-const setup = () => { const home = tmp.mk('aisw-h-'); return { home, core: makeCore(home, {}) }; };
+const setup = () => { const home = tmp.mk('aisw-h-'); return { home, core: makeCore(home, { AI_SWITCH_MANAGED: '0' }) }; };
 // Đăng nhập tài khoản "đang dùng" trên máy giả.
 const login = (home, uuid, email, c) => { w(path.join(home, '.claude', '.credentials.json'), c); w(path.join(home, '.claude.json'), { oauthAccount: { accountUuid: uuid, emailAddress: email } }); };
 const tmpDirs = () => fs.readdirSync(os.tmpdir()).filter(n => /^aisw-(chk|cwd)-/.test(n)).sort();

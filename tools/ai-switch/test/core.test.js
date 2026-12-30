@@ -13,7 +13,7 @@ const jwt = email => 'h.' + Buffer.from(JSON.stringify({ email, 'https://api.ope
 
 function setup() {
   const home = tmp.mk('aisw-');
-  return { home, core: makeCore(home, {}) };
+  return { home, core: makeCore(home, { AI_SWITCH_MANAGED: '0' }) };
 }
 const loginClaude = (home, uuid, email, tok) => {
   w(path.join(home, '.claude', '.credentials.json'), { tok });
