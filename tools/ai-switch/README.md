@@ -8,6 +8,15 @@
 >
 > **Tài liệu bàn giao đầy đủ (kiến trúc, đóng gói, giới hạn, checklist thử): [docs/HANDOVER.md](docs/HANDOVER.md).**
 
+## Tải về
+
+| Hệ điều hành | Bấm để tải | Dung lượng |
+|---|---|---|
+| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.5.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.5.0/AI-Switch-Setup-0.5.0-x64.exe)** | khoảng 2,3 MB |
+| macOS | Chưa có bản cài sẵn (đang chờ dựng trên máy Mac) | — |
+
+Tải xong chạy file, bấm **Next** là xong (không cần quyền quản trị). Lần đầu Windows hiện *"Windows đã bảo vệ PC của bạn"* vì bản này chưa ký số: bấm **Thông tin thêm → Vẫn chạy**. Mọi bản cũ nằm ở [trang Releases](https://github.com/OneXApis/onex-tools/releases).
+
 ## Tính năng chính
 - Lưu và chuyển nhiều tài khoản Claude Code (cả Codex, Gemini), mở công cụ dòng lệnh bằng đúng tài khoản, ở thư mục làm việc chọn trước.
 - Cho biết tài khoản nào hết hạn hoặc sắp hết hạn, kiểm tra thật bằng một prompt ngắn, nhắc trước khi hết hạn.

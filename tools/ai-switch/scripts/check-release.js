@@ -27,7 +27,12 @@ function checkVersions({ version, cargoToml, tauriConf }) {
   return errors;
 }
 
-module.exports = { check, checkVersions };
+function checkDownloadLinks({ version, readme }) {
+  const want = `ai-switch-v${version}/AI-Switch-Setup-${version}-x64.exe`;
+  return (readme || '').includes(want) ? [] : [`README.md: thiếu liên kết tải trực tiếp ${want}`];
+}
+
+module.exports = { check, checkVersions, checkDownloadLinks };
 
 if (require.main === module) {
   const root = path.join(__dirname, '..');
@@ -35,7 +40,7 @@ if (require.main === module) {
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const tag = process.argv[2] || process.env.CM_TAG || '';
   const rd = f => { try { return fs.readFileSync(path.join(root, 'rust', f), 'utf8'); } catch { return ''; } };
-  const errors = [...check({ version: pkg.version, tag, changelog }), ...checkVersions({ version: pkg.version, cargoToml: rd('Cargo.toml'), tauriConf: rd('app/tauri.conf.json') })];
+  const errors = [...check({ version: pkg.version, tag, changelog }), ...checkVersions({ version: pkg.version, cargoToml: rd('Cargo.toml'), tauriConf: rd('app/tauri.conf.json') }), ...checkDownloadLinks({ version: pkg.version, readme: fs.readFileSync(path.join(root, 'README.md'), 'utf8') })];
   if (errors.length) { console.error('Kiểm tra phát hành thất bại:\n- ' + errors.join('\n- ')); process.exit(1); }
   console.log(`Kiểm tra phát hành đạt: phiên bản ${pkg.version}${tag ? ', thẻ ' + tag : ' (không có thẻ, chỉ kiểm tra CHANGELOG)'}`);
 }
