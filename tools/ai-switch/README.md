@@ -14,7 +14,7 @@
 |---|---|---|
 | **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.6.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/AI-Switch-Setup-0.6.0-x64.exe)** | khoảng 2,3 MB |
 | **Dòng lệnh `aisw` (Windows)** — chạy được không cần Node, dùng cho `aisw claude`, hook, script | **[aisw-0.6.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/aisw-0.6.0-x64.exe)** | khoảng 1,5 MB |
-| **macOS (Apple Silicon, thử nghiệm, chưa ký)** | **[AI-Switch-0.6.0-arm64.dmg](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/AI-Switch-0.6.0-arm64.dmg)** (mở: chuột phải → Mở; chưa ai thử tay trên Mac, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md)). Mac Intel chưa có bản | khoảng 3,2 MB |
+| **macOS (Apple Silicon, thử nghiệm, chưa ký)** | **[AI-Switch-0.6.0-arm64.dmg](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.0/AI-Switch-0.6.0-arm64.dmg)** (mở: System Settings → Privacy & Security → Open Anyway, hoặc `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`; chưa ai thử tay trên Mac, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md)). Mac Intel chưa có bản | khoảng 3,2 MB |
 
 Tải xong chạy file, bấm **Next** là xong (không cần quyền quản trị). Lần đầu Windows hiện *"Windows đã bảo vệ PC của bạn"* vì bản này chưa ký số: bấm **Thông tin thêm → Vẫn chạy**. Mọi bản cũ nằm ở [trang Releases](https://github.com/OneXApis/onex-tools/releases).
 
@@ -37,7 +37,7 @@ Tải xong chạy file, bấm **Next** là xong (không cần quyền quản tr�
 | Linux | — | Chưa hỗ trợ |
 
 3. **Windows:** chạy file `.exe`, chọn thư mục cài (không cần quyền quản trị). Lần đầu Windows có thể hiện *"Windows đã bảo vệ PC của bạn"* vì bản này **chưa ký số**: bấm **Thông tin thêm → Vẫn chạy**.
-4. **macOS (khi có bản dựng):** mở `.dmg`, kéo **AI Switch** vào **Applications**. Lần đầu macOS có thể chặn vì chưa ký/notarize: chuột phải → **Mở**, hoặc chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`. Lưu ý Claude Code trên macOS lưu token trong Keychain nên **chưa được hỗ trợ**; phần còn lại chưa thử trên Mac.
+4. **macOS (khi có bản dựng):** mở `.dmg`, kéo **AI Switch** vào **Applications**. Lần đầu macOS chặn vì chưa ký/notarize: mở app một lần (sẽ bị chặn), vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway** rồi xác nhận (macOS 15 trở lên không còn cách chuột phải → Mở); hoặc chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"` trong Terminal. Claude Code trên macOS lưu token trong Keychain nên ứng dụng dùng chế độ thư mục riêng cho từng tài khoản (thêm tài khoản bằng nút Đăng nhập, không có nút Chuyển sang); chưa ai thử tay trên Mac.
 5. **Kiểm tra file tải về:** mỗi bản phát hành kèm `SHA256SUMS-windows.txt` và `SHA256SUMS-macos.txt` (mỗi hệ điều hành một file). Windows: `Get-FileHash .\AI-Switch-Setup-<phiên bản>.exe -Algorithm SHA256`; macOS/Linux: `shasum -a 256 <file>`. Hai giá trị phải trùng nhau.
 
 > Bản dựng sẵn **chưa ký số**. Chỉ tải từ trang Releases chính thức của repo này, không tải từ nguồn khác.
