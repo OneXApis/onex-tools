@@ -27,7 +27,7 @@ function buildNotes({ version, changelog }) {
     '',
     '## Cài đặt',
     '- **Windows:** tải `AI-Switch-Setup-*.exe`, chạy. Nếu hiện "Windows đã bảo vệ PC của bạn": **Thông tin thêm → Vẫn chạy**.',
-    '- **macOS:** tải `.dmg` (nếu có), kéo vào Applications; lần đầu chuột phải → **Mở**.',
+    '- **macOS:** tải `.dmg` (nếu có), kéo vào Applications; lần đầu macOS chặn: System Settings → Privacy & Security → **Open Anyway** (macOS 15 trở lên), hoặc `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`.',
     '- Hướng dẫn dùng: `tools/ai-switch/docs/GUIDE.md`.',
     '',
     '> Bản dựng sẵn **chưa ký số**. Chỉ tải từ trang này. SHA256 của từng file nằm ở `SHA256SUMS-windows.txt` / `SHA256SUMS-macos.txt` (mỗi hệ điều hành một file, không ghi đè nhau).',

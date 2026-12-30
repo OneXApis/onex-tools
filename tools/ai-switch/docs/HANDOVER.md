@@ -135,7 +135,7 @@ npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (C
 ```
 
 - **Mỗi hệ điều hành phải tự đóng gói trên chính nó** (macOS không build được trên Windows). Hiện CI GitHub-hosted của tổ chức không chạy được (hết quota), nên đóng gói thủ công trên máy Windows và máy Mac.
-- **Chưa ký số** cả hai bản: Windows hiện SmartScreen ("Windows đã bảo vệ PC của bạn" → Thông tin thêm → Vẫn chạy); macOS Gatekeeper chặn ("không thể xác minh nhà phát triển"): chuột phải vào app → Mở, hoặc `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`. Muốn hết cảnh báo cần chứng chỉ ký (Windows code signing, Apple Developer ID + notarize), chưa có.
+- **Chưa ký số** cả hai bản: Windows hiện SmartScreen ("Windows đã bảo vệ PC của bạn" → Thông tin thêm → Vẫn chạy); macOS Gatekeeper chặn ("không thể xác minh nhà phát triển"): mở app một lần (sẽ bị chặn), vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway** rồi xác nhận (macOS 15 trở lên không còn cách chuột phải → Mở); hoặc chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"` trong Terminal. Muốn hết cảnh báo cần chứng chỉ ký (Windows code signing, Apple Developer ID + notarize), chưa có.
 - Kiểm thử giao diện bằng ảnh chụp (chỉ dùng khi phát triển): `AI_SWITCH_HOME=<thư mục giả>` đổi thư mục người dùng (và `userData`), `AI_SWITCH_SHOT=<file.png>` chụp rồi thoát, `AI_SWITCH_THEME=dark|light`, `AI_SWITCH_W/H`, `AI_SWITCH_EVAL=<js>`, `AI_SWITCH_NO_TERMINAL=1`, `AI_SWITCH_CLAUDE_BIN` + `AI_SWITCH_CLAUDE_BASEARGS` (JSON, ví dụ `["đường dẫn/fake-claude.js"]`; trỏ health check vào Claude giả, ví dụ `node` + `test/fake-claude.js`), `AI_SWITCH_FAKE_LOGIN=<email>` (chỉ có tác dụng khi có `AI_SWITCH_HOME`). **Không đổi `USERPROFILE`**: Chromium crash.
 
 ## 6. Mở rộng
