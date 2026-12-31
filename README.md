@@ -4,7 +4,7 @@ Các công cụ nhỏ của team OneX, mở cho mọi người dùng (giấy ph�
 
 | Tool | Mô tả |
 |------|-------|
-| [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop cho Windows và macOS: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, xem mức đã dùng và giờ reset, báo tài khoản cần đăng nhập lại. **Tải: [Windows](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-Setup-0.7.2-x64.exe) · [macOS chip Apple](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-0.7.2-arm64.zip)** |
+| [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop cho Windows, macOS và Linux: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, xem mức đã dùng và giờ reset, báo tài khoản cần đăng nhập lại. **Tải: [Windows](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-Setup-0.7.3-x64.exe) · [macOS](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-universal.zip) · [Ubuntu/Debian](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.deb) · [Linux khác](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.AppImage)** |
 
 Quy ước: tool không chứa secret, không đụng vào repo sản phẩm, có README riêng. Tool mới theo [chuẩn xây dựng tool](docs/TOOL-STANDARD.md) (kiến trúc lõi + CLI + GUI, kiểm thử, phát hành, đa nền tảng).
 
@@ -15,5 +15,3 @@ Bấm link trong bảng trên, hoặc vào trang **[Releases](https://github.com
 ## Dùng AI Switch với Claude
 
 Mở Claude Code trong thư mục repo và nói: **"cài ai-switch"**. Claude đọc `CLAUDE.md` và `tools/ai-switch/README.md`, rồi cài từng bước (bản cài hoặc dòng lệnh `aisw`, gắn hook tự lưu token), hỏi bạn ở những chỗ cần quyết định. Bước đăng nhập tài khoản vẫn là bạn tự làm trên trình duyệt.
-
-Chưa có bản dựng sẵn cho Linux và Mac Intel: chạy `aisw` từ mã nguồn bằng Node 20+ (`node tools/ai-switch/bin/aisw.js <lệnh>`).
