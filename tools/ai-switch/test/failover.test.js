@@ -99,3 +99,14 @@ test('prune: chỉ liệt kê profile quá hạn; --yes xoá vào thùng rác (k
   assert.ok(!fs.existsSync(path.join(home, '.claude-profiles', 'cu')) && fs.existsSync(path.join(home, '.claude-profiles', 'moi')));
   assert.strictEqual(aisw(home, ['trash', '--json']).json.trash.length, 1);
 });
+
+test('hook: đường dẫn Windows có dấu \\ được đổi thành / (Claude Code chạy hook qua bash, dấu \\ bị nuốt)', () => {
+  const home = mk('aisw-f7-');
+  aisw(home, ['hook', 'install', '--exe', 'C:\\Users\\x\\bin\\aisw.exe']);
+  const st = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.strictEqual(st.hooks.SessionStart[0].hooks[0].command, 'C:/Users/x/bin/aisw.exe hook sync');
+  assert.strictEqual(st.hooks.StopFailure[0].hooks[0].command, 'C:/Users/x/bin/aisw.exe hook flag');
+  aisw(home, ['hook', 'install', '--exe', 'C:\\Program Files\\AI Switch\\aisw.exe']);   // chạy lại: thay, không nhân đôi
+  const s2 = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.deepStrictEqual(s2.hooks.SessionStart.map(g => g.hooks[0].command), ['"C:/Program Files/AI Switch/aisw.exe" hook sync']);
+});

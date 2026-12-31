@@ -971,6 +971,8 @@ impl Core {
         }
         let res = match &resolved { Some(r) => run_cli(r, &args, &run_env, &cwd, timeout_ms), None => crate::health::RunResult { error: Some("ENOENT".into()), ..Default::default() } };
         let (state, reason) = H::classify_check(&res);
+        // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
+        if state == "limited" { let _ = self.mark_limited(p, name); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
         if managed { let _ = self.refresh_identity(name); }
         else if !active && tmp.is_some() && state != "relogin" {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
             let nc = tmp.as_ref().unwrap().join(".credentials.json");
@@ -1088,7 +1090,10 @@ impl Core {
         if exists(&f) { st = read_json(&f)?; fs::copy(&f, format!("{}.aisw.bak", f.display()))?; }
         if !st.is_object() { st = json!({}); }
         if !st.get("hooks").map(|h| h.is_object()).unwrap_or(false) { st["hooks"] = json!({}); }
-        let cmd_exe = if Regex::new(r#"^"|\s--?\w|^node "#).unwrap().is_match(exe) || !exe.chars().any(|c| c.is_whitespace()) { exe.to_string() } else { format!("\"{exe}\"") };
+        // Claude Code chạy lệnh hook qua bash (cả trên Windows): dấu \ trong đường dẫn bị nuốt (C:\Users\x -> C:Usersx). Luôn dùng dấu / cho phần đường dẫn.
+        let already = Regex::new(r#"^"|\s--?\w|^node "#).unwrap().is_match(exe);
+        let exe_n = if already { exe.to_string() } else { exe.replace('\\', "/") };
+        let cmd_exe = if already || !exe_n.chars().any(|c| c.is_whitespace()) { exe_n.clone() } else { format!("\"{exe_n}\"") };
         for (ev, mode) in HOOK_EVENTS {
             let mut arr: Vec<Value> = st["hooks"].get(ev).and_then(|a| a.as_array()).cloned().unwrap_or_default();
             for g in arr.iter_mut() {
