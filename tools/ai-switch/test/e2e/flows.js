@@ -273,16 +273,25 @@ F.usage = async () => {
   ok('hiện 49% và giờ reset', /49%/.test(u('cong-ty').textContent) && T('reset sau', 'resets in').test(u('cong-ty').textContent), u('cong-ty').textContent);
   ok('trên 95% có màu cảnh báo đỏ', !!u('ca-nhan').querySelector('.ubar.bad'));
   ok('thanh có vai trò meter và giá trị cho trình đọc màn hình', u('cong-ty').querySelector('[role=meter][aria-valuenow="49"]') && /cong-ty/.test(u('cong-ty').querySelector('[role=meter]').getAttribute('aria-label')));
-  ok('tài khoản chưa có số liệu thì không hiện gì', !u('them-1').textContent);
+  ok('dự báo lúc hết limit của tài khoản đang dùng', T('Nhịp này thì hết khoảng \\d+ giờ', 'At this pace it runs out around').test(u('cong-ty').textContent), u('cong-ty').textContent);
+  ok('khung đã reset hiện 0%', /0%/.test(u('them-1').textContent) && T('đã reset lúc', 'reset at').test(u('them-1').textContent), u('them-1').textContent);
+  ok('limit tuần sắp reset mà còn dư: nhãn Nên dùng trước', T('Nên dùng trước', 'Use first').test(row('them-1').textContent) && !T('Nên dùng trước', 'Use first').test(row('ca-nhan').textContent));
+  ok('tài khoản chưa có số liệu thì không hiện gì', !u('sap-het').textContent);
   ok('không tràn ngang', document.documentElement.scrollWidth <= innerWidth);
   await window.api.limitSet('claude', 'cong-ty', true);
   ok('hết limit do nơi khác ghi: danh sách tự cập nhật', !!(await until(() => T('Hết limit', 'Limit reached').test(row('cong-ty').textContent), 9000)));
-  ok('gợi ý tài khoản còn nhiều hạn mức hơn, không phải ca-nhan (97%)', T('Chuyển sang', 'Switch to').test(q('#banners').textContent) && !/ca-nhan/.test(q('#banners').textContent), q('#banners').textContent.slice(0, 160));
+  ok('gợi ý tài khoản còn nhiều hạn mức hơn, không phải ca-nhan (97%)', T('sang them-1', 'to them-1').test(q('#banners').textContent), q('#banners').textContent.slice(0, 160));
   q('#btnSettings').click(); await until(() => q('#dlgSet').open);
   ok('Cài đặt: theo dõi trực tiếp đang tắt', !!(await until(() => T('^Đang tắt', '^Off').test(q('#liveState').textContent))));
   q('#btnLive').click(); ok('bật được', !!(await until(() => T('^Đang bật', '^On$').test(q('#liveState').textContent))), q('#liveState').textContent);
   q('#btnLive').click(); ok('tắt được', !!(await until(() => T('^Đang tắt', '^Off').test(q('#liveState').textContent))), q('#liveState').textContent);
-  q('#setClose').click(); return steps;
+  if (!q('#rowBoot').hidden) {   // chỉ bản Tauri
+    q('#setBoot').click(); ok('bật tự mở cùng máy tính thì khay cũng bật', q('#setBoot').checked && q('#setTray').checked);
+    q('#setSave').click(); await until(() => !q('#dlgSet').open); const s1 = await window.api.settingsGet(); ok('đã lưu', s1.data.autostart === true && s1.data.tray === true, JSON.stringify(s1.data));
+    q('#btnSettings').click(); await until(() => q('#dlgSet').open && q('#setBoot').checked); q('#setTray').click(); ok('tắt khay thì tắt luôn tự mở', !q('#setBoot').checked && !q('#setTray').checked);
+    q('#setSave').click(); await until(() => !q('#dlgSet').open); const s2 = await window.api.settingsGet(); ok('đã lưu trạng thái tắt', s2.data.autostart === false && s2.data.tray === false);
+  } else q('#setClose').click();
+  return steps;
 };
 
 // ---- Bảng thao tác nhanh ở khay ----
@@ -298,7 +307,8 @@ F.tray = async () => {
   acc('claude', 'ca-nhan').querySelector('button').click();
   ok('chuyển bằng một lần bấm', !!(await until(() => acc('claude', 'ca-nhan').classList.contains('active'))), q('#tpMsg').textContent);
   const ov = await window.api.overview('claude'); ok('tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'ca.nhan@gmail.com');
-  ok('chưa có số liệu thì nói rõ', T('Chưa có số liệu', 'No usage data').test(acc('claude', 'them-1').textContent));
+  ok('chưa có số liệu thì nói rõ', T('Chưa có số liệu', 'No usage data').test(acc('claude', 'sap-het').textContent));
+  ok('nhãn Nên dùng trước', T('Nên dùng trước', 'Use first').test(acc('claude', 'them-1').textContent));
   q('#tpRefresh').click();
   ok('Cập nhật: hỏi lại từng tài khoản và có số liệu mới', !!(await until(() => T('Đã cập nhật', 'Usage updated').test(q('#tpMsg').textContent), 30000)) && /49%/.test(acc('claude', 'them-1').textContent), q('#tpMsg').textContent);
   q('#tpLiveBtn').click(); ok('bật theo dõi trực tiếp', !!(await until(() => q('#tpLiveRow').hidden)) && T('^Trực tiếp', '^Live').test(q('#tpLive').textContent), q('#tpLive').textContent);

@@ -133,12 +133,16 @@ keyNav($('segTheme')); keyNav($('segLang')); keyNav($('tabs'), true);
 function fillSettings() {
   $('setUpdate').checked = !!settings.updateCheck && !policy.disableUpdateCheck; $('setUpdate').disabled = policy.disableUpdateCheck;
   $('setTray').checked = !!settings.tray; $('setNotify').checked = settings.notify !== false;
+  $('rowBoot').hidden = $('bootHelp').hidden = settings.autostart === undefined; $('setBoot').checked = !!settings.autostart;
   $('rowReport').hidden = $('reportHelp').hidden = policy.disableIssueButton;
   $('rowLang').hidden = !!policy.lockLanguage;
   $('policyNote').hidden = !(policy.disableProviders.length || policy.disableHealthCheck || policy.lockLanguage || policy.disableUpdateCheck || policy.disableIssueButton);
 }
+// Mở ẩn cần có khay: bật cái này thì bật khay, tắt khay thì tắt cái này (thấy ngay trước khi bấm Lưu).
+$('setBoot').addEventListener('change', () => { if ($('setBoot').checked) $('setTray').checked = true; });
+$('setTray').addEventListener('change', () => { if (!$('setTray').checked) $('setBoot').checked = false; });
 $('setSave').addEventListener('click', async e => {
-  const r = await run(window.api.settingsSet({ updateCheck: $('setUpdate').checked, tray: $('setTray').checked, notify: $('setNotify').checked }), t('toast.setSaved'), e.currentTarget);
+  const r = await run(window.api.settingsSet({ updateCheck: $('setUpdate').checked, tray: $('setTray').checked, notify: $('setNotify').checked, ...($('rowBoot').hidden ? {} : { autostart: $('setBoot').checked }) }), t('toast.setSaved'), e.currentTarget);
   if (r) { settings = r; checkForUpdate(); $('dlgSet').close(); }   // lưu xong thì đóng hộp thoại; thông báo "Đã lưu cài đặt" vẫn hiện, tiêu điểm trả về nút Cài đặt
 });
 let liveOn = false;
@@ -238,7 +242,7 @@ async function refresh() {
 
 // Cập nhật trực tiếp: 5 giây một lần đọc lại số liệu trên máy. Chỉ thay thanh usage; tài khoản đang dùng hoặc nhãn hết limit đổi thì vẽ lại danh sách (trừ khi đang mở menu, hộp thoại hay sửa tên).
 const usedOf = x => x.usage && x.usage.windows.length ? Math.max(...x.usage.windows.map(w => w.pct)) : 50;   // giống nextAccount của lõi
-const liveSig = l => l.map(x => [x.name, !!x.active, x.limited != null].join('|')).sort().join(',');
+const liveSig = l => l.map(x => [x.name, !!x.active, x.limited != null, !!x.useFirst].join('|')).sort().join(',');
 async function tick() {
   const p = cur; if (document.hidden || !lastOverview || !p || p === 'ui') return;
   const r = await window.api.quick(); if (!r.ok || cur !== p || !lastOverview) return;
@@ -286,7 +290,7 @@ function renderOverview() {
   }
   const act = d.profiles.find(x => x.active && x.limited != null);
   if (act) {
-    const nx = d.profiles.filter(x => !x.active && x.limited == null && !(x.health && x.health.state === 'relogin')).sort((a, b) => (b.pinned - a.pinned) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name))[0];
+    const nx = d.profiles.filter(x => !x.active && x.limited == null && !(x.health && x.health.state === 'relogin')).sort((a, b) => (b.pinned - a.pinned) || (!!b.useFirst - !!a.useFirst) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name))[0];
     bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('warning', 18), el('span', { class: 'txt' }, nx ? t('limit.banner', { name: act.name, next: nx.name }) : t('limit.banner.none', { name: act.name })),
       nx ? (prov.managed ? btn('play', t('limit.open', { next: nx.name }), '', { onclick: e => doLaunch(nx.name, true, e.currentTarget) }) : btn('switch', t('limit.switch', { next: nx.name }), '', { onclick: e => doUse(nx.name, e.currentTarget) })) : ''));
   }
@@ -344,6 +348,7 @@ function row({ main: pr, also }, prov) {
   if (pr.label) chips.push(el('span', { class: 'chip' }, pr.label));
   if (pr.active) chips.push(el('span', { class: 'chip ok' }, window.icon('check', 12), t('card.badge')));
   if (pr.limited != null) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t('limit.chip', { n: pr.limited })));
+  if (pr.useFirst) chips.push(el('span', { class: 'chip ok' }, t('usage.first')));
   if (needs) chips.push(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.relogin')));
   if (stale) chips.push(el('span', { class: 'chip warn' }, el('span', { class: 'd' }), t(h.reason === 'expiring' ? 'health.expiring' : 'health.check')));
   const meta = [pr.email, pr.plan ? t('card.plan', { plan: pr.plan }) : '', t('card.saved', { age: age(pr.syncedAt) }), pr.lastUsed ? t('card.used', { age: age(pr.lastUsed) }) : '', pr.note || '', pr.dir || '', h.state === 'ok' && h.days != null ? t('card.expires', { days: h.days }) : '', also.length ? t('card.also', { names: also.join(', ') }) : ''].filter(Boolean).join(' · ');
@@ -366,7 +371,7 @@ function row({ main: pr, also }, prov) {
                         : pr.active ? '' : btn('switch', t('act.switch'), '', { onclick: e => doUse(pr.name, e.currentTarget) });
   return el('li', { class: 'acct' + (pr.active ? ' active' : '') + (needs ? ' st-bad' : '') + (stale ? ' st-warn' : ''), 'data-name': pr.name },
     avatar(pr, (pr.email || pr.name).trim()[0].toUpperCase()),
-    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta), window.usageBars(pr.usage, pr.name, ''),
+    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta), window.usageBars(pr.usage, pr.name, ''), pr.useFirst ? el('div', { class: 'help why' }, t('usage.first.why')) : '',
       needs || stale ? el('div', { class: 'reason ' + (needs ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days })) : '',
       checkLine(pr.check)),
     el('div', { class: 'rowacts' + (primary ? '' : ' solo') }, primary, more));

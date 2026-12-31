@@ -117,7 +117,7 @@ fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
 
 fn view(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "email": e.email, "plan": e.plan, "active": e.active, "state": e.health.state, "reason": e.health.reason,
-           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir, "limited": e.limited.is_some(), "usage": e.usage.as_ref().map(|u| u.json())})
+           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir, "limited": e.limited.is_some(), "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first})
 }
 
 fn table(rows: &[&Entry]) -> String {
@@ -127,7 +127,7 @@ fn table(rows: &[&Entry]) -> String {
     let data: Vec<Vec<String>> = rows.iter().map(|r| vec![
         (if r.active { "*" } else if r.pinned { "+" } else { " " }).to_string(),
         format!("{}{}", r.name, if r.label.is_empty() { String::new() } else { format!(" ({})", r.label) }),
-        r.email.clone(), r.plan.clone(), format!("{}{}", st(&r.health.state), if r.limited.is_some() { " [hết limit]" } else { "" }), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(), r.usage.as_ref().map(usage_short).unwrap_or_default(),
+        r.email.clone(), r.plan.clone(), format!("{}{}", st(&r.health.state), if r.limited.is_some() { " [hết limit]" } else if r.use_first { " [nên dùng trước]" } else { "" }), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(), r.usage.as_ref().map(usage_short).unwrap_or_default(),
     ]).collect();
     let w: Vec<usize> = (0..cols.len()).map(|i| data.iter().map(|d| d[i].chars().count()).chain([cols[i].chars().count()]).max().unwrap()).collect();
     let line = |d: &[String]| d.iter().enumerate().map(|(i, x)| format!("{x:<w$}", w = w[i])).collect::<Vec<_>>().join("  ").trim_end().to_string();
@@ -323,6 +323,12 @@ fn when(t: i64) -> String {
     chrono::Local.timestamp_opt(t, 0).single().map(|d| d.format("%H:%M %d/%m").to_string()).unwrap_or_default()
 }
 
+/// Dự báo chỉ làm tròn tới giờ vì là ước lượng.
+fn around(t: i64) -> String {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_opt((t + 1800).div_euclid(3600) * 3600, 0).single().map(|d| d.format("khoảng %-H giờ %d/%m").to_string()).unwrap_or_default()
+}
+
 fn cmd_usage(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) {
     if c.ok(c.core.provider(p)).managed { c.core.refresh_all(60); }
     let hit = |x: &Entry| name.map(|n| n == x.name).unwrap_or(true);
@@ -334,11 +340,11 @@ fn cmd_usage(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) {
         }
     }
     let rows: Vec<Entry> = c.ok(c.core.list(p)).into_iter().filter(hit).collect();
-    let txt = rows.iter().map(|r| format!("{} {}{}\n{}", if r.active { "*" } else { " " }, r.name, if r.limited.is_some() { " [hết limit]" } else { "" }, match &r.usage {
-        Some(u) => u.windows.iter().map(|w| format!("    {}: {}% (reset {}, số liệu lúc {})", win_name(&w.key), w.pct, when(w.resets_at), when(w.at))).collect::<Vec<_>>().join("\n"),
+    let txt = rows.iter().map(|r| format!("{} {}{}{}\n{}", if r.active { "*" } else { " " }, r.name, if r.limited.is_some() { " [hết limit]" } else { "" }, if r.use_first { " [nên dùng trước]" } else { "" }, match &r.usage {
+        Some(u) => u.windows.iter().map(|w| if w.reset { format!("    {}: 0% (đã reset lúc {}, chưa có số mới)", win_name(&w.key), when(w.resets_at)) } else { format!("    {}: {}% (reset {}, số liệu lúc {}){}", win_name(&w.key), w.pct, when(w.resets_at), when(w.at), match &w.forecast { None => String::new(), Some(f) => match f.hit_at { Some(t) => format!(", nhịp này thì hết {}", around(t)), None => ", đủ dùng tới lúc reset".into() } }) }).collect::<Vec<_>>().join("\n"),
         None => "    chưa có số liệu".into(),
     })).collect::<Vec<_>>().join("\n");
-    c.out(json!({"ok": true, "provider": p, "accounts": rows.iter().map(|r| json!({"name": r.name, "email": r.email, "active": r.active, "limited": r.limited.is_some(), "usage": r.usage.as_ref().map(|u| u.json())})).collect::<Vec<_>>()}),
+    c.out(json!({"ok": true, "provider": p, "accounts": rows.iter().map(|r| json!({"name": r.name, "email": r.email, "active": r.active, "limited": r.limited.is_some(), "useFirst": r.use_first, "usage": r.usage.as_ref().map(|u| u.json())})).collect::<Vec<_>>()}),
         Some(if rows.is_empty() { "(chưa có tài khoản nào được lưu)".into() } else { txt }));
 }
 

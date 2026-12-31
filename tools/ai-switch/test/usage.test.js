@@ -57,18 +57,19 @@ test('aisw usage --refresh: lưu mức đã dùng từng tài khoản; hết lim
   assert.strictEqual(aisw(home, ['usage', 'khong-co']).code, 3); assert.strictEqual(aisw(home, ['usage', '--refresh', '-p', 'codex']).code, 2);
 });
 
-test('khung đã qua giờ reset không còn hiện; dấu hết limit hết đúng lúc reset; định dạng .limits cũ vẫn đọc được', () => {
+test('khung đã qua giờ reset thành 0% (đã reset); dấu hết limit hết đúng lúc reset; định dạng .limits cũ vẫn đọc được', () => {
   const home = mk('aisw-u2-'); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn'); seed(home, 'c', 'u3', 'c@x.vn');
   const st = path.join(home, '.claude-profiles');
   w(path.join(st, 'a', '.usage.json'), { source: 'check', windows: [{ key: 'five_hour', pct: 90, resetsAt: T() - 5, at: T() - 99 }, { key: 'seven_day', pct: 40, resetsAt: T() + 999, at: T() - 99 }] });
-  assert.deepStrictEqual(usageOf(home, 'a').usage.windows.map(x => x.key), ['seven_day']);
+  assert.deepStrictEqual(usageOf(home, 'a').usage.windows.map(x => [x.key, x.pct, x.reset]), [['five_hour', 0, true], ['seven_day', 40, false]]);
+  assert.match(aisw(home, ['usage', 'a']).out, /5 giờ: 0% \(đã reset lúc/);
   w(path.join(st, '.limits'), `a\t${T() - 7200}\t${T() + 3600}\nb\t${T() - 60}\t${T() - 1}\nc\t${T() - 120}\n`);   // a: còn chờ tới reset dù đã 2 giờ; b: đã reset; c: định dạng cũ
   assert.deepStrictEqual(aisw(home, ['limits', '--json']).json.limited.map(x => [x.name, x.minutes]), [['a', 120], ['c', 2]]);
 });
 
 test('failover chọn tài khoản còn nhiều hạn mức nhất; tài khoản hết limit tuần bị bỏ qua', () => {
   const home = mk('aisw-u3-'); seed(home, 'a', 'u1', 'a-limit@x.vn'); seed(home, 'b', 'u2', 'b@x.vn'); seed(home, 'c', 'u3', 'c@x.vn'); seed(home, 'd', 'u4', 'd@x.vn');
-  const u = (n, pct) => w(path.join(home, '.claude-profiles', n, '.usage.json'), { source: 'check', windows: [{ key: 'seven_day', pct, resetsAt: T() + 9999, at: T() }] });
+  const R = T() + 5 * 86400, u = (n, pct) => w(path.join(home, '.claude-profiles', n, '.usage.json'), { source: 'check', windows: [{ key: 'seven_day', pct, resetsAt: R, at: T() }] });
   u('b', 80); u('c', 15); u('a', 97);
   const log = path.join(home, 'fake.log');
   const x = aisw(home, ['claude', 'a'], { AI_SWITCH_CLAUDE_BIN: process.execPath, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(__dirname, 'fake-claude-failover.js')]), FAKE_LOG: log });
@@ -120,4 +121,27 @@ test('Codex: đọc mức đã dùng từ file phiên; phiên có trước lần
   w(path.join(home, '.codex-profiles', 'c', '.meta.json'), { lastUsed: T() - 1000 }); assert.strictEqual(usageOf(home, 'c', 'codex').usage, null);   // phiên cũ hơn lần chuyển
   ses(T() - 500, 22, 'b');
   assert.deepStrictEqual(usageOf(home, 'c', 'codex').usage.windows.map(x => [x.key, x.pct]), [['five_hour', 22], ['seven_day', 3]]);
+});
+
+test('dự báo lúc hết limit từ nhịp dùng trực tiếp; đủ dùng thì nói đủ; ít số liệu thì im lặng', () => {
+  const home = mk('aisw-u8-'); seed(home, 'a', 'u1', 'a@x.vn'); active(home, 'u1', 'a@x.vn'); const f = path.join(home, '.claude-profiles', 'a', '.usage.json'), t = T();
+  const run = (hist, pct, reset) => { w(f, { source: 'live', windows: [{ key: 'seven_day', pct, resetsAt: reset, at: t, hist }] }); return usageOf(home, 'a').usage.windows[0].forecast; };
+  assert.deepStrictEqual(run([[t - 3000, 50]], 53, t + 300000), { hitAt: t + 47000 });
+  assert.match(aisw(home, ['usage']).out, /nhịp này thì hết khoảng \d+ giờ \d\d\/\d\d/);
+  assert.deepStrictEqual(run([[t - 3000, 50]], 53, t + 20000), { hitAt: null }); assert.match(aisw(home, ['usage']).out, /đủ dùng tới lúc reset/);
+  assert.strictEqual(run([[t - 3000, 52]], 53, t + 300000), null); assert.strictEqual(run([], 53, t + 300000), null);
+  // ghi nối lịch sử trong cùng kỳ, làm lại khi sang kỳ mới
+  const msg = (pct, reset) => JSON.stringify({ session_id: 's', rate_limits: { seven_day: { used_percentage: pct, resets_at: reset } } });
+  w(f, { source: 'live', windows: [{ key: 'seven_day', pct: 50, resetsAt: t + 9000, at: t - 3000 }] });
+  aisw(home, ['statusline', '--tee'], {}, msg(54, t + 9001)); assert.deepStrictEqual(r(f).windows[0].hist.map(x => x[1]), [50, 54]);
+  aisw(home, ['statusline', '--tee'], {}, msg(1, t + 700000)); assert.deepStrictEqual(r(f).windows[0].hist.map(x => x[1]), [1]);
+});
+
+test('nên dùng trước: limit tuần sắp reset mà còn dư thì được ưu tiên hơn tài khoản còn nhiều %; tài khoản vừa reset coi như trống', () => {
+  const home = mk('aisw-u9-'); for (const [n, i] of [['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', 5]]) seed(home, n, 'u' + i, n + (n === 'a' ? '-limit' : '') + '@x.vn'); active(home, 'u1', 'a-limit@x.vn');
+  const t = T(), u = (n, pct, reset) => w(path.join(home, '.claude-profiles', n, '.usage.json'), { source: 'check', windows: [{ key: 'seven_day', pct, resetsAt: reset, at: t }] });
+  u('b', 10, t + 5 * 86400); u('c', 75, t + 20 * 3600); u('d', 95, t + 3600); u('e', 99, t - 60);
+  const L = aisw(home, ['list', '--json']).json.accounts; assert.deepStrictEqual(L.filter(x => x.useFirst).map(x => x.name), ['c']); assert.match(aisw(home, ['list']).out, /nên dùng trước/);
+  const go = () => { const log = path.join(home, 'f.log'); fs.rmSync(log, { force: true }); aisw(home, ['limits', '--clear']); aisw(home, ['claude', 'a'], { AI_SWITCH_CLAUDE_BIN: process.execPath, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(__dirname, 'fake-claude-failover.js')]), FAKE_LOG: log }); return JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n')[1]).email; };
+  assert.strictEqual(go(), 'c@x.vn'); u('c', 75, t + 3 * 86400); assert.strictEqual(go(), 'e@x.vn');   // e vừa reset: 0%
 });

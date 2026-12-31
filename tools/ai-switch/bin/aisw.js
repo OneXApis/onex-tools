@@ -103,18 +103,21 @@ const waitExit = c => new Promise(res => { c.on('error', () => res(EXIT.error));
 // ---- hiển thị ----
 function view(e) {
   const h = e.health || {};
-  return { name: e.name, label: e.label || '', email: e.email || '', plan: e.plan || '', active: !!e.active, state: h.state || 'ok', reason: h.reason || '', daysLeft: h.days == null ? null : h.days, pinned: !!e.pinned, lastUsed: e.lastUsed || null, dir: e.dir || '', limited: e.limited != null, usage: e.usage || null };
+  return { name: e.name, label: e.label || '', email: e.email || '', plan: e.plan || '', active: !!e.active, state: h.state || 'ok', reason: h.reason || '', daysLeft: h.days == null ? null : h.days, pinned: !!e.pinned, lastUsed: e.lastUsed || null, dir: e.dir || '', limited: e.limited != null, usage: e.usage || null, useFirst: !!e.useFirst };
 }
 const WIN_TXT = { five_hour: '5 giờ', seven_day: 'tuần' };
 const winName = k => WIN_TXT[k] || k.replace(/^seven_day_/, 'tuần ').replace(/^min_(\d+)$/, '$1 phút');
 const pad2 = n => String(n).padStart(2, '0');
 const when = t => { const d = new Date(t * 1000); return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
+// Dự báo chỉ làm tròn tới giờ vì là ước lượng.
+const around = t => { const d = new Date(Math.round(t / 3600) * 3600000); return `khoảng ${d.getHours()} giờ ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
+const winText = w => w.reset ? `${winName(w.key)}: 0% (đã reset lúc ${when(w.resetsAt)}, chưa có số mới)` : `${winName(w.key)}: ${w.pct}% (reset ${when(w.resetsAt)}, số liệu lúc ${when(w.at)})${!w.forecast ? '' : w.forecast.hitAt ? `, nhịp này thì hết ${around(w.forecast.hitAt)}` : ', đủ dùng tới lúc reset'}`;
 const usageShort = u => u ? u.windows.map(w => `${winName(w.key)} ${w.pct}%`).join(', ') : '';
 const STATE_TXT = { ok: 'ok', check: 'chú ý', relogin: 'CẦN ĐĂNG NHẬP LẠI' };
 function table(rows) {
   if (!rows.length) return '(chưa có tài khoản nào được lưu)';
   const cols = ['', 'TÊN', 'EMAIL', 'GÓI', 'TRẠNG THÁI', 'HẠN', 'ĐÃ DÙNG'];
-  const data = rows.map(r => [r.active ? '*' : (r.pinned ? '+' : ' '), r.name + (r.label ? ` (${r.label})` : ''), r.email, r.plan, (STATE_TXT[r.state] || r.state) + (r.limited ? ' [hết limit]' : ''), r.daysLeft == null ? '' : r.daysLeft + ' ngày', usageShort(r.usage)]);
+  const data = rows.map(r => [r.active ? '*' : (r.pinned ? '+' : ' '), r.name + (r.label ? ` (${r.label})` : ''), r.email, r.plan, (STATE_TXT[r.state] || r.state) + (r.limited ? ' [hết limit]' : r.useFirst ? ' [nên dùng trước]' : ''), r.daysLeft == null ? '' : r.daysLeft + ' ngày', usageShort(r.usage)]);
   const w = cols.map((c, i) => Math.max(c.length, ...data.map(d => String(d[i]).length)));
   const line = d => d.map((x, i) => String(x).padEnd(w[i])).join('  ').trimEnd();
   return [line(cols), ...data.map(line), '', '* đang dùng   + đã ghim'].join('\n');
@@ -255,8 +258,8 @@ async function cmdUsage(p, name, o) {
     if (p !== 'claude') die(EXIT.usage, 'Chỉ Claude Code cần --refresh; Codex tự ghi mức đã dùng khi chạy.', 'noCheck');
     for (const x of core.list(p)) if ((!name || x.name === name) && !(x.health && x.health.state === 'relogin' && x.health.reason !== 'rejected')) { try { await core.healthCheck(p, x.name); } catch (e) { if (!jsonMode) console.error(`${x.name}: ${e.message}`); } }
   }
-  const rows = core.list(p).filter(x => !name || x.name === name).map(x => ({ name: x.name, email: x.email || '', active: !!x.active, limited: x.limited != null, usage: x.usage || null }));
-  const txt = rows.map(r => `${r.active ? '*' : ' '} ${r.name}${r.limited ? ' [hết limit]' : ''}\n` + (r.usage ? r.usage.windows.map(w => `    ${winName(w.key)}: ${w.pct}% (reset ${when(w.resetsAt)}, số liệu lúc ${when(w.at)})`).join('\n') : '    chưa có số liệu')).join('\n');
+  const rows = core.list(p).filter(x => !name || x.name === name).map(x => ({ name: x.name, email: x.email || '', active: !!x.active, limited: x.limited != null, useFirst: !!x.useFirst, usage: x.usage || null }));
+  const txt = rows.map(r => `${r.active ? '*' : ' '} ${r.name}${r.limited ? ' [hết limit]' : ''}${r.useFirst ? ' [nên dùng trước]' : ''}\n` + (r.usage ? r.usage.windows.map(w => '    ' + winText(w)).join('\n') : '    chưa có số liệu')).join('\n');
   out({ ok: true, provider: p, accounts: rows }, rows.length ? txt : '(chưa có tài khoản nào được lưu)');
 }
 function cmdLive(sub, o) {
