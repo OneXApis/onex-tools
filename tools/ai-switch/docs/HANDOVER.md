@@ -2,8 +2,6 @@
 
 Ứng dụng desktop (Electron) để lưu và chuyển nhanh tài khoản **Claude Code, Codex, Gemini CLI**, đăng nhập tài khoản mới ngay trong ứng dụng, và đồng bộ giao diện Claude Code giữa hai máy. Giao diện có sáng/tối/theo thiết bị và tiếng Việt/tiếng Anh. Mỗi tool trong `onex-tools` là **một ứng dụng riêng**; AI Switch là tool đầu tiên có giao diện.
 
-Lịch sử: `claude-switch` (`cswitch`/`cc`, dùng chung định dạng profile Claude) đã được gỡ khỏi repo; AI Switch thay thế hoàn toàn (hook tự lưu, failover bằng `aisw claude`). Cách chuyển nằm ở README gốc, mục "Chuyển từ cswitch sang AI Switch".
-
 ## 1. Cấu trúc thư mục
 
 | File | Vai trò |
@@ -33,12 +31,12 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 
 | | Đăng nhập đang dùng | Profile đã lưu |
 |---|---|---|
-| Claude Code | `~/.claude/.credentials.json` + khối `oauthAccount` trong `~/.claude.json` (hoặc `CLAUDE_CONFIG_DIR`) | `~/.claude-profiles/<tên>/` (cùng định dạng với `cswitch`) |
+| Claude Code | `~/.claude/.credentials.json` + khối `oauthAccount` trong `~/.claude.json` (hoặc `CLAUDE_CONFIG_DIR`) | `~/.claude-profiles/<tên>/` |
 | Codex | `~/.codex/auth.json` (hoặc `CODEX_HOME`) | `~/.codex-profiles/<tên>/` |
 | Gemini CLI | `~/.gemini/oauth_creds.json` + `google_accounts.json` | `~/.gemini-profiles/<tên>/` |
 
 - Profile gồm file đăng nhập + `oauthAccount.json` (Claude) hoặc `account.json` (Codex, Gemini) + `.synced` (mốc lưu).
-- **Chuyển tài khoản** (`use`): ghi ngược token mới nhất vào profile đang active (refresh token có thể đã xoay), rồi chép profile đích vào chỗ đăng nhập đang dùng. Với Claude còn cập nhật `oauthAccount` trong `.claude.json` (có `.cswitch.bak`).
+- **Chuyển tài khoản** (`use`): ghi ngược token mới nhất vào profile đang active (refresh token có thể đã xoay), rồi chép profile đích vào chỗ đăng nhập đang dùng. Với Claude còn cập nhật `oauthAccount` trong `.claude.json` (có bản sao `.cswitch.bak`).
 - **Đăng nhập mới** (`login-start`): tạo thư mục tạm `<store>/.pending/<12 hex>` và mở terminal chạy `claude` (hoặc `codex login`) với `CLAUDE_CONFIG_DIR`/`CODEX_HOME` trỏ vào đó, nên **không đụng tài khoản chính**. Ứng dụng hỏi `login-status` mỗi 2 giây; khi thấy tài khoản thì cho đặt tên và `login-save` (chép sang profile, **xoá thư mục tạm**). Thư mục tạm quá 24 giờ bị dọn khi khởi động. Gemini không có chế độ riêng: đăng nhập thẳng ở tài khoản chính rồi bấm "Tôi đã đăng nhập xong".
 - **Mở song song** (`cc -s` cũ): thư mục config riêng `<profile>/side` (Claude, Codex).
 - Cài đặt giao diện (theme, ngôn ngữ) lưu ở `localStorage` của ứng dụng (`aisw.prefs`).
@@ -55,7 +53,7 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 
 ### Bản trùng
 
-- Profile cùng một tài khoản (cùng mã tài khoản) được **gom thành một dòng**: giữ bản đang dùng, nếu không thì bản lưu mới nhất; tên còn lại hiện ở "Cũng lưu thành". "Dọn bản trùng" xoá các bản thừa sau khi xác nhận. `save()` và đăng nhập mới từ chối lưu một tài khoản dưới tên thứ hai (so theo mã tài khoản **và theo email không phân biệt hoa thường**). CLI `cswitch` cũ cho phép việc này nên dữ liệu cũ có thể còn bản trùng.
+- Profile cùng một tài khoản (cùng mã tài khoản) được **gom thành một dòng**: giữ bản đang dùng, nếu không thì bản lưu mới nhất; tên còn lại hiện ở "Cũng lưu thành". "Dọn bản trùng" xoá các bản thừa sau khi xác nhận. `save()` và đăng nhập mới từ chối lưu một tài khoản dưới tên thứ hai (so theo mã tài khoản **và theo email không phân biệt hoa thường**). Dữ liệu cũ có thể còn bản trùng.
 - Xoá profile / dọn trùng là **nguyên khối** (đổi tên rồi mới xoá). Nếu có cửa sổ đang giữ file bên trong thì bị chặn (`inUse`) chứ không xoá nửa chừng.
 
 ### Đăng nhập tài khoản mới và đăng nhập lại (đã làm cho tiện)
@@ -79,10 +77,10 @@ renderer (không có Node)  --window.api-->  preload  --ipcRenderer.invoke-->  m
 - **Tài liệu người dùng:** `docs/GUIDE.md`.
 
 ## Tính năng cho nhóm (lớp thêm sau 0.2.0)
-- `core.js`: siêu dữ liệu riêng ở `<profile>/.meta.json` (nhãn, ghi chú, ghim, thư mục, dùng lần cuối; cswitch bỏ qua file này); thùng rác có hạn `<store>/.deleted-<ms>-<tên>` giữ 30 phút (`trashList/trashRestore`, dọn khi liệt kê và khi khởi động). Xoá và dọn trùng đều đi qua `removeProfileDir` nên đều hoàn tác được.
+- `core.js`: siêu dữ liệu riêng ở `<profile>/.meta.json` (nhãn, ghi chú, ghim, thư mục, dùng lần cuối); thùng rác có hạn `<store>/.deleted-<ms>-<tên>` giữ 30 phút (`trashList/trashRestore`, dọn khi liệt kê và khi khởi động). Xoá và dọn trùng đều đi qua `removeProfileDir` nên đều hoàn tác được.
 - `policy.js`: quy tắc công ty đọc từ `%ProgramData%\AI Switch\policy.json` (macOS `/Library/Application Support/AI Switch/policy.json`, hoặc biến `AI_SWITCH_POLICY` khi thử). Khoá: `disableProviders` (không được tắt cả ba), `disableHealthCheck`, `lockLanguage`, `disableUpdateCheck`, `disableIssueButton`, `disableRemoteLogin`. File sai bị bỏ qua và ghi nhật ký. **Đây không phải ranh giới bảo mật**: người dùng có quyền ghi thư mục ứng dụng vẫn né được; chỉ là mặc định quản trị.
 - `update.js`: báo bản mới qua API phát hành công khai (chỉ khi người dùng bật); liên kết mở ra bị giới hạn trong repo này. Không tự cài.
-- `watch.js`: nhắc hết hạn (`dueReminders`) và phát hiện hook cswitch (`detectCswitchHook`). `main.js` giữ khay hệ thống, thông báo, cài đặt ứng dụng (`settings.json` trong userData: updateCheck, tray, notify, lang) và nút báo lỗi.
+- `watch.js`: nhắc hết hạn (`dueReminders`) và phát hiện hook cũ của công cụ khác trong `settings.json` (`detectCswitchHook`, chỉ để cảnh báo). `main.js` giữ khay hệ thống, thông báo, cài đặt ứng dụng (`settings.json` trong userData: updateCheck, tray, notify, lang) và nút báo lỗi.
 - `scripts/check-cli-flags.js` + quy trình Codemagic `ai-switch-cli-compat` (đặt lịch trong giao diện Codemagic): kiểm tra các tuỳ chọn `claude` mà health check và đăng nhập dùng.
 - Cố ý **chưa làm:** hiển thị mức dùng/hạn mức theo tài khoản (cần sửa status line của người dùng, chỉ cập nhật khi tài khoản đó được dùng), hiển thị thanh toán (không có nguồn an toàn), tự cập nhật (cần ký số), tài khoản mặc định theo thư mục tự động (cần tích hợp shell), kiểm thử Playwright cho Electron, hướng dẫn lần đầu.
 
@@ -152,7 +150,6 @@ npm run dist:mac     # macOS: dist/AI-Switch-<version>-universal.dmg và .zip (C
 - **Codex** chỉ hoạt động khi CLI lưu đăng nhập dạng file (không dùng keyring của hệ điều hành).
 - **macOS:** bản macOS vẫn dựng bằng Electron cho đến khi bản Tauri được kiểm chứng trên Mac. Claude Code lưu token trong Keychain nên ứng dụng dùng chế độ thư mục riêng (`core.providers.claude.managed`; xem `docs/MAC-CHECKLIST.md`), `use/save/sync` không dùng cho Claude; Codex/Gemini và đồng bộ giao diện dùng file nên chạy được về nguyên tắc nhưng **chưa test trên Mac**. Cũng chưa build thử `dist:mac`.
 - Chưa có Linux, chưa có tự cập nhật, chưa ký số, chưa test bằng trình đọc màn hình.
-- `cswitch.ps1` (CLI cũ) dùng bộ lọc tên `^[\w.-]+$` cho phép `..`; chưa sửa trong PR này.
 - Ngôn ngữ mặc định theo ngôn ngữ hệ thống (`vi*` → tiếng Việt, còn lại tiếng Anh).
 
 ## 8. Checklist kiểm thử thủ công trên máy thật (cần 2 tài khoản Claude)
