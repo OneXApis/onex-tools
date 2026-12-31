@@ -35,6 +35,7 @@
     "category": "DeveloperTool",
     "shortDescription": "Chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI",
     "macOS": {
+      "signingIdentity": "-",
       "minimumSystemVersion": "11.0"
     }
   }
