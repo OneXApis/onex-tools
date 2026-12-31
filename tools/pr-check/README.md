@@ -2,7 +2,9 @@
 
 Kiểm tra **trước khi mở PR**: tên nhánh, commit, tiêu đề PR và vài quy tắc trên diff, theo quy trình OneX (`CLAUDE.md` của `onex-erp`).
 
-**Vì sao cần:** trên `onex-erp` hầu hết PR được merge trong khoảng 1 phút sau khi mở. Workflow CI chạy cả khi `closed` và huỷ lượt đang chạy (`cancel-in-progress`), nên kết quả kiểm tra thường là "huỷ" hoặc "bỏ qua" và không chặn được gì. Kiểm tra phải xảy ra ở máy bạn.
+**Khi nào dùng:** tuỳ chọn. `pr-checks.yml` của `onex-erp` đã kiểm tra tiêu đề `[CODE-n]`, Conventional Commits, `Release-Note`, `check-rules` và khoá số theo ngôn ngữ; `pnpm check:rules` và kỹ năng `self-review` cũng có. `pr-check` chỉ hơn ở chỗ chạy **trước khi push** (bắt lỗi sớm, không chiếm runner) và kiểm tra thêm tên nhánh, `Refs:` và đủ 5 ngôn ngữ theo đường dẫn.
+
+**Lưu ý đã sửa:** CI của `onex-erp` huỷ lượt kiểm tra khi PR đóng **có chủ đích** (giải phóng hai runner tự lưu; `merge-audit` báo PR merge khi check đỏ). Vì vậy thống kê "huỷ/bỏ qua" trên các PR đã merge nhanh không có nghĩa CI hỏng. Đừng dùng tool này như một bản thay thế CI.
 
 ## Dùng
 
