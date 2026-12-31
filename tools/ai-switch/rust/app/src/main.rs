@@ -67,7 +67,7 @@ fn user_data_dir(home: &Path) -> PathBuf {
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
-           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited})
+           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json())})
 }
 fn account_json(a: &Option<aisw_core::Account>) -> Value {
     a.as_ref().map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null)

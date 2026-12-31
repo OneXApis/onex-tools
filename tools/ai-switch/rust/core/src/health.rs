@@ -37,7 +37,9 @@ pub fn classify_check(r: &RunResult) -> (&'static str, &'static str) {
     if let Some(e) = &r.error {
         return ("unknown", if e == "ENOENT" { "noCli" } else { "spawn" });
     }
-    let parsed: Option<Value> = r.stdout.trim().lines().rev().find(|l| !l.trim().is_empty()).and_then(|l| serde_json::from_str(l).ok());
+    // stream-json: lấy sự kiện "result"; CLI cũ chỉ in một dòng thì lấy dòng JSON cuối.
+    let rows: Vec<Value> = r.stdout.lines().filter_map(|l| serde_json::from_str(l.trim()).ok()).collect();
+    let parsed: Option<Value> = rows.iter().rev().find(|x| x.get("type").and_then(|t| t.as_str()) == Some("result")).or(rows.last()).cloned();
     let is_err = parsed.as_ref().and_then(|p| p.get("is_error")).and_then(|x| x.as_bool()).unwrap_or(false);
     if r.code == Some(0) && !is_err {
         return ("ok", "ok");
@@ -72,7 +74,7 @@ pub fn clean_env(env: &HashMap<String, String>) -> HashMap<String, String> {
 
 /// Tham số cho `claude -p "hi"`: không công cụ, không MCP, không lệnh/skill, không đọc cài đặt người dùng, không lưu phiên.
 pub fn check_args(model: &str) -> Vec<String> {
-    ["-p", "hi", "--output-format", "json", "--model", model, "--tools", "", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "project"].iter().map(|s| s.to_string()).collect()
+    ["-p", "hi", "--output-format", "stream-json", "--verbose", "--model", model, "--tools", "", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "project"].iter().map(|s| s.to_string()).collect()
 }
 
 fn email_ok(e: &str) -> bool {

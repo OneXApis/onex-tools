@@ -3,7 +3,7 @@
 use aisw_core::compat::{compat_state, detect_cswitch_hook};
 use aisw_core::err::Fail;
 use aisw_core::exec::{build_command, hide_window, resolve_bin, run_cli, Resolved};
-use aisw_core::{Core, Entry, HookStatus};
+use aisw_core::{usage_short, win_name, Core, Entry, HookStatus};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -69,6 +69,7 @@ struct Opts {
     days: Option<String>,
     yes: bool,
     clear: bool,
+    refresh: bool,
 }
 
 fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
@@ -92,6 +93,7 @@ fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
                 "days" => o.days = Some(take(&mut i, inline)?),
                 "yes" => o.yes = true,
                 "clear" => o.clear = true,
+                "refresh" => o.refresh = true,
                 "json" => o.json = true,
                 "help" => o.help = true,
                 "version" => o.version = true,
@@ -115,17 +117,17 @@ fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
 
 fn view(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "email": e.email, "plan": e.plan, "active": e.active, "state": e.health.state, "reason": e.health.reason,
-           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir, "limited": e.limited.is_some()})
+           "daysLeft": e.health.days, "pinned": e.pinned, "lastUsed": e.last_used, "dir": e.dir, "limited": e.limited.is_some(), "usage": e.usage.as_ref().map(|u| u.json())})
 }
 
 fn table(rows: &[&Entry]) -> String {
     if rows.is_empty() { return "(chưa có tài khoản nào được lưu)".into(); }
-    let cols = ["", "TÊN", "EMAIL", "GÓI", "TRẠNG THÁI", "HẠN"];
+    let cols = ["", "TÊN", "EMAIL", "GÓI", "TRẠNG THÁI", "HẠN", "ĐÃ DÙNG"];
     let st = |s: &str| match s { "ok" => "ok".to_string(), "check" => "chú ý".to_string(), "relogin" => "CẦN ĐĂNG NHẬP LẠI".to_string(), x => x.to_string() };
     let data: Vec<Vec<String>> = rows.iter().map(|r| vec![
         (if r.active { "*" } else if r.pinned { "+" } else { " " }).to_string(),
         format!("{}{}", r.name, if r.label.is_empty() { String::new() } else { format!(" ({})", r.label) }),
-        r.email.clone(), r.plan.clone(), format!("{}{}", st(&r.health.state), if r.limited.is_some() { " [hết limit]" } else { "" }), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(),
+        r.email.clone(), r.plan.clone(), format!("{}{}", st(&r.health.state), if r.limited.is_some() { " [hết limit]" } else { "" }), r.health.days.map(|d| format!("{d} ngày")).unwrap_or_default(), r.usage.as_ref().map(usage_short).unwrap_or_default(),
     ]).collect();
     let w: Vec<usize> = (0..cols.len()).map(|i| data.iter().map(|d| d[i].chars().count()).chain([cols[i].chars().count()]).max().unwrap()).collect();
     let line = |d: &[String]| d.iter().enumerate().map(|(i, x)| format!("{x:<w$}", w = w[i])).collect::<Vec<_>>().join("  ").trim_end().to_string();
@@ -316,11 +318,50 @@ fn cmd_claude(c: &Ctx, name: Option<&str>, rest: &[String]) -> ! {
     }
 }
 
+fn when(t: i64) -> String {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_opt(t, 0).single().map(|d| d.format("%H:%M %d/%m").to_string()).unwrap_or_default()
+}
+
+fn cmd_usage(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) {
+    if c.ok(c.core.provider(p)).managed { c.core.refresh_all(60); }
+    let hit = |x: &Entry| name.map(|n| n == x.name).unwrap_or(true);
+    if let Some(n) = name { if !c.ok(c.core.list(p)).iter().any(hit) { c.die(E_NOTFOUND, &format!("Không có profile '{n}'"), "noProfile"); } }
+    if o.refresh {
+        if p != "claude" { c.die(E_USAGE, "Chỉ Claude Code cần --refresh; Codex tự ghi mức đã dùng khi chạy.", "noCheck"); }
+        for x in c.ok(c.core.list(p)).iter().filter(|x| hit(x) && !(x.health.state == "relogin" && x.health.reason != "rejected")) {
+            if let Err(e) = c.core.health_check(p, &x.name, None, 60000) { if !c.json { eprintln!("{}: {}", x.name, e.message); } }
+        }
+    }
+    let rows: Vec<Entry> = c.ok(c.core.list(p)).into_iter().filter(hit).collect();
+    let txt = rows.iter().map(|r| format!("{} {}{}\n{}", if r.active { "*" } else { " " }, r.name, if r.limited.is_some() { " [hết limit]" } else { "" }, match &r.usage {
+        Some(u) => u.windows.iter().map(|w| format!("    {}: {}% (reset {}, số liệu lúc {})", win_name(&w.key), w.pct, when(w.resets_at), when(w.at))).collect::<Vec<_>>().join("\n"),
+        None => "    chưa có số liệu".into(),
+    })).collect::<Vec<_>>().join("\n");
+    c.out(json!({"ok": true, "provider": p, "accounts": rows.iter().map(|r| json!({"name": r.name, "email": r.email, "active": r.active, "limited": r.limited.is_some(), "usage": r.usage.as_ref().map(|u| u.json())})).collect::<Vec<_>>()}),
+        Some(if rows.is_empty() { "(chưa có tài khoản nào được lưu)".into() } else { txt }));
+}
+
+fn cmd_live(c: &Ctx, sub: &str, o: &Opts) {
+    let (st, txt) = match sub {
+        "install" => {
+            let exe = o.exe.clone().unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+            let st = c.ok(c.core.live_install(&exe));
+            let t = format!("Đã bật theo dõi trực tiếp trong {}. Status line đang có vẫn chạy như cũ; bản trước lưu ở settings.json.aisw.bak.", st.file);
+            (st, t)
+        }
+        "uninstall" => (c.ok(c.core.live_uninstall()), "Đã tắt theo dõi trực tiếp, status line trở lại như trước.".to_string()),
+        "status" => { let st = c.core.live_status(); let t = if st.installed { "Theo dõi trực tiếp: đang bật" } else { "Theo dõi trực tiếp: đang tắt. Bật bằng: aisw live install" }.to_string(); (st, t) }
+        _ => c.usage("live cần: install | uninstall | status"),
+    };
+    c.out(json!({"ok": true, "live": {"installed": st.installed, "file": st.file}}), Some(txt));
+}
+
 fn cmd_limits(c: &Ctx, p: &str, o: &Opts, name: Option<&str>) {
     if o.clear { c.ok(c.core.limits_clear(p, name)); }
     let rows = c.core.limits_list(p);
-    let txt = if rows.is_empty() { "(không có tài khoản nào đang trong thời gian chờ)".to_string() } else { rows.iter().map(|r| format!("{}: hết limit {} phút trước, còn chờ {} phút", r.name, r.minutes, r.left_minutes)).collect::<Vec<_>>().join("\n") };
-    c.out(json!({"ok": true, "provider": p, "cooldownMin": c.core.cooldown_min(), "limited": rows.iter().map(|r| json!({"name": r.name, "at": r.at, "minutes": r.minutes, "leftMinutes": r.left_minutes})).collect::<Vec<_>>()}), Some(txt));
+    let txt = if rows.is_empty() { "(không có tài khoản nào đang trong thời gian chờ)".to_string() } else { rows.iter().map(|r| format!("{}: hết limit {} phút trước, {}", r.name, r.minutes, match r.until { Some(u) => format!("reset lúc {}", when(u)), None => format!("còn chờ {} phút", r.left_minutes) })).collect::<Vec<_>>().join("\n") };
+    c.out(json!({"ok": true, "provider": p, "cooldownMin": c.core.cooldown_min(), "limited": rows.iter().map(|r| json!({"name": r.name, "at": r.at, "minutes": r.minutes, "leftMinutes": r.left_minutes, "until": r.until})).collect::<Vec<_>>()}), Some(txt));
 }
 
 fn cmd_prune(c: &Ctx, p: &str, o: &Opts) {
@@ -410,10 +451,12 @@ fn cmd_doctor(c: &Ctx) {
 
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    let is_sl = argv.first().map(|a| a == "statusline").unwrap_or(false);
     let sep = argv.iter().position(|a| a == "--");
     let (own, rest): (Vec<String>, Vec<String>) = match sep { Some(i) => (argv[..i].to_vec(), argv[i + 1..].to_vec()), None => (argv.clone(), vec![]) };
     let home = std::env::var("AI_SWITCH_HOME").ok().filter(|s| !s.is_empty()).map(PathBuf::from).or_else(|| std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).ok().map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("."));
     let mut c = Ctx { json: own.iter().any(|a| a == "--json"), core: Core::from_process(home.clone()), home };
+    if is_sl { c.core.statusline(argv.iter().any(|a| a == "--tee"), argv.iter().any(|a| a == "--line")); return; }
     let (o, pos) = match parse(&own) { Ok(x) => x, Err(e) => c.usage(&e) };
     c.json = o.json;
     if o.version { println!("{VERSION}"); return; }
@@ -442,6 +485,8 @@ fn main() {
         },
         "claude" => cmd_claude(&c, args.first().map(|s| s.as_str()), &rest),
         "limits" => cmd_limits(&c, &p, &o, args.first().map(|s| s.as_str())),
+        "usage" => cmd_usage(&c, &p, args.first().map(|s| s.as_str()), &o),
+        "live" => { need(1, "install | uninstall | status"); cmd_live(&c, &args[0], &o) }
         "hook" => { need(1, "install | uninstall | status"); cmd_hook(&c, &args[0], &o) }
         "prune" => cmd_prune(&c, &p, &o),
         "login" => cmd_login(&c, &p, &o),
