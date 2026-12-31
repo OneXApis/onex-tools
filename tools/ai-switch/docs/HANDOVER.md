@@ -2,7 +2,7 @@
 
 Ứng dụng desktop (Electron) để lưu và chuyển nhanh tài khoản **Claude Code, Codex, Gemini CLI**, đăng nhập tài khoản mới ngay trong ứng dụng, và đồng bộ giao diện Claude Code giữa hai máy. Giao diện có sáng/tối/theo thiết bị và tiếng Việt/tiếng Anh. Mỗi tool trong `onex-tools` là **một ứng dụng riêng**; AI Switch là tool đầu tiên có giao diện.
 
-Liên quan: `tools/claude-switch` (bản dòng lệnh `cswitch`/`cc`, dùng chung định dạng profile Claude).
+Lịch sử: `claude-switch` (`cswitch`/`cc`, dùng chung định dạng profile Claude) đã được gỡ khỏi repo; AI Switch thay thế hoàn toàn (hook tự lưu, failover bằng `aisw claude`). Cách chuyển nằm ở README gốc, mục "Chuyển từ cswitch sang AI Switch".
 
 ## 1. Cấu trúc thư mục
 
