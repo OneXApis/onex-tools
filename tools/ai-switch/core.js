@@ -568,6 +568,8 @@ function makeCore(home = os.homedir(), env = process.env) {
       }
       const res = await runCli(bin, args, { env: runEnv, cwd, timeoutMs: opts.timeoutMs || 60000 });
       const result = H.classifyCheck(res);
+      // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
+      try { if (result.state === 'limited') markLimited(p, name); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
       if (managed) { try { await refreshIdentity(name); } catch { /* giữ bản cũ */ } }
       else if (!active && tmp && result.state !== 'relogin') {
         try {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
@@ -627,6 +629,8 @@ function makeCore(home = os.homedir(), env = process.env) {
   const settingsFile = () => j(claudeDir, 'settings.json');
   const isOurHook = h => /\bhook (sync|flag)\s*$/.test(String(h.command || '')) && /aisw|ai[- ]?switch/i.test(String(h.command || ''));
   const HOOK_EVENTS = { SessionStart: 'sync', SessionEnd: 'sync', StopFailure: 'flag' };
+  // Claude Code chạy lệnh hook qua bash (cả trên Windows): dấu \ trong đường dẫn bị nuốt (C:\Users\x -> C:Usersx). Luôn dùng dấu / cho phần đường dẫn.
+  const slashes = s => /^"|\s--?\w|^node /.test(s) ? s : s.replace(/\\/g, '/');
   const quoteCmd = s => /\s/.test(s) ? `"${s}"` : s;
   function hookStatus() {
     let st; try { st = readJson(settingsFile()); } catch { return { installed: false, events: [], file: settingsFile() }; }
@@ -644,7 +648,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       const arr = (st.hooks[ev] = st.hooks[ev] || []);
       for (const g of arr) g.hooks = (g.hooks || []).filter(h => !isOurHook(h));
       st.hooks[ev] = arr.filter(g => (g.hooks || []).length);
-      st.hooks[ev].push({ hooks: [{ type: 'command', timeout: 10, command: `${/^"|\s--?\w|^node /.test(exe) ? exe : quoteCmd(exe)} hook ${mode}` }] });
+      st.hooks[ev].push({ hooks: [{ type: 'command', timeout: 10, command: `${/^"|\s--?\w|^node /.test(exe) ? slashes(exe) : quoteCmd(slashes(exe))} hook ${mode}` }] });
     }
     writeFileAtomic(f, JSON.stringify(st, null, 2));
     return hookStatus();

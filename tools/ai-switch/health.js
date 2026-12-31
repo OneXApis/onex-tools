@@ -25,7 +25,7 @@ function classifyCheck(r) {
   if (r.code === 0 && !isErr) return { state: 'ok', reason: 'ok' };
   const text = [parsed && parsed.result, parsed && parsed.error, r.stderr].filter(x => typeof x === 'string').join(' ').slice(0, 4000);
   if (/please run \/login|invalid api key|(oauth )?token (has )?(expired|been revoked)|authentication[_ ]error|not logged in|invalid[_ ]bearer|\b401\b|unauthorized|refresh token/i.test(text)) return { state: 'relogin', reason: 'rejected' };
-  if (/usage limit|rate[ _]limit|limit reached|\b429\b|overloaded|credit balance|quota/i.test(text)) return { state: 'limited', reason: 'limited' };
+  if (/usage limit|rate[ _]limit|limit reached|(hit|reached) (your )?([\w-]+ )?limit|weekly limit|\b429\b|overloaded|credit balance|quota/i.test(text)) return { state: 'limited', reason: 'limited' };
   if (/ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network|fetch failed|getaddrinfo|socket hang up/i.test(text)) return { state: 'unknown', reason: 'network' };
   return { state: 'unknown', reason: 'other' };
 }

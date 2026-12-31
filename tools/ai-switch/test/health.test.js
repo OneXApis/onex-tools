@@ -119,6 +119,7 @@ test('healthCheck: hết hạn mức, lỗi mạng, quá giờ KHÔNG bị kết
   login(home, 'u1', 'a@x.com', cred('R', 20 * DAY)); core.save('claude', 'a');
   login(home, 'u2', 'b@x.com', cred('M', 20 * DAY));
   assert.strictEqual((await core.healthCheck('claude', 'a', opts(home, { FAKE_MODE: 'limit' }))).state, 'limited');
+  assert.ok(core.limitedAge('claude', 'a') != null, 'kiểm tra thật thấy hết hạn mức thì ghi nhớ tài khoản');
   assert.deepStrictEqual((await core.healthCheck('claude', 'a', opts(home, { FAKE_MODE: 'net' }))).reason, 'network');
   const before = tmpDirs();
   const t = await core.healthCheck('claude', 'a', { ...opts(home, { FAKE_MODE: 'hang' }), timeoutMs: 400 });
@@ -178,4 +179,11 @@ test('sweepTemp (qua pendingSweep): dọn thư mục kiểm tra bị sót quá 1
   assert.ok(!fs.existsSync(old), 'thư mục cũ phải bị dọn');
   assert.ok(fs.existsSync(fresh), 'thư mục mới phải được giữ');
   fs.rmSync(fresh, { recursive: true, force: true });
+});
+
+test('hết hạn mức kiểu mới ("You\'ve hit your weekly limit") được nhận là limited, không phải unknown', () => {
+  const r = result => ({ code: 1, stdout: JSON.stringify({ is_error: true, result }), stderr: '' });
+  assert.deepStrictEqual(H.classifyCheck(r("You've hit your weekly limit · resets Jan 2, 2027, 9pm (Asia/Ho_Chi_Minh)")), { state: 'limited', reason: 'limited' });
+  assert.deepStrictEqual(H.classifyCheck(r('You have reached your 5-hour limit')), { state: 'limited', reason: 'limited' });
+  assert.strictEqual(H.classifyCheck(r('something odd happened')).state, 'unknown');
 });

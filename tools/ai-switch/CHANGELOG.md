@@ -4,6 +4,12 @@
 
 ## Chưa phát hành
 
+## 0.6.1 - 2026-12-31
+
+### Sửa
+- **Hook không chạy trên Windows:** Claude Code chạy lệnh hook qua bash nên dấu `\` trong đường dẫn bị nuốt (`C:\Users\x\aisw.exe` thành `C:Usersx…`, lỗi "command not found" ở `SessionStart`). `aisw hook install` và nút Gắn hook giờ ghi đường dẫn bằng dấu `/`. Ai đã gắn từ 0.6.0 cần chạy lại `aisw hook install`.
+- **Hết hạn mức báo "chưa xác định":** thông báo kiểu "You've hit your weekly limit" không được nhận ra; nay kiểm tra thật báo "dùng được nhưng đang hết hạn mức". Kiểm tra thật cũng ghi nhớ tài khoản hết hạn mức (hiện nhãn "Hết limit", failover bỏ qua) và xoá dấu khi tài khoản dùng được lại.
+
 ## 0.6.0 - 2026-12-30
 
 ### Thêm

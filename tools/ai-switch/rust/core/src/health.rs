@@ -55,7 +55,7 @@ pub fn classify_check(r: &RunResult) -> (&'static str, &'static str) {
     if re(r"please run /login|invalid api key|(oauth )?token (has )?(expired|been revoked)|authentication[_ ]error|not logged in|invalid[_ ]bearer|\b401\b|unauthorized|refresh token") {
         return ("relogin", "rejected");
     }
-    if re(r"usage limit|rate[ _]limit|limit reached|\b429\b|overloaded|credit balance|quota") {
+    if re(r"usage limit|rate[ _]limit|limit reached|(hit|reached) (your )?([\w-]+ )?limit|weekly limit|\b429\b|overloaded|credit balance|quota") {
         return ("limited", "limited");
     }
     if re(r"ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network|fetch failed|getaddrinfo|socket hang up") {
@@ -137,6 +137,7 @@ mod tests {
         assert_eq!(classify_check(&r(1, r#"{"is_error":true,"result":"Please run /login"}"#, "")), ("relogin", "rejected"));
         assert_eq!(classify_check(&r(1, "", "HTTP 401 Unauthorized")), ("relogin", "rejected"));
         assert_eq!(classify_check(&r(1, r#"{"is_error":true,"result":"Usage limit reached"}"#, "")), ("limited", "limited"));
+        assert_eq!(classify_check(&r(1, r#"{"is_error":true,"result":"You've hit your weekly limit · resets Jan 2, 2027, 9pm"}"#, "")), ("limited", "limited"));
         assert_eq!(classify_check(&r(1, "", "getaddrinfo ENOTFOUND")), ("unknown", "network"));
         assert_eq!(classify_check(&r(1, "", "boom")), ("unknown", "other"));
         assert_eq!(classify_check(&RunResult { timed_out: true, ..Default::default() }), ("unknown", "timeout"));
