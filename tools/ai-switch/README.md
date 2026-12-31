@@ -23,7 +23,7 @@
 
 **macOS:**
 1. Mở file `.zip` vừa tải.
-2. Kéo **AI Switch** vào **Applications** rồi mở. App đã được ký và Apple duyệt (notarize) nên không bị chặn.
+2. Kéo **AI Switch** vào **Applications** rồi mở. App đã được ký và Apple duyệt (notarize). Nếu máy vẫn chặn, [báo lỗi](https://github.com/OneXApis/onex-tools/issues) kèm nguyên văn thông báo.
 3. Lần đầu bấm nút mở Claude, macOS hỏi quyền điều khiển Terminal: bấm **OK**.
 
 **Mở lên lần đầu:** cần cài sẵn Claude Code, Codex hoặc Gemini CLI. Bấm **Thêm tài khoản mới**, đăng nhập trên trình duyệt là tài khoản được lưu. Hướng dẫn dùng hằng ngày, gỡ cài đặt và xử lý sự cố: **[docs/GUIDE.md](docs/GUIDE.md)**.
