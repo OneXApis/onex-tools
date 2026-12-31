@@ -10,7 +10,7 @@ Link tải nằm ở đầu [README](../README.md#tải-và-cài).
 
 **Windows:** chạy file `.exe`. Nếu hiện **"Windows đã bảo vệ PC của bạn"** (bản Windows chưa ký số), bấm **Thông tin thêm → Vẫn chạy**, chỉ làm vậy với file tải từ trang Releases của repo. Không cần quyền quản trị. Có lối tắt trên Desktop và Start Menu.
 
-**macOS (chip Apple và Intel):** mở file `.zip`, kéo **AI Switch** vào **Applications** rồi mở. Lần đầu mở Claude từ ứng dụng, macOS hỏi quyền điều khiển Terminal: bấm **OK**. Lỡ bấm từ chối thì bật lại ở System Settings → Privacy & Security → Automation.
+**macOS (chip Apple và Intel):** mở file `.zip`, kéo **AI Switch** vào **Applications** rồi mở. Lần đầu macOS hỏi có chắc muốn mở không: bấm **Open**. Lần đầu mở Claude từ ứng dụng, macOS hỏi quyền điều khiển Terminal: bấm **OK**. Lỡ bấm từ chối thì bật lại ở System Settings → Privacy & Security → Automation.
 
 **Linux:** `.deb`: `sudo apt install ./<file>.deb`. `.AppImage`: `chmod +x <file>` rồi mở. Ứng dụng tự tìm terminal có sẵn; muốn chỉ định thì đặt biến `TERMINAL`. Trên GNOME, khay cần tiện ích AppIndicator.
 

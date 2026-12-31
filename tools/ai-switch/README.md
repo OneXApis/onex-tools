@@ -24,7 +24,7 @@
 
 **macOS:**
 1. Mở file `.zip` vừa tải.
-2. Kéo **AI Switch** vào **Applications** rồi mở. App đã được ký và Apple duyệt (notarize). Nếu máy vẫn chặn, [báo lỗi](https://github.com/OneXApis/onex-tools/issues) kèm nguyên văn thông báo.
+2. Kéo **AI Switch** vào **Applications** rồi mở. Lần đầu macOS hỏi có chắc muốn mở app tải từ Internet không: bấm **Open**. App đã được ký và Apple duyệt (notarize) nên không cần vào Settings.
 3. Lần đầu bấm nút mở Claude, macOS hỏi quyền điều khiển Terminal: bấm **OK**.
 
 **Ubuntu, Debian:** mở terminal ở thư mục vừa tải rồi chạy dòng dưới. Gói này kèm sẵn lệnh `aisw`.
