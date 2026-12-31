@@ -1,4 +1,4 @@
-//! Tự mở cùng máy tính (nằm ở khay). Windows: khoá Run của người dùng; macOS: LaunchAgent. Không cần quyền quản trị.
+//! Tự mở cùng máy tính (nằm ở khay). Windows: khoá Run của người dùng; macOS: LaunchAgent; Linux: ~/.config/autostart. Không cần quyền quản trị.
 use crate::err::{fail, R};
 use std::path::{Path, PathBuf};
 
@@ -6,7 +6,21 @@ use std::path::{Path, PathBuf};
 const NAME: &str = "AI Switch";   // trùng tên sản phẩm: bộ gỡ cài đặt của Tauri tự xoá giá trị này
 const LABEL: &str = "com.onexapis.ai-switch";
 #[allow(dead_code)]
-fn plist_path(home: &Path) -> PathBuf { home.join("Library").join("LaunchAgents").join(format!("{LABEL}.plist")) }
+fn plist_path(home: &Path) -> PathBuf {
+    if cfg!(target_os = "linux") { return home.join(".config").join("autostart").join("ai-switch.desktop"); }
+    home.join("Library").join("LaunchAgents").join(format!("{LABEL}.plist"))
+}
+/// Exec theo chuẩn Desktop Entry: trong ngoặc kép, thoát các ký tự đặc biệt.
+#[allow(dead_code)]
+fn desktop(exe: &str) -> String {
+    let mut q = String::new();
+    for c in exe.chars() {
+        if "\"`$\\".contains(c) { q.push('\\'); }
+        if c == '%' { q.push('%'); }
+        q.push(c);
+    }
+    format!("[Desktop Entry]\nType=Application\nName={NAME}\nExec=\"{q}\" --hidden\nIcon=ai-switch\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
+}
 #[allow(dead_code)]
 /// Đường dẫn luôn trong ngoặc kép vì thư mục cài có khoảng trắng.
 fn run_value(exe: &str) -> String { format!("\"{exe}\" --hidden") }
@@ -43,7 +57,7 @@ pub fn set(home: &Path, on: bool, exe: &str) -> R<()> {
     #[cfg(not(windows))]
     {
         let f = plist_path(home);
-        if on { std::fs::create_dir_all(f.parent().unwrap())?; std::fs::write(&f, plist(exe))?; } else if f.exists() { std::fs::remove_file(&f)?; }
+        if on { std::fs::create_dir_all(f.parent().unwrap())?; std::fs::write(&f, if cfg!(target_os = "linux") { desktop(exe) } else { plist(exe) })?; } else if f.exists() { std::fs::remove_file(&f)?; }
         if on && !f.exists() { return Err(fail("autostart", "Không đổi được cài đặt tự mở cùng máy tính")); }
         Ok(())
     }
@@ -71,7 +85,8 @@ mod tests {
     fn values() {
         assert_eq!(run_value(r"C:\a b\ai-switch.exe"), "\"C:\\a b\\ai-switch.exe\" --hidden");
         assert!(plist("/Applications/A & B.app/x").contains("<string>/Applications/A &amp; B.app/x</string><string>--hidden</string>"));
-        assert!(plist_path(Path::new("/h")).ends_with("Library/LaunchAgents/com.onexapis.ai-switch.plist"));
+        assert!(plist_path(Path::new("/h")).ends_with(if cfg!(target_os = "linux") { ".config/autostart/ai-switch.desktop" } else { "Library/LaunchAgents/com.onexapis.ai-switch.plist" }));
+        assert!(desktop("/opt/a b/100%$x").contains("Exec=\"/opt/a b/100%%\\$x\" --hidden\n"));
         let _ = (KEY, NAME);
     }
 }

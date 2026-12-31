@@ -74,9 +74,9 @@ test('publish: lỗi HTTP bị báo nhưng thông báo KHÔNG chứa token hay n
 
 test('collectFiles: chỉ lấy file cài, tính SHA256; scripts/publish-release.js chạy không token thì bỏ qua và thoát 0', () => {
   const dir = tmp.mk('aisw-pub-');
-  for (const n of ['AI-Switch-Setup-0.2.0.exe', 'AI-Switch-0.2.0-universal.dmg', 'AI-Switch-0.2.0-universal.zip', 'AI-Switch-Setup-0.2.0.exe.blockmap', 'aisw-0.2.0-x64.exe', 'aisw-notes.txt', 'latest.yml', 'builder-debug.yml']) fs.writeFileSync(path.join(dir, n), 'noi dung ' + n);
+  for (const n of ['AI-Switch-Setup-0.2.0.exe', 'AI-Switch-0.2.0-universal.dmg', 'AI-Switch-0.2.0-universal.zip', 'AI-Switch-Setup-0.2.0.exe.blockmap', 'aisw-0.2.0-x64.exe', 'aisw-0.2.0-linux-arm64', 'AI-Switch-0.2.0-linux-x64.deb', 'app-de-ky.tar.gz', 'aisw-notes.txt', 'latest.yml', 'builder-debug.yml']) fs.writeFileSync(path.join(dir, n), 'noi dung ' + n);
   const got = collectFiles(dir).map(x => x.name).sort();
-  assert.deepStrictEqual(got, ['AI-Switch-0.2.0-universal.dmg', 'AI-Switch-0.2.0-universal.zip', 'AI-Switch-Setup-0.2.0.exe', 'aisw-0.2.0-x64.exe']);
+  assert.deepStrictEqual(got, ['AI-Switch-0.2.0-linux-x64.deb', 'AI-Switch-0.2.0-universal.dmg', 'AI-Switch-0.2.0-universal.zip', 'AI-Switch-Setup-0.2.0.exe', 'aisw-0.2.0-linux-arm64', 'aisw-0.2.0-x64.exe']);
   assert.strictEqual(collectFiles(dir).find(x => x.name.endsWith('.exe')).sha256, crypto.createHash('sha256').update('noi dung AI-Switch-Setup-0.2.0.exe').digest('hex'));
   assert.deepStrictEqual(collectFiles(path.join(dir, 'khong-co')), []);
   const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'publish-release.js'), 'ai-switch-v0.2.0'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });

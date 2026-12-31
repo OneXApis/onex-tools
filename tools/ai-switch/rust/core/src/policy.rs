@@ -21,6 +21,7 @@ pub fn policy_path(env: &HashMap<String, String>) -> Option<PathBuf> {
     if let Some(p) = env.get("AI_SWITCH_POLICY").filter(|p| !p.is_empty()) { return Some(PathBuf::from(p)); }
     if cfg!(windows) { return Some(PathBuf::from(env.get("ProgramData").cloned().unwrap_or_else(|| "C:\\ProgramData".into())).join("AI Switch").join("policy.json")); }
     if cfg!(target_os = "macos") { return Some(PathBuf::from("/Library/Application Support/AI Switch/policy.json")); }
+    if cfg!(target_os = "linux") { return Some(PathBuf::from("/etc/ai-switch/policy.json")); }
     None
 }
 

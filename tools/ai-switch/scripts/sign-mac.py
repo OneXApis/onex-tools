@@ -5,7 +5,7 @@ Dùng: python scripts/sign-mac.py <app.tar.gz> <file zip kết quả> [--keys ~/
 Thư mục khoá: signing.p12, password.txt, notary.json (tạo bằng: rcodesign encode-app-store-connect-api-key). Xem docs/SIGNING-MAC.md."""
 import argparse, os, plistlib, subprocess, sys, tarfile, tempfile, time, zipfile
 
-a = argparse.ArgumentParser(); a.add_argument('tar'); a.add_argument('out'); a.add_argument('--keys', default=os.path.expanduser('~/.signing')); a = a.parse_args()
+a = argparse.ArgumentParser(); a.add_argument('tar'); a.add_argument('out'); a.add_argument('--cli', nargs=2, metavar=('VAO', 'RA'), help='ký và notarize thêm file lệnh aisw'); a.add_argument('--keys', default=os.path.expanduser('~/.signing')); a = a.parse_args()
 ENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'rust', 'app', 'Entitlements.plist')
 key = lambda n: os.path.join(a.keys, n)
 for n in ('signing.p12', 'password.txt', 'notary.json'):
@@ -23,7 +23,10 @@ with tempfile.TemporaryDirectory() as t:
     if 'NSAppleEventsUsageDescription' not in info: sys.exit('Info.plist thiếu NSAppleEventsUsageDescription: nút mở Terminal sẽ bị macOS từ chối')
     pw = os.path.join(t, 'pw')
     with open(key('password.txt')) as s, open(pw, 'w', newline='') as f: f.write(s.read().strip())
-    try: run('sign', '--p12-file', key('signing.p12'), '--p12-password-file', pw, '--for-notarization', '--entitlements-xml-file', ENT, app)
+    base = ['sign', '--p12-file', key('signing.p12'), '--p12-password-file', pw, '--for-notarization']
+    try:
+        run(*base, '--entitlements-xml-file', ENT, app)
+        if a.cli: run(*base, a.cli[0], a.cli[1])
     finally: os.remove(pw)
     print('Đã ký, đang chờ Apple notarize...', flush=True)
     run('notary-submit', '--api-key-file', key('notary.json'), '--staple', '--max-wait-seconds', '900', app)
@@ -37,4 +40,9 @@ with tempfile.TemporaryDirectory() as t:
                 i = zipfile.ZipInfo(arc + '/' + n, time.localtime()[:6]); i.create_system = 3; i.compress_type = zipfile.ZIP_DEFLATED
                 i.external_attr = (0o100000 | (0o755 if arc.endswith('/MacOS') else 0o644)) << 16
                 with open(os.path.join(r, n), 'rb') as f: z.writestr(i, f.read())
+    if a.cli:   # file lệnh rời không gắn được chứng nhận, macOS tra trực tuyến
+        cz = os.path.join(t, 'cli.zip')
+        with zipfile.ZipFile(cz, 'w', zipfile.ZIP_DEFLATED) as z, open(a.cli[1], 'rb') as f:
+            i = zipfile.ZipInfo('aisw', time.localtime()[:6]); i.create_system = 3; i.external_attr = 0o100755 << 16; z.writestr(i, f.read())
+        run('notary-submit', '--api-key-file', key('notary.json'), '--wait', '--max-wait-seconds', '900', cz)
 print(f'Xong: {a.out} ({os.path.getsize(a.out)} byte). Kiểm tra trên máy Mac: spctl --assess --type execute --verbose=4 "AI Switch.app"')

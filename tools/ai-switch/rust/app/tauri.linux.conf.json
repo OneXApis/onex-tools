@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "targets": [
+      "appimage",
+      "deb"
+    ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/bin/aisw": "../target/deb/aisw"
+        },
+        "section": "utils"
+      }
+    }
+  }
+}
