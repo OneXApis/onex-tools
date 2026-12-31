@@ -6,11 +6,13 @@ Dành cho người dùng cuối. Ứng dụng giúp bạn **lưu nhiều tài kh
 
 ## Cài đặt
 
-1. Tải `AI-Switch-Setup-<phiên bản>.exe` (Windows) từ nơi team chia sẻ và chạy.
-2. Lần đầu Windows có thể hiện **"Windows đã bảo vệ PC của bạn"** vì bản này chưa ký số. Bấm **Thông tin thêm** rồi **Vẫn chạy**. Chỉ làm vậy với file bạn nhận từ team.
-3. Chọn thư mục cài (mặc định là của riêng bạn, không cần quyền quản trị). Có lối tắt trên Desktop và Start Menu.
+Link tải nằm ở đầu [README](../README.md#tải-và-cài).
 
-Gỡ cài đặt: Cài đặt Windows → Ứng dụng → AI Switch → Gỡ cài đặt. **Các tài khoản đã lưu không bị xoá** (chúng nằm ở `~/.claude-profiles`, `~/.codex-profiles`, `~/.gemini-profiles`). Muốn xoá hẳn thì xoá các thư mục đó.
+**Windows:** chạy file `.exe`. Nếu hiện **"Windows đã bảo vệ PC của bạn"** (bản Windows chưa ký số), bấm **Thông tin thêm → Vẫn chạy**, chỉ làm vậy với file tải từ trang Releases của repo. Không cần quyền quản trị. Có lối tắt trên Desktop và Start Menu.
+
+**macOS (chip Apple):** mở file `.zip`, kéo **AI Switch** vào **Applications** rồi mở. Lần đầu mở Claude từ ứng dụng, macOS hỏi quyền điều khiển Terminal: bấm **OK**. Lỡ bấm từ chối thì bật lại ở System Settings → Privacy & Security → Automation.
+
+**Gỡ:** Windows: Cài đặt → Ứng dụng → AI Switch → Gỡ cài đặt. macOS: tắt **Tự mở cùng máy tính** trong ứng dụng, rồi kéo **AI Switch** từ Applications vào Thùng rác. Trước khi gỡ, nếu đã bật thì bấm **Gỡ hook** và tắt **Theo dõi mức đã dùng trực tiếp** trong Cài đặt. **Các tài khoản đã lưu không bị xoá** (chúng nằm ở `~/.claude-profiles`, `~/.codex-profiles`, `~/.gemini-profiles`). Muốn xoá hẳn thì xoá các thư mục đó.
 
 ## Dùng hằng ngày
 

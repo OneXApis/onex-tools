@@ -4,13 +4,13 @@ Các công cụ nhỏ của team OneX, mở cho mọi người dùng (giấy ph�
 
 | Tool | Mô tả |
 |------|-------|
-| [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, báo tài khoản nào cần đăng nhập lại, đăng nhập tài khoản mới chỉ một lần bấm (Windows; macOS chưa có bản dựng sẵn). **Tải bản cài Windows: [AI-Switch-Setup-0.7.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.1/AI-Switch-Setup-0.7.1-x64.exe) (không cần clone hay build)** |
+| [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop cho Windows và macOS: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, xem mức đã dùng và giờ reset, báo tài khoản cần đăng nhập lại. **Tải: [Windows](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-Setup-0.7.2-x64.exe) · [macOS chip Apple](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-0.7.2-arm64.zip)** |
 
 Quy ước: tool không chứa secret, không đụng vào repo sản phẩm, có README riêng. Tool mới theo [chuẩn xây dựng tool](docs/TOOL-STANDARD.md) (kiến trúc lõi + CLI + GUI, kiểm thử, phát hành, đa nền tảng).
 
 ## Tải bản cài sẵn (không cần clone, không cần build)
 
-Tool có giao diện (hiện là [ai-switch](tools/ai-switch/README.md)) được phát hành dưới dạng file cài ở trang **[Releases](https://github.com/OneXApis/onex-tools/releases)**. Trạng thái hiện tại: **Windows có bản cài (chưa ký số); macOS chưa có bản dựng sẵn** (cần máy Mac hoặc Codemagic, xem [tools/ai-switch/docs/RELEASE.md](tools/ai-switch/docs/RELEASE.md)). Nếu trang Releases chưa có bản nào thì bản cài chưa được phát hành: lúc đó hãy chạy từ mã nguồn theo README của tool.
+Bấm link trong bảng trên, hoặc vào trang **[Releases](https://github.com/OneXApis/onex-tools/releases)** để lấy mọi phiên bản. Cách cài từng bước: [tools/ai-switch/README.md](tools/ai-switch/README.md#tải-và-cài).
 
 ## Dùng AI Switch với Claude
 

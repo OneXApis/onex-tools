@@ -1,6 +1,6 @@
 {
   "productName": "AI Switch",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "identifier": "com.onexapis.ai-switch",
   "build": {
     "frontendDist": "./ui-dist"
@@ -36,6 +36,7 @@
     "shortDescription": "Chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI",
     "macOS": {
       "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "11.0"
     }
   }

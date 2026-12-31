@@ -3,7 +3,7 @@
 Chế độ thư mục riêng của Claude Code trên macOS **đã được viết dựa trên tài liệu và thử bằng CLI giả**, chưa chạy trên Mac thật. File này là danh sách để kiểm chứng. Gửi lại kết quả (đạt / hỏng + thông báo lỗi), **không gửi token hay nội dung thư mục `.claude`**.
 
 ## Cách cài
-- Có sẵn file `.dmg` từ trang Releases (nếu đã có): mở, kéo vào Applications. macOS chặn vì chưa ký: mở app một lần (sẽ bị chặn), vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway** rồi xác nhận (macOS 15 trở lên không còn cách chuột phải → Mở); hoặc chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"` trong Terminal.
+- Tải `AI-Switch-<phiên bản>-arm64.zip` từ trang Releases, mở ra, kéo **AI Switch** vào Applications rồi mở. Từ 0.7.2 app đã ký và notarize nên không bị chặn; nếu vẫn bị chặn thì ghi lại nguyên văn thông báo.
 - Hoặc từ mã nguồn: `cd tools/ai-switch && npm ci && npm test && npm run dist:mac` (cần Node 20+ và Claude Code đã cài).
 
 ## Cần xác nhận (thứ tự quan trọng)
@@ -56,6 +56,6 @@ Hoặc chạy quy trình Codemagic `ai-switch-tauri-mac-verify` (báo cáo ở a
 4. Mở Terminal bằng `osascript` (nút "Mở ... bằng tài khoản này") và macOS hỏi quyền **Automation**: cho phép; ghi lại nếu bị chặn.
 5. Khay (menu bar) và thông báo: bật trong Cài đặt; biểu tượng có hiện, macOS có hỏi quyền thông báo không.
 6. Hộp thoại chọn thư mục, lưu/nhập file giao diện, nút Báo lỗi (chép vào bộ nhớ tạm, mở trình duyệt).
-7. Gatekeeper: bản chưa ký bị chặn; mở bằng Privacy & Security → Open Anyway (macOS 15 trở lên) hoặc `xattr` như trên. Ghi lại mọi bước thấy khác hướng dẫn.
+7. Gatekeeper: bản đã ký phải mở được ngay sau khi tải, chỉ hỏi xác nhận một lần. Ghi lại mọi bước thấy khác hướng dẫn.
 8. Toàn bộ mục 6–15 của phần Claude Code ở trên (thư mục riêng, Keychain, đăng nhập, xoá/hoàn tác).
 9. Sao lưu: nếu bản Tauri lỗi nặng, bản Electron cũ vẫn dựng được bằng `npm run dist:mac`.

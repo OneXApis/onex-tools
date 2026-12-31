@@ -18,7 +18,19 @@ openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out signing.p12
 base64 -w0 signing.p12 > signing.p12.b64
 ```
 
-## 3. Khai báo trên Codemagic
+## 3. Ký trên máy bất kỳ, kể cả Windows (cách đã dùng cho 0.7.2)
+Khoá không rời khỏi máy. Cần một lần:
+```
+cargo install apple-codesign --version 0.29.0 --locked
+rcodesign encode-app-store-connect-api-key -o ~/.signing/notary.json <Issuer ID> <Key ID> AuthKey_<Key ID>.p8
+```
+Mỗi bản phát hành: dựng app trên máy Mac (hoặc CI), nén `AI Switch.app` thành `app.tar.gz`, rồi:
+```
+python scripts/sign-mac.py app.tar.gz AI-Switch-<phiên bản>-arm64.zip
+```
+Trước khi phát hành phải kiểm tra trên máy Mac: `spctl --assess --type execute --verbose=4 "AI Switch.app"` phải ra `accepted` và `source=Notarized Developer ID`.
+
+## 4. Cách khác: ký trên Codemagic (chưa từng chạy)
 Trong app `onex-tools`, tab **Environment variables**, thêm hai biến vào nhóm `apple_signing`, đánh dấu **Secret**:
 
 | Biến | Giá trị |
