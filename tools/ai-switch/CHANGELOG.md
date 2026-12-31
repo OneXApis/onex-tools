@@ -4,6 +4,11 @@
 
 ## Chưa phát hành
 
+## 0.7.2 - 2026-12-31
+
+### Thay đổi
+- **Bản macOS được ký bằng Developer ID và notarize**: mở bình thường, không còn bị chặn lần đầu. Bản này là file `.zip` (mở ra, kéo AI Switch vào Applications). Chức năng giống 0.7.1.
+
 ## 0.7.1 - 2026-12-31
 
 ### Thêm
