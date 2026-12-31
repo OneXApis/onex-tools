@@ -19,15 +19,14 @@ base64 -w0 signing.p12 > signing.p12.b64
 ```
 
 ## 3. Khai báo trên Codemagic
-Nhóm biến `apple_signing`, đánh dấu **Secret** cho mọi biến:
+Trong app `onex-tools`, tab **Environment variables**, thêm hai biến vào nhóm `apple_signing`, đánh dấu **Secret**:
 
 | Biến | Giá trị |
 |---|---|
 | `APPLE_CERTIFICATE` | nội dung `signing.p12.b64` |
 | `APPLE_CERTIFICATE_PASSWORD` | mật khẩu đặt khi xuất `.p12` |
-| `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <tên> (<Team ID>)` |
-| `APPLE_API_ISSUER`, `APPLE_API_KEY` | Issuer ID và Key ID của khoá App Store Connect API |
-| `APPLE_API_KEY_P8` | nội dung file `.p8` của khoá đó |
+
+Khoá notarize dùng lại nhóm `app_store_connect` của app mobile (`APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_IDENTIFIER`, `APP_STORE_CONNECT_PRIVATE_KEY`). Nếu nhóm đó chỉ khai báo riêng cho app mobile thì khai báo lại cho `onex-tools`. Tên chứng chỉ được đọc từ file ký, không cần khai báo.
 
 Chạy workflow **AI Switch (Tauri) - macOS đã ký và notarize**. Build chỉ xanh khi `codesign`, `stapler` và `spctl` đều đạt.
 
