@@ -265,6 +265,48 @@ F.limit = async () => {
   return steps;
 };
 
+// ---- Mức đã dùng: thanh trong danh sách, cập nhật trực tiếp, bật/tắt trong Cài đặt ----
+F.usage = async () => {
+  await waitList();
+  const u = n => row(n) && row(n).querySelector('.usage');
+  ok('cong-ty có hai khung 5 giờ và tuần', u('cong-ty').querySelectorAll('.uline').length === 2, u('cong-ty').textContent);
+  ok('hiện 49% và giờ reset', /49%/.test(u('cong-ty').textContent) && T('reset sau', 'resets in').test(u('cong-ty').textContent), u('cong-ty').textContent);
+  ok('trên 95% có màu cảnh báo đỏ', !!u('ca-nhan').querySelector('.ubar.bad'));
+  ok('thanh có vai trò meter và giá trị cho trình đọc màn hình', u('cong-ty').querySelector('[role=meter][aria-valuenow="49"]') && /cong-ty/.test(u('cong-ty').querySelector('[role=meter]').getAttribute('aria-label')));
+  ok('tài khoản chưa có số liệu thì không hiện gì', !u('them-1').textContent);
+  ok('không tràn ngang', document.documentElement.scrollWidth <= innerWidth);
+  await window.api.limitSet('claude', 'cong-ty', true);
+  ok('hết limit do nơi khác ghi: danh sách tự cập nhật', !!(await until(() => T('Hết limit', 'Limit reached').test(row('cong-ty').textContent), 9000)));
+  ok('gợi ý tài khoản còn nhiều hạn mức hơn, không phải ca-nhan (97%)', T('Chuyển sang', 'Switch to').test(q('#banners').textContent) && !/ca-nhan/.test(q('#banners').textContent), q('#banners').textContent.slice(0, 160));
+  q('#btnSettings').click(); await until(() => q('#dlgSet').open);
+  ok('Cài đặt: theo dõi trực tiếp đang tắt', !!(await until(() => T('^Đang tắt', '^Off').test(q('#liveState').textContent))));
+  q('#btnLive').click(); ok('bật được', !!(await until(() => T('^Đang bật', '^On$').test(q('#liveState').textContent))), q('#liveState').textContent);
+  q('#btnLive').click(); ok('tắt được', !!(await until(() => T('^Đang tắt', '^Off').test(q('#liveState').textContent))), q('#liveState').textContent);
+  q('#setClose').click(); return steps;
+};
+
+// ---- Bảng thao tác nhanh ở khay ----
+F.tray = async () => {
+  const acc = (p, n) => q('.tpacct[data-provider="' + p + '"][data-name="' + n + '"]');
+  ok('hiện tài khoản Claude', !!(await until(() => acc('claude', 'cong-ty'))));
+  ok('có cả Codex', !!q('.tpacct[data-provider=codex]'));
+  ok('bản trùng được gom', !acc('claude', 'trung-lap'));
+  ok('mức đã dùng của cong-ty', /12%/.test(acc('claude', 'cong-ty').textContent) && /49%/.test(acc('claude', 'cong-ty').textContent), acc('claude', 'cong-ty').textContent);
+  ok('tài khoản đang dùng không có nút Chuyển', acc('claude', 'cong-ty').classList.contains('active') && !acc('claude', 'cong-ty').querySelector('button'));
+  ok('tài khoản hết hạn có nút đăng nhập lại', T('Đăng nhập lại', 'Sign in again').test(acc('claude', 'het-han').textContent));
+  ok('báo chưa trực tiếp và có nút bật', !q('#tpLiveRow').hidden);
+  acc('claude', 'ca-nhan').querySelector('button').click();
+  ok('chuyển bằng một lần bấm', !!(await until(() => acc('claude', 'ca-nhan').classList.contains('active'))), q('#tpMsg').textContent);
+  const ov = await window.api.overview('claude'); ok('tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'ca.nhan@gmail.com');
+  ok('chưa có số liệu thì nói rõ', T('Chưa có số liệu', 'No usage data').test(acc('claude', 'them-1').textContent));
+  q('#tpRefresh').click();
+  ok('Cập nhật: hỏi lại từng tài khoản và có số liệu mới', !!(await until(() => T('Đã cập nhật', 'Usage updated').test(q('#tpMsg').textContent), 30000)) && /49%/.test(acc('claude', 'them-1').textContent), q('#tpMsg').textContent);
+  q('#tpLiveBtn').click(); ok('bật theo dõi trực tiếp', !!(await until(() => q('#tpLiveRow').hidden)) && T('^Trực tiếp', '^Live').test(q('#tpLive').textContent), q('#tpLive').textContent);
+  { const ws = qa('.tpacct').map(n => Math.round(n.getBoundingClientRect().width)); ok('các thẻ rộng bằng nhau và phủ hết bề ngang', new Set(ws).size === 1 && ws[0] >= innerWidth - 60, ws.join(',') + ' / ' + innerWidth); }
+  ok('nút cao tối thiểu 32px, không tràn ngang', qa('.tp button').filter(b => b.offsetParent).every(b => b.getBoundingClientRect().height >= 32) && document.documentElement.scrollWidth <= innerWidth);
+  return steps;
+};
+
 // ---- Codex và Gemini: lưu, chuyển, đổi tên, xoá/hoàn tác, mở song song, đăng nhập thủ công ----
 F.providers = async () => {
   q('#tab-codex').click(); await waitList();

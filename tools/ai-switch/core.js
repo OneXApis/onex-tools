@@ -220,7 +220,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       let health = identityHealth(readIdentity(d));
       const ck = readCheck(d), ckOk = ck && now() - ck.at < 24 * 3600 && ck.at >= (ident.at || 0) - 3600;
       if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
-      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge("claude", e.name) });
+      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge('claude', e.name), usage: readUsage('claude', e.name) });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -243,12 +243,13 @@ function makeCore(home = os.homedir(), env = process.env) {
         if (!e.isDirectory() || e.name.startsWith('.')) continue;
         try { syncFromSide(p, e.name); } catch { /* không chặn việc liệt kê */ }
         const d = j(prov.store, e.name), m = metaOf(p, d);
+        if (p === 'codex') { try { pullCodexUsage(e.name, e.name === act); } catch { /* không có phiên */ } }
         let health = credHealth(p, d, e.name === act);
         const ck = readCheck(d), ckOk = ck && ck.at >= syncedAt(d) && now() - ck.at < 24 * 3600;
         if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
         else if (ckOk && ck.state === 'ok' && health.state === 'check' && health.reason === 'stale') health = { state: 'ok', reason: 'ok' };
         const am = readAppMeta(d);
-        out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv, limited: limitedAge(p, e.name) });
+        out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv, limited: limitedAge(p, e.name), usage: readUsage(p, e.name) });
       }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -411,7 +412,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const prov = P(p); if (!prov.sideEnv) throw fail('noParallel', prov.label + ' chưa hỗ trợ chạy song song', { label: prov.label });
     const d = pdir(p, name); if (!exists(d)) throw fail('noProfile', `Không có profile '${name}'`, { name });
-    if (p === 'claude' && providers.claude.managed) { const id = cfgIdOf(name); if (!id) throw fail('noProfile', `Không có profile '${name}'`, { name }); const c = cfgPath(id); fs.mkdirSync(c, { recursive: true, mode: 0o700 }); markUsed(p, name); return c; }
+    if (p === 'claude' && providers.claude.managed) { const id = cfgIdOf(name); if (!id) throw fail('noProfile', `Không có profile '${name}'`, { name }); const c = cfgPath(id); fs.mkdirSync(c, { recursive: true, mode: 0o700 }); mirrorLive(c); markUsed(p, name); return c; }
     try { syncFromSide(p, name); } catch { /* dùng bản đang có */ }
     const s = j(d, 'side');
     if (p === 'claude') {
@@ -423,7 +424,7 @@ function makeCore(home = os.homedir(), env = process.env) {
         writeFileAtomic(j(s, '.claude.json'), JSON.stringify(st, null, 2));
         const ms = j(claudeDir, 'settings.json'); if (exists(ms)) copyFile(ms, j(s, 'settings.json'));
         copyFile(pc, sc);
-      } else if (fs.statSync(pc).mtimeMs > fs.statSync(sc).mtimeMs) copyFile(pc, sc);
+      } else { if (fs.statSync(pc).mtimeMs > fs.statSync(sc).mtimeMs) copyFile(pc, sc); mirrorLive(s); }
     } else {
       const sa = j(s, 'auth.json'); if (!exists(sa)) copyFile(j(d, 'auth.json'), sa);
     }
@@ -569,7 +570,9 @@ function makeCore(home = os.homedir(), env = process.env) {
       const res = await runCli(bin, args, { env: runEnv, cwd, timeoutMs: opts.timeoutMs || 60000 });
       const result = H.classifyCheck(res);
       // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
-      try { if (result.state === 'limited') markLimited(p, name); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
+      const us = H.claudeUsage(res.stdout);
+      try { recordUsage(p, name, us.windows, 'check'); } catch { /* không chặn kết quả */ }
+      try { if (result.state === 'limited') markLimited(p, name, us.rejectedUntil); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
       if (managed) { try { await refreshIdentity(name); } catch { /* giữ bản cũ */ } }
       else if (!active && tmp && result.state !== 'relogin') {
         try {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
@@ -595,30 +598,147 @@ function makeCore(home = os.homedir(), env = process.env) {
   // <store>/.limits: mỗi dòng "tên<TAB>epoch" (cùng định dạng cswitch, chỉ có tên và thời điểm, không có token).
   const limitsFile = p => j(P(p).store, '.limits');
   const cooldownMin = () => { const n = parseInt(env.AISW_COOLDOWN_MIN || env.CSWITCH_COOLDOWN_MIN || '', 10); return n > 0 ? n : 60; };
+  // Cột thứ ba (tuỳ chọn) là giờ reset thật (epoch giây): có thì tài khoản bị bỏ qua tới đúng lúc đó, không có thì theo thời gian chờ mặc định.
   function readLimits(p) {
     const out = {};
-    try { for (const l of fs.readFileSync(limitsFile(p), 'utf8').split(/\r?\n/)) { const [n, t] = l.split('\t'); if (n && /^\d+$/.test(t || '')) out[n] = Number(t); } } catch { /* chưa có */ }
+    try { for (const l of fs.readFileSync(limitsFile(p), 'utf8').split(/\r?\n/)) { const [n, t, u] = l.split('\t'); if (n && /^\d+$/.test(t || '')) out[n] = { at: Number(t), until: /^\d+$/.test(u || '') ? Number(u) : null }; } } catch { /* chưa có */ }
     return out;
   }
   function writeLimits(p, obj) {
-    const body = Object.entries(obj).map(([n, t]) => `${n}\t${t}`).join('\n');
+    const body = Object.entries(obj).map(([n, x]) => `${n}\t${x.at}${x.until ? '\t' + x.until : ''}`).join('\n');
     if (!body) { try { fs.unlinkSync(limitsFile(p)); } catch { /* không có */ } return; }
     writeFileAtomic(limitsFile(p), body + '\n');
   }
-  function markLimited(p, name) { checkName(name); const o = readLimits(p); o[name] = now(); fs.mkdirSync(P(p).store, { recursive: true }); writeLimits(p, o); }
+  // until: giờ reset nếu biết; không thì suy từ khung đang gần đầy (>= 95%) trong số liệu đã lưu.
+  function markLimited(p, name, until) {
+    checkName(name); const o = readLimits(p), u = readUsage(p, name);
+    if (!until && u) { const full = u.windows.filter(w => w.pct >= 95).sort((a, b) => b.resetsAt - a.resetsAt)[0]; if (full) until = full.resetsAt; }
+    o[name] = { at: now(), until: until && until > now() ? until : null };
+    fs.mkdirSync(P(p).store, { recursive: true }); writeLimits(p, o);
+  }
+  const limitLeft = x => x.until ? Math.ceil((x.until - now()) / 60) : cooldownMin() - Math.floor((now() - x.at) / 60);   // phút còn phải chờ
   // Số phút kể từ lúc hết limit nếu còn trong thời gian chờ, ngược lại null.
-  function limitedAge(p, name) { const t = readLimits(p)[name]; if (!t) return null; const m = Math.floor((now() - t) / 60); return m < cooldownMin() ? m : null; }
+  function limitedAge(p, name) { const x = readLimits(p)[name]; return x && limitLeft(x) > 0 ? Math.floor((now() - x.at) / 60) : null; }
   function limitsList(p) {
-    const o = readLimits(p), c = cooldownMin(), rows = [];
-    for (const [name, at] of Object.entries(o)) { const m = Math.floor((now() - at) / 60); if (m < c) rows.push({ name, at, minutes: m, leftMinutes: c - m }); }
+    const rows = [];
+    for (const [name, x] of Object.entries(readLimits(p))) { const left = limitLeft(x); if (left > 0) rows.push({ name, at: x.at, minutes: Math.floor((now() - x.at) / 60), leftMinutes: left, until: x.until }); }
     return rows.sort((a, b) => a.name.localeCompare(b.name));
   }
   function limitsClear(p, name) { const o = readLimits(p); if (name) delete o[name]; else for (const k of Object.keys(o)) delete o[k]; writeLimits(p, o); }
-  // Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi theo tên.
+  // Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
+  const usedOf = x => x.usage && x.usage.windows.length ? Math.max(...x.usage.windows.map(w => w.pct)) : 50;
   function nextAccount(p, tried = []) {
-    const c = list(p).filter(x => !tried.includes(x.name) && limitedAge(p, x.name) == null && !(x.health && x.health.state === 'relogin'));
-    c.sort((a, b) => (b.pinned - a.pinned) || a.name.localeCompare(b.name));
+    const c = list(p).filter(x => !tried.includes(x.name) && x.limited == null && !(x.health && x.health.state === 'relogin'));
+    c.sort((a, b) => (b.pinned - a.pinned) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name));
     return c.length ? c[0].name : null;
+  }
+
+  // ---- Mức đã dùng: <profile>/.usage.json { source, windows: [{ key, pct, resetsAt, at }] } ----
+  const usageFile = (p, n) => j(pdir(p, n), '.usage.json');
+  function rawUsage(p, name) { try { const u = readJson(usageFile(p, name)); return Array.isArray(u.windows) ? u : null; } catch { return null; } }
+  // Khung đã qua giờ reset không còn đúng nữa nên bỏ; không còn khung nào thì null.
+  function readUsage(p, name) {
+    const u = rawUsage(p, name); if (!u) return null;
+    const windows = u.windows.filter(w => w && w.resetsAt > now()); if (!windows.length) return null;
+    return { at: Math.max(...windows.map(w => w.at || 0)), source: u.source || 'check', windows };
+  }
+  // Gộp theo từng khung; số liệu cũ hơn bản đã lưu bị bỏ. Khung báo đầy (100%) thì đánh dấu hết limit tới giờ reset.
+  function recordUsage(p, name, windows, source, at = now()) {
+    checkName(name); if (!windows || !windows.length || !exists(pdir(p, name))) return false;
+    const old = rawUsage(p, name), m = new Map((old ? old.windows : []).filter(w => w && w.resetsAt > now()).map(w => [w.key, w])); let changed = false;
+    for (const w of windows) { if (w.resetsAt <= now()) continue; const o = m.get(w.key); if (o && o.at > at) continue; m.set(w.key, { ...w, at }); changed = true; }
+    if (!changed) return false;
+    writeFileAtomic(usageFile(p, name), JSON.stringify({ source, windows: [...m.values()].sort((a, b) => (a.key < b.key ? -1 : 1)) }));
+    const full = windows.filter(w => w.pct >= 100 && w.resetsAt > now()).sort((a, b) => b.resetsAt - a.resetsAt)[0];
+    if (full && limitedAge(p, name) == null) markLimited(p, name, full.resetsAt);
+    return true;
+  }
+  // Codex tự ghi hạn mức vào file phiên (sessions/năm/tháng/ngày/rollout-*.jsonl). Tài khoản đang dùng: chỉ nhận phiên bắt đầu SAU lần chuyển gần nhất, để không gán nhầm số của tài khoản trước.
+  function codexLatest(dir, sinceSec) {
+    const sub = (d, dirs) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => dirs ? e.isDirectory() : /\.jsonl$/.test(e.name)).map(e => e.name).sort().reverse(); } catch { return []; } };
+    const files = [];
+    for (const y of sub(dir, true)) { for (const mo of sub(j(dir, y), true)) { for (const da of sub(j(dir, y, mo), true)) { for (const f of sub(j(dir, y, mo, da))) files.push(j(dir, y, mo, da, f)); if (files.length >= 8) break; } if (files.length >= 8) break; } if (files.length >= 8) break; }
+    let best = null;
+    for (const f of files.slice(0, 8)) {
+      let fd; try { fd = fs.openSync(f, 'r'); } catch { continue; }
+      try {
+        const size = fs.fstatSync(fd).size, head = Buffer.alloc(Math.min(size, 256)); fs.readSync(fd, head, 0, head.length, 0);
+        const m = /"timestamp":"([^"]+)"/.exec(head.toString('utf8')), started = m ? Date.parse(m[1]) / 1000 : NaN;
+        if (sinceSec && !(started >= sinceSec)) continue;
+        const n = Math.min(size, 262144), buf = Buffer.alloc(n); fs.readSync(fd, buf, 0, n, size - n);
+        for (const l of buf.toString('utf8').split('\n').reverse()) {
+          if (!l.includes('"rate_limits"')) continue;
+          let e; try { e = JSON.parse(l); } catch { continue; }
+          const windows = H.codexUsage(e.payload && e.payload.rate_limits), at = Math.floor(Date.parse(e.timestamp) / 1000);
+          if (!windows.length || !isFinite(at)) continue;
+          if (!best || at > best.at) best = { at, windows };
+          break;
+        }
+      } catch { /* file đang ghi dở */ } finally { fs.closeSync(fd); }
+    }
+    return best;
+  }
+  function pullCodexUsage(name, active) {
+    const d = pdir('codex', name), found = [codexLatest(j(d, 'side', 'sessions'), 0)];
+    if (active) found.push(codexLatest(j(codexDir, 'sessions'), readAppMeta(d).lastUsed || 0));
+    for (const u of found) if (u) { const o = rawUsage('codex', name); if (!o || !o.windows.some(w => w.at >= u.at)) recordUsage('codex', name, u.windows, 'live', u.at); }
+  }
+
+  // ---- Theo dõi trực tiếp Claude Code: chen một bước vào status line. Claude Code truyền rate_limits cho status line sau mỗi lượt trả lời nên không tốn prompt nào. ----
+  // Lệnh ghi vào settings.json: { "<exe>" statusline --tee || cat; } | ( <lệnh cũ> ). Lệnh cũ nhận nguyên dữ liệu; file chạy bị xoá thì "cat" vẫn chuyển tiếp nên status line của người dùng không hỏng.
+  const TEE_RE = /^\{ (.+?) statusline --tee \|\| cat; \} \| \( ([\s\S]*) \)$/, SOLO_RE = /(aisw|ai[- ]?switch)[^|]* statusline --line$/i;
+  const cmdOf = exe => /^"|\s--?\w|^node /.test(exe) ? slashes(exe) : quoteCmd(slashes(exe));
+  const liveKind = st => { const c = String((st && st.statusLine && st.statusLine.command) || ''); return TEE_RE.test(c) ? 'tee' : SOLO_RE.test(c) ? 'solo' : null; };
+  function liveStatus() { let st = null; try { st = readJson(settingsFile()); } catch { /* chưa có */ } return { installed: !!liveKind(st), file: settingsFile() }; }
+  function liveInstall(exe) {
+    if (!exe) throw fail('badArg', 'Thiếu đường dẫn lệnh');
+    let st = {}; const f = settingsFile();
+    if (exists(f)) st = readJson(f);
+    const kind = liveKind(st), cur = String((st.statusLine && st.statusLine.command) || '');
+    const orig = kind === 'tee' ? TEE_RE.exec(cur)[2] : kind === 'solo' ? '' : cur;
+    if (exists(f)) fs.copyFileSync(f, f + '.aisw.bak');
+    st.statusLine = orig ? { ...st.statusLine, command: `{ ${cmdOf(exe)} statusline --tee || cat; } | ( ${orig} )` } : { type: 'command', command: `${cmdOf(exe)} statusline --line` };
+    writeFileAtomic(f, JSON.stringify(st, null, 2));
+    return liveStatus();
+  }
+  function liveUninstall() {
+    const f = settingsFile(); if (!exists(f)) return liveStatus();
+    const st = readJson(f), kind = liveKind(st); if (!kind) return liveStatus();
+    fs.copyFileSync(f, f + '.aisw.bak');
+    if (kind === 'tee') st.statusLine.command = TEE_RE.exec(st.statusLine.command)[2]; else delete st.statusLine;
+    writeFileAtomic(f, JSON.stringify(st, null, 2));
+    return liveStatus();
+  }
+  // Thư mục cấu hình riêng có settings.json riêng: giữ dòng status line theo bản chính khi một trong hai bên là của ứng dụng.
+  function mirrorLive(dir) {
+    try {
+      const f = j(dir, 'settings.json'); let main = {}, own = {};
+      try { main = readJson(j(claudeDir, 'settings.json')); } catch { /* chưa có */ }
+      try { own = readJson(f); } catch { /* chưa có */ }
+      if (!(liveKind(main) || liveKind(own)) || JSON.stringify(main.statusLine) === JSON.stringify(own.statusLine)) return;
+      if (main.statusLine) own.statusLine = main.statusLine; else delete own.statusLine;
+      writeFileAtomic(f, JSON.stringify(own, null, 2));
+    } catch { /* không chặn việc mở CLI */ }
+  }
+  // Tài khoản của phiên đang chạy (theo thư mục cấu hình của phiên đó).
+  function liveAccount() {
+    if (!managed) return activeProfile('claude');
+    const id = env.CLAUDE_CONFIG_DIR ? path.basename(env.CLAUDE_CONFIG_DIR) : ''; if (!CFG_RE.test(id)) return null;
+    try { for (const e of fs.readdirSync(P('claude').store, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && cfgIdOf(e.name) === id) return e.name; } catch { /* chưa có */ }
+    return null;
+  }
+  // Nhận JSON của status line. Phiên được ghim với tài khoản ở lần gọi đầu; đổi tài khoản chính giữa chừng thì phiên cũ không được ghi nữa (không biết chắc số đó của ai).
+  function liveRecord(input) {
+    const name = liveAccount(), sid = String((input && input.session_id) || ''); if (!name || !/^[\w-]{1,80}$/.test(sid)) return null;
+    const f = j(P('claude').store, '.live.json'); let m = {}; try { m = readJson(f) || {}; } catch { /* chưa có */ }
+    if (!m[sid]) {
+      m[sid] = { name, at: now() };
+      for (const k of Object.keys(m)) if (now() - m[k].at > 7 * 86400) delete m[k];
+      writeFileAtomic(f, JSON.stringify(m));
+    }
+    if (m[sid].name !== name) return null;
+    recordUsage('claude', name, H.statuslineUsage(input), 'live');
+    return { name, usage: readUsage('claude', name) };
   }
   // Profile lâu chưa đồng bộ (mặc định 30 ngày).
   function staleProfiles(p, days = 30) {
@@ -665,7 +785,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     return hookStatus();
   }
 
-  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep, markLimited, limitedAge, limitsList, limitsClear, nextAccount, staleProfiles, cooldownMin, hookStatus, hookInstall, hookUninstall };
+  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep, markLimited, limitedAge, limitsList, limitsClear, nextAccount, staleProfiles, cooldownMin, hookStatus, hookInstall, hookUninstall, recordUsage, readUsage, liveStatus, liveInstall, liveUninstall, liveRecord };
 }
 
 module.exports = { makeCore, NAME_RE };

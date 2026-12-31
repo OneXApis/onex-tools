@@ -12,8 +12,8 @@
 
 | Hệ điều hành | Bấm để tải | Dung lượng |
 |---|---|---|
-| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.6.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.1/AI-Switch-Setup-0.6.1-x64.exe)** | khoảng 2,3 MB |
-| **Dòng lệnh `aisw` (Windows)** — chạy được không cần Node, dùng cho `aisw claude`, hook, script | **[aisw-0.6.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.1/aisw-0.6.1-x64.exe)** | khoảng 1,5 MB |
+| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.0/AI-Switch-Setup-0.7.0-x64.exe)** | khoảng 2,3 MB |
+| **Dòng lệnh `aisw` (Windows)** — chạy được không cần Node, dùng cho `aisw claude`, hook, script | **[aisw-0.7.0-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.0/aisw-0.7.0-x64.exe)** | khoảng 1,5 MB |
 | **macOS (Apple Silicon, thử nghiệm, chưa ký)** | **[AI-Switch-0.6.1-arm64.dmg](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.6.1/AI-Switch-0.6.1-arm64.dmg)** (mở: System Settings → Privacy & Security → Open Anyway, hoặc `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`; chưa ai thử tay trên Mac, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md)). Mac Intel chưa có bản | khoảng 3,2 MB |
 
 Tải xong chạy file, bấm **Next** là xong (không cần quyền quản trị). Lần đầu Windows hiện *"Windows đã bảo vệ PC của bạn"* vì bản này chưa ký số: bấm **Thông tin thêm → Vẫn chạy**. Mọi bản cũ nằm ở [trang Releases](https://github.com/OneXApis/onex-tools/releases).
@@ -23,6 +23,7 @@ Tải xong chạy file, bấm **Next** là xong (không cần quyền quản tr�
 - Cho biết tài khoản nào hết hạn hoặc sắp hết hạn, kiểm tra thật bằng một prompt ngắn, nhắc trước khi hết hạn.
 - Đăng nhập tài khoản mới hoặc đăng nhập lại chỉ một lần bấm, không đụng tài khoản đang dùng.
 - Nhãn, ghi chú, ghim, sắp xếp; xoá có thể hoàn tác (30 phút); khay hệ thống; sáng/tối/theo thiết bị; tiếng Việt và tiếng Anh.
+- **Mức đã dùng từng tài khoản** (Claude, Codex) kèm giờ reset; bảng thao tác nhanh ở khay cập nhật trực tiếp, chuyển tài khoản bằng một lần bấm; hết limit thì ưu tiên tài khoản còn nhiều hạn mức nhất.
 - Đồng bộ giao diện Claude Code giữa hai máy; báo cáo chẩn đoán đã che dữ liệu nhạy cảm; quy tắc công ty tuỳ chọn.
 
 ## Cài đặt nhanh (không cần clone, không cần build)
@@ -57,7 +58,9 @@ Dùng cho máy chủ không có giao diện, script và hook. Cần Node 20 tr�
 | `aisw save/sync/rename/rm/trash/restore` | Lưu, cập nhật phiên (dùng được trong hook, `--quiet`), đổi tên, xoá có hoàn tác 30 phút |
 | `aisw claude [tên] [-- đối số]` | Chạy Claude Code **có giám sát**: hết limit thì tự chuyển sang tài khoản kế tiếp và nối lại cuộc trò chuyện (`--continue`). |
 | `aisw hook install\|uninstall\|status` | Gắn/gỡ hook vào `settings.json` của Claude Code: tự lưu token khi mở/đóng phiên và báo hết limit. Giữ nguyên hook khác, lưu bản cũ `settings.json.aisw.bak` |
-| `aisw limits [--clear [tên]]` | Tài khoản đang trong thời gian chờ sau khi hết limit (mặc định 60 phút, đổi bằng `AISW_COOLDOWN_MIN`) |
+| `aisw usage [tên] [--refresh]` | Mức đã dùng và giờ reset của từng tài khoản. `--refresh` hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản); Codex tự đọc từ file phiên trên máy |
+| `aisw live install\|uninstall\|status` | Theo dõi trực tiếp Claude Code: đọc mức đã dùng qua status line sau mỗi lượt trả lời, không tốn prompt. Status line đang có vẫn chạy và được trả lại nguyên vẹn khi gỡ |
+| `aisw limits [--clear [tên]]` | Tài khoản đang trong thời gian chờ sau khi hết limit (tới giờ reset thật nếu biết, không thì 60 phút, đổi bằng `AISW_COOLDOWN_MIN`) |
 | `aisw prune [--days N] [--yes]` | Liệt kê profile quá N ngày (mặc định 30) chưa đồng bộ, hỏi từng cái trước khi xoá (vào thùng rác 30 phút) |
 | `aisw health [tên\|--all]` | Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code) |
 | `aisw doctor` | Phiên bản CLI, lưu ý theo hệ điều hành |

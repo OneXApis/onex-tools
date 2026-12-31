@@ -29,6 +29,11 @@ const jwt = email => 'h.' + b64({ email, 'https://api.openai.com/auth': { chatgp
 const SCEN = {
   main: { env: { AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) } },
   managed: { env: { AI_SWITCH_MANAGED: '1', AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude-managed.js')]) }, seed: { managed: true } },
+  usage: { env: {}, seed: { usage: true, codexGemini: true }, post: h => {
+    const st = JSON.parse(fs.readFileSync(path.join(h, '.claude', 'settings.json'), 'utf8'));
+    return [{ n: 'file: tắt theo dõi trực tiếp thì settings.json trở lại như cũ', ok: !st.statusLine && st.theme === 'dark-daltonized', x: JSON.stringify(st) }];
+  } },
+  tray: { env: { AI_SWITCH_PAGE: 'tray.html', AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude-usage.js')]) }, seed: { usage: true, codexGemini: true } },
   limit: { env: {}, post: h => {
     const out = []; const ok = (n, c, x) => out.push({ n: 'file: ' + n, ok: !!c, x: x || '' });
     let st = null; try { st = JSON.parse(fs.readFileSync(path.join(h, '.claude', 'settings.json'), 'utf8')); } catch { /* không có */ }
@@ -82,6 +87,8 @@ function seed(home, opt = {}) {
     w(path.join(d, 'oauthAccount.json'), { accountUuid: id, emailAddress: email, planDisplayName: plan });
     fs.writeFileSync(path.join(d, '.synced'), String(now - age));
   }
+  if (opt.usage) for (const [n, wins] of [['cong-ty', [['five_hour', 12, 3600], ['seven_day', 49, 2 * 86400]]], ['ca-nhan', [['seven_day', 97.5, 86400]]]])
+    w(path.join(home, '.claude-profiles', n, '.usage.json'), { source: 'check', windows: wins.map(([key, pct, s]) => ({ key, pct, resetsAt: now + s, at: now - 300 })) });
   w(path.join(home, '.claude', '.credentials.json'), cred(24));
   w(path.join(home, '.claude.json'), { oauthAccount: { accountUuid: 'u1', emailAddress: 'minh@congty.vn', planDisplayName: 'Max' } });
   fs.mkdirSync(path.join(home, 'thu-muc-lam-viec'), { recursive: true });

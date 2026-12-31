@@ -11,4 +11,4 @@ const run = (cmd, args, env) => spawnSync(cmd, args, { cwd: root, stdio: 'inheri
 
 if (!process.argv.includes('--skip-build') && run('cargo', ['build', '--release', '--manifest-path', manifest]) !== 0) process.exit(1);
 if (run('cargo', ['test', '--release', '--manifest-path', manifest]) !== 0) process.exit(1);
-process.exit(run(process.execPath, ['--test', 'test/cli.test.js', 'test/managed.test.js', 'test/failover.test.js'], { AISW_NATIVE: exe }) === 0 ? 0 : 1);
+process.exit(run(process.execPath, ['--test', 'test/cli.test.js', 'test/managed.test.js', 'test/failover.test.js', 'test/usage.test.js'], { AISW_NATIVE: exe }) === 0 ? 0 : 1);

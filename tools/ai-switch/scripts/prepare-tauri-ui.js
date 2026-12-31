@@ -13,13 +13,14 @@ for (const f of fs.readdirSync(path.join(root, 'renderer'))) fs.copyFileSync(pat
 fs.copyFileSync(path.join(root, 'assets', 'icon.svg'), path.join(out, 'assets', 'icon.svg'));
 
 // index.html dùng ../assets/icon.svg (đường dẫn của Electron); trong gói Tauri ảnh nằm ở assets/icon.svg cạnh index.html
-let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
-html = html.replace('../assets/icon.svg', 'assets/icon.svg');
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:";
-if (!html.includes(csp)) throw new Error('CSP trong renderer/index.html đã đổi; hãy cập nhật scripts/prepare-tauri-ui.js');
-html = html.replace(csp, csp + '; connect-src ipc: http://ipc.localhost');
-html = html.replace('<script src="theme-init.js"></script>', '<script src="tauri-api.js"></script>\n<script src="theme-init.js"></script>');
-fs.writeFileSync(path.join(out, 'index.html'), html);
+for (const page of ['index.html', 'tray.html']) {
+  let html = fs.readFileSync(path.join(out, page), 'utf8').replace('../assets/icon.svg', 'assets/icon.svg');
+  if (!html.includes(csp)) throw new Error(`CSP trong renderer/${page} đã đổi; hãy cập nhật scripts/prepare-tauri-ui.js`);
+  html = html.replace(csp, csp + '; connect-src ipc: http://ipc.localhost');
+  html = html.replace('<script src="theme-init.js"></script>', '<script src="tauri-api.js"></script>\n<script src="theme-init.js"></script>');
+  fs.writeFileSync(path.join(out, page), html);
+}
 
 // tauri-api.js = shim + thân preload.js (bỏ dòng require electron)
 const pre = fs.readFileSync(path.join(root, 'preload.js'), 'utf8').split('\n').filter(l => !/require\('electron'\)|^const call = |^'use strict'/.test(l)).join('\n');

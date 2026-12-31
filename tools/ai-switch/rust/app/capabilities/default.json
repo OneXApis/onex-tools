@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Quyền của cửa sổ chính: chỉ sự kiện và lệnh ipc của ứng dụng; hộp thoại, bộ nhớ tạm, mở liên kết, thông báo chỉ gọi từ phía Rust.",
-  "windows": ["main"],
+  "description": "Quyền của cửa sổ chính và bảng ở khay: chỉ sự kiện và lệnh ipc của ứng dụng; hộp thoại, bộ nhớ tạm, mở liên kết, thông báo chỉ gọi từ phía Rust.",
+  "windows": ["main", "tray"],
   "permissions": ["core:default"]
 }

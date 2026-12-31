@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>AI Switch</title>
+<link rel="stylesheet" href="style.css">
+<script src="theme-init.js"></script>
+</head>
+<body class="tray">
+<main id="tp" class="tp">
+  <header class="tphead"><h1 data-i18n="tray.title"></h1><span id="tpLive" class="chip"></span></header>
+  <div id="tpList" class="tplist"></div>
+  <p id="tpMsg" class="help" role="status" aria-live="polite"></p>
+  <div id="tpLiveRow" class="tplive" hidden><span data-i18n="tray.live.hint"></span><button type="button" id="tpLiveBtn" class="btn"><span data-i18n="set.live.on"></span></button></div>
+  <footer class="tpfoot"><button type="button" id="tpRefresh" class="btn"></button><button type="button" id="tpOpen" class="btn pri"></button></footer>
+</main>
+<script src="i18n.js"></script>
+<script src="icons.js"></script>
+<script src="usage.js"></script>
+<script src="tray.js"></script>
+</body>
+</html>

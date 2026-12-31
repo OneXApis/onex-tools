@@ -41,8 +41,15 @@ Gỡ cài đặt: Cài đặt Windows → Ứng dụng → AI Switch → Gỡ c�
 **Kiểm tra tất cả** (hoặc menu ⋯ → **Kiểm tra đăng nhập**) gọi Claude một lần với tin nhắn "hi" để máy chủ xác thực thật. Mỗi lần tốn **một lượt rất nhỏ** trong hạn mức của tài khoản đó, và Claude Code có thể làm mới phiên đăng nhập (ứng dụng tự lưu lại). Chỉ chạy khi bạn bấm.
 Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn mức*; *máy chủ từ chối, cần đăng nhập lại*; *chưa kiểm tra được* (lỗi mạng, quá giờ: **không có nghĩa là hỏng**).
 
+## Xem mức đã dùng
+- **Trong danh sách:** mỗi tài khoản có thanh % đã dùng và giờ reset. Bấm **Kiểm tra** (hoặc **Kiểm tra tất cả**) để lấy số mới của Claude, tốn một prompt "hi" rất ngắn mỗi tài khoản. Codex tự có số sau mỗi lần dùng.
+- **Ở khay hệ thống:** bật khay trong Cài đặt, bấm trái vào biểu tượng để mở bảng thao tác nhanh: mức đã dùng của mọi tài khoản, nút **Chuyển sang**, nút **Cập nhật**. Bấm phải để mở menu như trước. Rê chuột vào biểu tượng để xem nhanh tài khoản đang dùng.
+- **Theo dõi trực tiếp:** **Cài đặt → Theo dõi mức đã dùng trực tiếp → Bật** (hoặc nút Bật trong bảng ở khay). Số của tài khoản đang chạy tự cập nhật sau mỗi lượt trả lời mà không tốn prompt. Status line của bạn vẫn như cũ; tắt đi thì trả lại nguyên vẹn. Phiên Claude Code đang mở cần mở lại.
+- **Cảnh báo:** tài khoản đang dùng chạm 90% thì có thông báo (một lần mỗi kỳ, khi bật thông báo và khay hoặc cửa sổ đang chạy).
+- Tài khoản không đang chạy chỉ có số của lần kiểm tra gần nhất (xem dòng "Số liệu … trước"). Nếu đổi tài khoản khi phiên Claude cũ còn mở, phiên cũ không được tính nữa để khỏi gán nhầm. Gemini chưa có số liệu.
+
 ## Hết limit thì làm gì?
-- **Báo hết limit:** vào **Cài đặt → Gắn hook** (Claude Code). Từ đó khi một lượt chạy báo hết limit, tài khoản đang dùng được gắn nhãn **Hết limit** (khoảng 60 phút) và ứng dụng gợi ý nút **Chuyển sang <tài khoản kế tiếp>**. Hook cũng tự lưu phiên mới nhất khi mở và đóng Claude Code. Gỡ bằng nút **Gỡ hook** ở đúng chỗ đó; hook khác của bạn không bị đụng.
+- **Báo hết limit:** vào **Cài đặt → Gắn hook** (Claude Code). Từ đó khi một lượt chạy báo hết limit, tài khoản đang dùng được gắn nhãn **Hết limit** (tới giờ reset thật nếu biết, không thì khoảng 60 phút) và ứng dụng gợi ý nút **Chuyển sang <tài khoản kế tiếp>**. Hook cũng tự lưu phiên mới nhất khi mở và đóng Claude Code. Gỡ bằng nút **Gỡ hook** ở đúng chỗ đó; hook khác của bạn không bị đụng.
 - **Tự chuyển và nối lại cuộc trò chuyện:** mở Claude bằng dòng lệnh `aisw claude <tên>` (cần cài `aisw`). Hết limit thì nó tự chuyển sang tài khoản kế tiếp và chạy lại với `--continue`.
 - **Đánh dấu tay:** menu ⋯ của tài khoản → "Đánh dấu hết limit" / "Bỏ đánh dấu" (dùng được cho cả Codex và Gemini).
 - Chưa kiểm chứng với limit theo gói thật; nếu hook không nhận ra, đánh dấu tay.

@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "usage.rs"]
+mod usage;
+pub use usage::*;
+
 pub const TRASH_KEEP_SEC: i64 = 30 * 60;
 const STALE_DAYS: i64 = 30;
 
@@ -70,6 +74,7 @@ pub struct Entry {
     pub has_side: bool,
     /// Số phút kể từ lúc hết limit nếu còn trong thời gian chờ.
     pub limited: Option<i64>,
+    pub usage: Option<Usage>,
 }
 
 #[derive(Debug, Clone)]
@@ -439,6 +444,7 @@ impl Core {
                 let n = e.file_name().to_string_lossy().into_owned();
                 if !e.path().is_dir() || n.starts_with('.') { continue; }
                 let _ = self.sync_from_side(p, &n);   // không chặn việc liệt kê
+                if p == "codex" { self.pull_codex_usage(&n, Some(&n) == act.as_ref()); }
                 let d = e.path();
                 let (id, email, plan) = self.meta_of(p, &d);
                 let mut h = self.cred_health(p, &d, Some(&n) == act.as_ref());
@@ -455,7 +461,7 @@ impl Core {
                     pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                     last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                     check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
-                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n),
+                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n), usage: self.read_usage(p, &n),
                 });
             }
         }
@@ -643,6 +649,7 @@ impl Core {
             let id = self.cfg_id_of(name).ok_or_else(|| fail_p("noProfile", format!("Không có profile '{name}'"), json!({"name": name})))?;
             let c = self.cfg_path(&id)?;
             fs::create_dir_all(&c)?;
+            self.mirror_live(&c);
             self.mark_used(p, name);
             return Ok(c);
         }
@@ -658,7 +665,7 @@ impl Core {
                 let ms = self.claude_dir.join("settings.json");
                 if exists(&ms) { copy_file(&ms, &sd.join("settings.json"))?; }
                 copy_file(&pc, &sc)?;
-            } else if mtime(&pc) > mtime(&sc) { copy_file(&pc, &sc)?; }
+            } else { if mtime(&pc) > mtime(&sc) { copy_file(&pc, &sc)?; } self.mirror_live(&sd); }
         } else {
             let sa = sd.join("auth.json");
             if !exists(&sa) { copy_file(&d.join("auth.json"), &sa)?; }
@@ -764,14 +771,14 @@ impl Core {
             let ck_ok = ck.as_ref().map(|c| { let at = c.get("at").and_then(|x| x.as_i64()).unwrap_or(0); now() - at < 24 * 3600 && at >= iat - 3600 }).unwrap_or(false);
             if ck_ok && ck.as_ref().and_then(|c| c.get("state")).and_then(|x| x.as_str()) == Some("relogin") && h.state != "relogin" { h = health("relogin", "rejected"); }
             let email = ident.as_ref().map(|i| s(i, "email")).unwrap_or_default();
-            let lim = self.limited_age("claude", &n);
+            let (lim, usage) = (self.limited_age("claude", &n), self.read_usage("claude", &n));
             out.push(Entry {
                 name: n, label: am.get("label").and_then(|x| x.as_str()).unwrap_or("").into(), note: am.get("note").and_then(|x| x.as_str()).unwrap_or("").into(),
                 pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                 last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                 check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
                 id: if email.is_empty() { None } else { Some(email.to_lowercase()) }, email,
-                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim,
+                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage,
             });
         }
         out.sort_by(|a, b| name_cmp(&a.name, &b.name));
@@ -972,7 +979,9 @@ impl Core {
         let res = match &resolved { Some(r) => run_cli(r, &args, &run_env, &cwd, timeout_ms), None => crate::health::RunResult { error: Some("ENOENT".into()), ..Default::default() } };
         let (state, reason) = H::classify_check(&res);
         // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
-        if state == "limited" { let _ = self.mark_limited(p, name); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
+        let (wins, until) = claude_usage(&res.stdout);
+        let _ = self.record_usage(p, name, &wins, "check", now());
+        if state == "limited" { let _ = self.mark_limited_until(p, name, until); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
         if managed { let _ = self.refresh_identity(name); }
         else if !active && tmp.is_some() && state != "relogin" {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
             let nc = tmp.as_ref().unwrap().join(".credentials.json");
@@ -1005,57 +1014,62 @@ impl Core {
         }
         60
     }
-    fn read_limits(&self, p: &str) -> Vec<(String, i64)> {
-        let mut out: Vec<(String, i64)> = vec![];
+    /// Mỗi dòng "tên<TAB>epoch[<TAB>giờ reset]": có giờ reset thì tài khoản bị bỏ qua tới đúng lúc đó.
+    fn read_limits(&self, p: &str) -> Vec<(String, i64, Option<i64>)> {
+        let mut out: Vec<(String, i64, Option<i64>)> = vec![];
         let Ok(f) = self.limits_file(p) else { return out };
         let Ok(t) = fs::read_to_string(f) else { return out };
         for l in t.lines() {
-            let mut it = l.split('\t');
-            let (n, ts) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
-            if n.is_empty() || ts.is_empty() || !ts.chars().all(|c| c.is_ascii_digit()) { continue; }
-            let Ok(v) = ts.parse::<i64>() else { continue };
-            match out.iter_mut().find(|(k, _)| k == n) { Some(e) => e.1 = v, None => out.push((n.to_string(), v)) }
+            let c: Vec<&str> = l.split('\t').collect();
+            let int = |i: usize| c.get(i).filter(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit())).and_then(|x| x.parse::<i64>().ok());
+            let Some(at) = int(1).filter(|_| !c[0].is_empty()) else { continue };
+            out.retain(|(k, _, _)| k != c[0]);
+            out.push((c[0].to_string(), at, int(2)));
         }
         out
     }
-    fn write_limits(&self, p: &str, rows: &[(String, i64)]) -> R<()> {
+    fn write_limits(&self, p: &str, rows: &[(String, i64, Option<i64>)]) -> R<()> {
         let f = self.limits_file(p)?;
         if rows.is_empty() { let _ = fs::remove_file(&f); return Ok(()); }
-        let body: Vec<String> = rows.iter().map(|(n, t)| format!("{n}\t{t}")).collect();
+        let body: Vec<String> = rows.iter().map(|(n, t, u)| format!("{n}\t{t}{}", u.map(|u| format!("\t{u}")).unwrap_or_default())).collect();
         write_atomic(&f, format!("{}\n", body.join("\n")).as_bytes())
     }
-    pub fn mark_limited(&self, p: &str, name: &str) -> R<()> {
+    pub fn mark_limited(&self, p: &str, name: &str) -> R<()> { self.mark_limited_until(p, name, None) }
+    /// until: giờ reset nếu biết; không thì suy từ khung đang gần đầy (>= 95%) trong số liệu đã lưu.
+    pub fn mark_limited_until(&self, p: &str, name: &str, until: Option<i64>) -> R<()> {
         self.check_name(name)?;
+        let until = until.or_else(|| self.read_usage(p, name)?.windows.iter().filter(|w| w.pct >= 95.0).map(|w| w.resets_at).max()).filter(|t| *t > now());
         let mut o = self.read_limits(p);
-        match o.iter_mut().find(|(k, _)| k == name) { Some(e) => e.1 = now(), None => o.push((name.to_string(), now())) }
+        o.retain(|(k, _, _)| k != name);
+        o.push((name.to_string(), now(), until));
         fs::create_dir_all(&self.provider(p)?.store)?;
         self.write_limits(p, &o)
     }
+    fn limit_left(&self, at: i64, until: Option<i64>) -> i64 { match until { Some(u) => (u - now() + 59).div_euclid(60), None => self.cooldown_min() - (now() - at).div_euclid(60) } }
     /// Số phút kể từ lúc hết limit nếu còn trong thời gian chờ, ngược lại None.
     pub fn limited_age(&self, p: &str, name: &str) -> Option<i64> {
-        let t = self.read_limits(p).into_iter().find(|(k, _)| k == name)?.1;
-        if t == 0 { return None; }
-        let m = (now() - t).div_euclid(60);
-        if m < self.cooldown_min() { Some(m) } else { None }
+        let (_, at, until) = self.read_limits(p).into_iter().find(|(k, _, _)| k == name)?;
+        if self.limit_left(at, until) > 0 { Some((now() - at).div_euclid(60)) } else { None }
     }
     pub fn limits_list(&self, p: &str) -> Vec<LimitRow> {
-        let c = self.cooldown_min();
-        let mut rows: Vec<LimitRow> = self.read_limits(p).into_iter().filter_map(|(name, at)| {
-            let m = (now() - at).div_euclid(60);
-            if m < c { Some(LimitRow { name, at, minutes: m, left_minutes: c - m }) } else { None }
+        let mut rows: Vec<LimitRow> = self.read_limits(p).into_iter().filter_map(|(name, at, until)| {
+            let left = self.limit_left(at, until);
+            if left > 0 { Some(LimitRow { name, at, minutes: (now() - at).div_euclid(60), left_minutes: left, until }) } else { None }
         }).collect();
         rows.sort_by(|a, b| name_cmp(&a.name, &b.name));
         rows
     }
     pub fn limits_clear(&self, p: &str, name: Option<&str>) -> R<()> {
         let mut o = self.read_limits(p);
-        match name { Some(n) if !n.is_empty() => o.retain(|(k, _)| k != n), _ => o.clear() }
+        match name { Some(n) if !n.is_empty() => o.retain(|(k, _, _)| k != n), _ => o.clear() }
         self.write_limits(p, &o)
     }
     /// Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi theo tên.
     pub fn next_account(&self, p: &str, tried: &[String]) -> R<Option<String>> {
         let mut c: Vec<Entry> = self.list(p)?.into_iter().filter(|x| !tried.contains(&x.name) && self.limited_age(p, &x.name).is_none() && x.health.state != "relogin").collect();
-        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(a.name.cmp(&b.name)));
+        // Ghim trước, rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
+        let used = |x: &Entry| x.usage.as_ref().map(|u| u.max_pct()).unwrap_or(50.0);
+        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(used(a).total_cmp(&used(b))).then(name_cmp(&a.name, &b.name)));
         Ok(c.into_iter().next().map(|e| e.name))
     }
     /// Profile lâu chưa đồng bộ (mặc định 30 ngày): (tên, email, số ngày).
@@ -1091,9 +1105,7 @@ impl Core {
         if !st.is_object() { st = json!({}); }
         if !st.get("hooks").map(|h| h.is_object()).unwrap_or(false) { st["hooks"] = json!({}); }
         // Claude Code chạy lệnh hook qua bash (cả trên Windows): dấu \ trong đường dẫn bị nuốt (C:\Users\x -> C:Usersx). Luôn dùng dấu / cho phần đường dẫn.
-        let already = Regex::new(r#"^"|\s--?\w|^node "#).unwrap().is_match(exe);
-        let exe_n = if already { exe.to_string() } else { exe.replace('\\', "/") };
-        let cmd_exe = if already || !exe_n.chars().any(|c| c.is_whitespace()) { exe_n.clone() } else { format!("\"{exe_n}\"") };
+        let cmd_exe = usage::shell_exe(exe);
         for (ev, mode) in HOOK_EVENTS {
             let mut arr: Vec<Value> = st["hooks"].get(ev).and_then(|a| a.as_array()).cloned().unwrap_or_default();
             for g in arr.iter_mut() {
@@ -1137,6 +1149,7 @@ pub struct LimitRow {
     pub at: i64,
     pub minutes: i64,
     pub left_minutes: i64,
+    pub until: Option<i64>,
 }
 #[derive(Debug, Clone)]
 pub struct StaleRow {

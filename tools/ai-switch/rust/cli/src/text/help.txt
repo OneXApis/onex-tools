@@ -15,6 +15,8 @@ Lệnh
   trash                Liệt kê bản đã xoá;  restore <mã>  khôi phục
   claude [tên] [-- ...]  Chạy Claude Code có giám sát: hết limit thì tự chuyển tài khoản kế tiếp và nối lại (--continue)
   limits [--clear [tên]] Tài khoản đang trong thời gian chờ sau khi hết limit
+  usage [tên] [--refresh] Mức đã dùng và giờ reset của từng tài khoản; --refresh hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản)
+  live install|uninstall|status   Theo dõi trực tiếp Claude Code qua status line (không tốn prompt, giữ nguyên status line đang có)
   hook install|uninstall|status   Gắn/gỡ hook Claude Code (tự lưu token, báo hết limit); hook sync|flag do Claude Code gọi
   prune [--days N] [--yes]  Liệt kê profile lâu chưa đồng bộ, hỏi từng cái trước khi xoá
   health [tên|--all]   Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code; gọi dịch vụ bằng token của tài khoản đó)
