@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node scripts/test.js",
     "icons": "electron scripts/gen-icons.js",
     "dist:win": "electron-builder --win --x64",
     "dist:mac": "electron-builder --mac --universal",
