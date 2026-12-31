@@ -91,7 +91,7 @@ Quy trình `ai-switch-cli-compat` cài Claude Code mới nhất và chạy `node
 | **macOS** (dmg, ký, notarize) | Máy Mac hoặc Codemagic Mac; chứng chỉ Developer ID + tài khoản Apple để notarize. Claude Code trên Mac dùng chế độ thư mục riêng (chưa kiểm chứng) |
 | **Tự cập nhật** (`electron-updater`) | Nơi lưu bản phát hành có thể tải (GitHub Releases công khai hoặc máy chủ riêng) và bản đã ký |
 | **Quyết định theo [POLICY.md](POLICY.md)** (đã đọc điều khoản; chủ dự án chốt giữ nguyên cho tiện, rủi ro đã ghi) | Người có thẩm quyền của công ty |
-| **Mã hoá profile khi lưu** (`safeStorage`) | Quyết định bỏ tương thích với CLI `cswitch` (dùng chung thư mục profile dạng file thường) |
+| **Mã hoá profile khi lưu** (`safeStorage`) | Quyết định đổi định dạng kho profile (hiện là file thường, dùng chung giữa ứng dụng và `aisw`) |
 
 ## Khi phát hiện lỗi sau phát hành
 

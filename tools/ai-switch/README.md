@@ -1,6 +1,6 @@
 # AI Switch
 
-Ứng dụng giao diện (Electron) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Thay cho việc gõ lệnh `cswitch` / `cc`. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
+Ứng dụng giao diện (Electron) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
 
 > Chỉ dành cho **tài khoản của chính bạn, trên máy của bạn**. Đây là công cụ độc lập của OneXApis, không phải sản phẩm của Anthropic, OpenAI hay Google. Xem [Bảo mật](#bảo-mật).
 >
@@ -55,17 +55,17 @@ Dùng cho máy chủ không có giao diện, script và hook. Cần Node 20 tr�
 | `aisw use <tên>` | Đổi tài khoản **chính** của máy (hoán đổi file đăng nhập) |
 | `aisw login` | Đăng nhập tài khoản mới ngay trong terminal, lưu riêng, không đụng tài khoản chính |
 | `aisw save/sync/rename/rm/trash/restore` | Lưu, cập nhật phiên (dùng được trong hook, `--quiet`), đổi tên, xoá có hoàn tác 30 phút |
-| `aisw claude [tên] [-- đối số]` | Chạy Claude Code **có giám sát**: hết limit thì tự chuyển sang tài khoản kế tiếp và nối lại cuộc trò chuyện (`--continue`). Thay `cc` của cswitch |
+| `aisw claude [tên] [-- đối số]` | Chạy Claude Code **có giám sát**: hết limit thì tự chuyển sang tài khoản kế tiếp và nối lại cuộc trò chuyện (`--continue`). |
 | `aisw hook install\|uninstall\|status` | Gắn/gỡ hook vào `settings.json` của Claude Code: tự lưu token khi mở/đóng phiên và báo hết limit. Giữ nguyên hook khác, lưu bản cũ `settings.json.aisw.bak` |
 | `aisw limits [--clear [tên]]` | Tài khoản đang trong thời gian chờ sau khi hết limit (mặc định 60 phút, đổi bằng `AISW_COOLDOWN_MIN`) |
 | `aisw prune [--days N] [--yes]` | Liệt kê profile quá N ngày (mặc định 30) chưa đồng bộ, hỏi từng cái trước khi xoá (vào thùng rác 30 phút) |
 | `aisw health [tên\|--all]` | Kiểm tra thật bằng một prompt "hi" (chỉ Claude Code) |
-| `aisw doctor` | Phiên bản CLI, xung đột `cswitch`, lưu ý theo hệ điều hành |
+| `aisw doctor` | Phiên bản CLI, lưu ý theo hệ điều hành |
 | `aisw completions <bash\|zsh\|fish\|powershell>` | Mã gợi ý lệnh và tên tài khoản |
 
 Tuỳ chọn chung: `-p claude|codex|gemini`, `--json` (đầu ra và lỗi dạng JSON). Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bị dùng/bận. Không bao giờ in token. Thông báo bằng tiếng Việt.
 
-**Tự chuyển khi hết limit (thay `cswitch`/`cc`):** `aisw hook install` rồi chạy Claude bằng `aisw claude <tên>`. Khi Claude báo `rate_limit`, hook ghi cờ; `aisw claude` đợi 3 giây, tắt Claude, ghi nhớ tài khoản vừa hết limit, chọn tài khoản kế tiếp (bỏ qua tài khoản cần đăng nhập lại hoặc đang trong thời gian chờ) và mở lại với `--continue`. Không còn lựa chọn thì dừng với mã 5. Ứng dụng giao diện làm phần tương đương: nút **Gắn hook** ở Cài đặt, nhãn "Hết limit" trên tài khoản và thanh gợi ý chuyển sang tài khoản kế tiếp (không tự chuyển khi không có `aisw claude` giám sát). Trên macOS (chế độ thư mục riêng) mỗi tài khoản có lịch sử trò chuyện riêng nên `--continue` sau khi chuyển không nối được cuộc trò chuyện cũ. Giới hạn: chỉ kiểm chứng với lỗi 429 giả lập, chưa với limit theo gói thật của Anthropic (chưa biết hook nhận đúng `rate_limit` hay giá trị khác); lỗi 429 tạm thời cũng có thể kích hoạt chuyển.
+**Tự chuyển khi hết limit:** `aisw hook install` rồi chạy Claude bằng `aisw claude <tên>`. Khi Claude báo `rate_limit`, hook ghi cờ; `aisw claude` đợi 3 giây, tắt Claude, ghi nhớ tài khoản vừa hết limit, chọn tài khoản kế tiếp (bỏ qua tài khoản cần đăng nhập lại hoặc đang trong thời gian chờ) và mở lại với `--continue`. Không còn lựa chọn thì dừng với mã 5. Ứng dụng giao diện làm phần tương đương: nút **Gắn hook** ở Cài đặt, nhãn "Hết limit" trên tài khoản và thanh gợi ý chuyển sang tài khoản kế tiếp (không tự chuyển khi không có `aisw claude` giám sát). Trên macOS (chế độ thư mục riêng) mỗi tài khoản có lịch sử trò chuyện riêng nên `--continue` sau khi chuyển không nối được cuộc trò chuyện cũ. Giới hạn: chỉ kiểm chứng với lỗi 429 giả lập, chưa với limit theo gói thật của Anthropic (chưa biết hook nhận đúng `rate_limit` hay giá trị khác); lỗi 429 tạm thời cũng có thể kích hoạt chuyển.
 
 **Vì sao `run` được khuyên dùng hơn `use`:** `run` để chính CLI tự đăng nhập và tự làm mới token trong thư mục cấu hình riêng của tài khoản (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), nên không tranh nhau với tài khoản chính và không phụ thuộc cách CLI lưu token ở từng hệ điều hành. Token được làm mới trong thư mục đó sẽ tự chép ngược về profile (cả ứng dụng lẫn CLI). `use` hoán đổi file đăng nhập nên **chưa hỗ trợ macOS** (Claude Code lưu token trong Keychain ở đó).
 
@@ -106,7 +106,7 @@ Xuất `statusline.js`, mod `status-panel` và theme ra một file JSON, mang sa
 
 | | Đăng nhập đang dùng | Profile đã lưu |
 |---|---|---|
-| Claude Code | `~/.claude/.credentials.json` + `oauthAccount` trong `~/.claude.json` | `~/.claude-profiles/<tên>/` (dùng chung với `cswitch`) |
+| Claude Code | `~/.claude/.credentials.json` + `oauthAccount` trong `~/.claude.json` | `~/.claude-profiles/<tên>/` |
 | Codex | `~/.codex/auth.json` (hoặc `CODEX_HOME`) | `~/.codex-profiles/<tên>/` |
 | Gemini CLI | `~/.gemini/oauth_creds.json` + `google_accounts.json` | `~/.gemini-profiles/<tên>/` |
 
