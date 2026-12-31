@@ -6,6 +6,8 @@ const strippedHooks = stripTestEnv(process.env, app.isPackaged);   // phải ch�
 {
   const i = process.argv.indexOf('hook');
   if (app.isPackaged && i > 0 && ['sync', 'flag'].includes(process.argv[i + 1])) { process.argv = [process.argv[0], __filename, 'hook', process.argv[i + 1]]; require('./bin/aisw.js'); return; }
+  const k = process.argv.indexOf('statusline');
+  if (app.isPackaged && k > 0) { process.argv = [process.argv[0], __filename, ...process.argv.slice(k)]; require('./bin/aisw.js'); return; }
 }
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
@@ -159,6 +161,12 @@ handle('limit-set', (p, name, on) => { checkP(p); core.checkName(name); if (on) 
 const hookExe = () => app.isPackaged ? app.getPath('exe') : `node ${JSON.stringify(path.join(__dirname, 'bin', 'aisw.js'))}`;
 handle('auto-status', () => core.hookStatus());
 handle('auto-hook', on => on ? core.hookInstall(hookExe()) : core.hookUninstall());
+// Số liệu nhẹ cho cập nhật trực tiếp và bảng ở khay: chỉ đọc file trên máy.
+handle('quick', () => ({ live: core.liveStatus().installed, noCheck: !!policy.disableHealthCheck, providers: ENABLED.map(id => ({ id, label: core.providers[id].label, managed: !!core.providers[id].managed, profiles: core.list(id) })) }));
+handle('live-status', () => core.liveStatus());
+handle('live-set', on => on ? core.liveInstall(hookExe()) : core.liveUninstall());
+handle('open-main', () => { showWindow(); return true; });
+handle('panel-close', () => true); handle('panel-size', () => true);   // bảng ở khay chỉ có ở bản Tauri
 handle('policy', () => ({ ...policy, problems: policyInfo.problems.length }));
 handle('settings-get', () => settings);
 handle('settings-set', patch => {
@@ -257,7 +265,7 @@ function trayMenu() {
   for (const id of ENABLED) {
     const prov = core.providers[id]; let list = []; try { list = core.list(id); } catch { /* chưa có */ }
     const sub = list.length ? list.map(x => ({
-      label: (x.label ? x.label + ' · ' : '') + x.name + (x.email ? ' (' + x.email + ')' : '') + (x.health && x.health.state === 'relogin' ? ' ⚠' : ''),
+      label: (x.label ? x.label + ' · ' : '') + x.name + (x.email ? ' (' + x.email + ')' : '') + (x.usage ? ' · ' + Math.round(Math.max(...x.usage.windows.map(w => w.pct))) + '%' : '') + (x.health && x.health.state === 'relogin' ? ' ⚠' : ''),
       type: 'radio', checked: !!x.active, enabled: !(x.health && x.health.state === 'relogin'),
       click: () => { try { core.use(id, x.name); log.info('tray: đổi tài khoản', { p: id }); } catch (e) { log.warn('tray: lỗi', { code: e.code }); } rebuildTray(); if (win && win.isVisible()) win.webContents.send('refresh'); },
     })) : [{ label: m.tray.none, enabled: false }];
@@ -306,7 +314,7 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.loadFile(path.join(__dirname, 'renderer', process.env.AI_SWITCH_PAGE === 'tray.html' ? 'tray.html' : 'index.html'));
   // Chế độ kiểm thử: chụp màn hình rồi thoát (AI_SWITCH_SHOT=<file>).
   if (process.env.AI_SWITCH_SHOT) {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {

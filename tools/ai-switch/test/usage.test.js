@@ -19,7 +19,8 @@ function seed(home, name, id, email) {
 }
 const active = (home, id, email) => { w(path.join(home, '.claude', '.credentials.json'), { claudeAiOauth: { accessToken: 'x', refreshToken: 'live', expiresAt: 1 } }); w(path.join(home, '.claude.json'), { oauthAccount: { accountUuid: id, emailAddress: email } }); };
 function aisw(home, args, env = {}, input) {
-  const e = { ...process.env, AI_SWITCH_HOME: home, AISW_FAILOVER_WAIT_MS: '0', ...env }; for (const k of Object.keys(e)) if (/^(ANTHROPIC_|CLAUDE_)/.test(k) && !(k in env)) delete e[k];
+  const e = { ...process.env, AI_SWITCH_HOME: home, AISW_FAILOVER_WAIT_MS: '0', TEMP: home, TMP: home, TMPDIR: home, ...env };   // thư mục tạm riêng: health.test.js đếm aisw-chk-* trong thư mục tạm chung khi chạy song song
+  for (const k of Object.keys(e)) if (/^(ANTHROPIC_|CLAUDE_)/.test(k) && !(k in env)) delete e[k];
   const N = process.env.AISW_NATIVE;
   const x = N ? spawnSync(N, args, { env: e, encoding: 'utf8', timeout: 30000, input }) : spawnSync(process.execPath, [AISW, ...args], { env: e, encoding: 'utf8', timeout: 30000, input });
   return { code: x.status, out: x.stdout, err: x.stderr, json: (() => { try { return JSON.parse(x.stdout); } catch { return null; } })() };

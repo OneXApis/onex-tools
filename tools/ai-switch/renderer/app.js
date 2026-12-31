@@ -141,6 +141,12 @@ $('setSave').addEventListener('click', async e => {
   const r = await run(window.api.settingsSet({ updateCheck: $('setUpdate').checked, tray: $('setTray').checked, notify: $('setNotify').checked }), t('toast.setSaved'), e.currentTarget);
   if (r) { settings = r; checkForUpdate(); $('dlgSet').close(); }   // lưu xong thì đóng hộp thoại; thông báo "Đã lưu cài đặt" vẫn hiện, tiêu điểm trả về nút Cài đặt
 });
+let liveOn = false;
+async function fillLive() {
+  const r = await window.api.liveStatus(); liveOn = !!(r.ok && r.data.installed);
+  $('liveState').textContent = t(liveOn ? 'set.live.is' : 'set.live.isnt'); $('btnLive').textContent = t(liveOn ? 'set.live.off' : 'set.live.on'); $('btnLive').setAttribute('aria-label', $('btnLive').textContent + ': ' + t('set.live'));
+}
+$('btnLive').addEventListener('click', async e => { if (await run(window.api.liveSet(!liveOn), t(liveOn ? 'toast.liveOff' : 'toast.liveOn'), e.currentTarget)) fillLive(); });
 let hookOn = false;
 async function fillAuto() {
   const r = await window.api.autoStatus(); hookOn = !!(r.ok && r.data.installed);
@@ -150,7 +156,7 @@ $('btnAuto').addEventListener('click', async e => { if (await run(window.api.aut
 $('btnReport').addEventListener('click', async e => { if (await run(window.api.reportIssue(), t('toast.reported'), e.currentTarget)) $('dlgSet').close(); });
 $('btnSettings').addEventListener('click', async () => {
   const s = await window.api.settingsGet(); if (s.ok) settings = s.data; fillSettings();
-  renderPrefs(); fillAuto(); $('dlgSet').showModal(); $('setClose').focus();
+  renderPrefs(); fillAuto(); fillLive(); $('dlgSet').showModal(); $('setClose').focus();
   const v = await window.api.appInfo(); if (v.ok) $('appVersion').textContent = v.data.version + (v.data.packaged ? '' : ' (dev)');
 });
 // ---- Báo cáo chẩn đoán: đã che dữ liệu nhạy cảm ở phía tiến trình chính; người dùng đọc lại rồi sao chép hoặc lưu ----
@@ -230,6 +236,21 @@ async function refresh() {
   lastOverview = d; renderOverview(); updateCompat(p);
 }
 
+// Cập nhật trực tiếp: 5 giây một lần đọc lại số liệu trên máy. Chỉ thay thanh usage; tài khoản đang dùng hoặc nhãn hết limit đổi thì vẽ lại danh sách (trừ khi đang mở menu, hộp thoại hay sửa tên).
+const usedOf = x => x.usage && x.usage.windows.length ? Math.max(...x.usage.windows.map(w => w.pct)) : 50;   // giống nextAccount của lõi
+const liveSig = l => l.map(x => [x.name, !!x.active, x.limited != null].join('|')).sort().join(',');
+async function tick() {
+  const p = cur; if (document.hidden || !lastOverview || !p || p === 'ui') return;
+  const r = await window.api.quick(); if (!r.ok || cur !== p || !lastOverview) return;
+  const now = (r.data.providers.find(x => x.id === p) || {}).profiles; if (!now) return;
+  if (liveSig(now) !== liveSig(lastOverview.profiles)) { if (!document.querySelector('.menu, dialog[open], .acct input') && !document.querySelector('#list[aria-busy]')) refresh(); return; }
+  for (const x of now) {
+    const old = lastOverview.profiles.find(y => y.name === x.name); if (old) old.usage = x.usage;
+    const li = [...document.querySelectorAll('.acct')].find(n => n.dataset.name === x.name), u = li && li.querySelector('.usage'); if (u) u.replaceWith(window.usageBars(x.usage, x.name, ''));
+  }
+}
+setInterval(tick, 5000);
+
 // Gom các profile cùng một tài khoản thành một dòng: giữ bản đang dùng, nếu không thì bản lưu mới nhất.
 function groupProfiles(profiles) {
   const groups = new Map();
@@ -265,7 +286,7 @@ function renderOverview() {
   }
   const act = d.profiles.find(x => x.active && x.limited != null);
   if (act) {
-    const nx = d.profiles.filter(x => !x.active && x.limited == null && !(x.health && x.health.state === 'relogin')).sort((a, b) => (b.pinned - a.pinned) || a.name.localeCompare(b.name))[0];
+    const nx = d.profiles.filter(x => !x.active && x.limited == null && !(x.health && x.health.state === 'relogin')).sort((a, b) => (b.pinned - a.pinned) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name))[0];
     bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('warning', 18), el('span', { class: 'txt' }, nx ? t('limit.banner', { name: act.name, next: nx.name }) : t('limit.banner.none', { name: act.name })),
       nx ? (prov.managed ? btn('play', t('limit.open', { next: nx.name }), '', { onclick: e => doLaunch(nx.name, true, e.currentTarget) }) : btn('switch', t('limit.switch', { next: nx.name }), '', { onclick: e => doUse(nx.name, e.currentTarget) })) : ''));
   }
@@ -345,7 +366,7 @@ function row({ main: pr, also }, prov) {
                         : pr.active ? '' : btn('switch', t('act.switch'), '', { onclick: e => doUse(pr.name, e.currentTarget) });
   return el('li', { class: 'acct' + (pr.active ? ' active' : '') + (needs ? ' st-bad' : '') + (stale ? ' st-warn' : ''), 'data-name': pr.name },
     avatar(pr, (pr.email || pr.name).trim()[0].toUpperCase()),
-    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta),
+    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta), window.usageBars(pr.usage, pr.name, ''),
       needs || stale ? el('div', { class: 'reason ' + (needs ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days })) : '',
       checkLine(pr.check)),
     el('div', { class: 'rowacts' + (primary ? '' : ' solo') }, primary, more));

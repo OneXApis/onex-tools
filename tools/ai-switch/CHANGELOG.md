@@ -4,6 +4,21 @@
 
 ## Chưa phát hành
 
+## 0.7.0 - 2026-12-31
+
+### Thêm
+- **Mức đã dùng từng tài khoản** (Claude, Codex): thanh % và giờ reset trong danh sách, cột "Đã dùng" trong `aisw list`, lệnh `aisw usage [--refresh]`.
+- **Bảng thao tác nhanh ở khay** (bấm trái): mức đã dùng mọi tài khoản, chuyển tài khoản, cập nhật, mở ứng dụng. Rê chuột xem nhanh tài khoản đang dùng. Bấm phải vẫn là menu.
+- **Theo dõi trực tiếp Claude Code** qua status line (`aisw live install`, hoặc nút Bật trong Cài đặt): cập nhật sau mỗi lượt trả lời, không tốn prompt, giữ nguyên status line đang có.
+- Thông báo khi tài khoản đang dùng chạm 90%.
+
+### Thay đổi
+- Nhãn "Hết limit" giữ tới **giờ reset thật** khi biết (trước đây luôn 60 phút), nên failover không quay lại tài khoản còn hết limit tuần.
+- Failover và gợi ý chuyển ưu tiên tài khoản **còn nhiều hạn mức nhất** (sau tài khoản đã ghim).
+
+### Giới hạn
+- Số Claude của tài khoản không đang chạy là của lần kiểm tra gần nhất. Gemini chưa có số liệu.
+
 ## 0.6.1 - 2026-12-31
 
 ### Sửa

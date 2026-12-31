@@ -13,7 +13,7 @@ use aisw_core::terminal::open_terminal;
 use aisw_core::uisync::UiSync;
 use aisw_core::update::{decide, safe_release_url};
 use aisw_core::watch::due_reminders;
-use aisw_core::{Core, Entry};
+use aisw_core::{usage_short, Usage, Core, Entry};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -48,6 +48,8 @@ struct AppState {
     run_cache: Mutex<(Option<Instant>, bool)>,
     tray: Mutex<Option<TrayIcon>>,
     quitting: Mutex<bool>,
+    /// Bảng ở khay: điểm bấm (px vật lý) để đặt vị trí, và lúc đóng gần nhất (bấm lại vào biểu tượng thì đóng, không mở lại ngay).
+    panel: Mutex<(f64, f64, Option<Instant>)>,
     td: Value,
 }
 
@@ -207,6 +209,24 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
                 Some(p) => Ok(json!({"cancelled": false, "dir": p.to_string_lossy()})), None => Ok(json!({"cancelled": true})),
             }
         }
+        // Số liệu nhẹ cho cập nhật trực tiếp và bảng ở khay: chỉ đọc file trên máy.
+        "quick" => {
+            let mut provs = vec![];
+            for id in &st.enabled {
+                let pr = c.provider(id)?;
+                provs.push(json!({"id": id, "label": pr.label, "managed": pr.managed, "profiles": c.list(id)?.iter().map(entry_json).collect::<Vec<_>>()}));
+            }
+            Ok(json!({"live": c.live_status().installed, "noCheck": st.policy.disable_health_check, "providers": provs}))
+        }
+        "live-status" => { let l = c.live_status(); Ok(json!({"installed": l.installed, "file": l.file})) }
+        "live-set" => {
+            let l = if a.get(0).and_then(|v| v.as_bool()).unwrap_or(false) { c.live_install(&std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())? } else { c.live_uninstall()? };
+            st.log.info("theo dõi trực tiếp", Some(&json!({"on": l.installed})));
+            Ok(json!({"installed": l.installed, "file": l.file}))
+        }
+        "open-main" => { show_window(app); close_panel(app); Ok(json!(true)) }
+        "panel-close" => { close_panel(app); Ok(json!(true)) }
+        "panel-size" => { if let Some(w) = app.get_webview_window("tray") { place_panel(app, st, &w, a.get(0).and_then(|v| v.as_f64()).unwrap_or(420.0)); } Ok(json!(true)) }
         "limit-set" => {
             let p = sa(a, 0); st.check_p(&p)?; let name = sa(a, 1); c.check_name(&name)?;
             if a.get(2).and_then(|v| v.as_bool()).unwrap_or(false) { c.mark_limited(&p, &name)?; } else { c.limits_clear(&p, Some(&name))?; }
@@ -355,7 +375,7 @@ async fn ipc(app: AppHandle, state: State<'_, St>, channel: String, args: Vec<Va
     let st = state.inner().clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
         let r = route(&app, &st, &channel, &args);
-        let mutating = matches!(channel.as_str(), "save" | "use" | "sync" | "rename" | "remove" | "dedupe" | "login-save" | "trash-restore" | "meta-set");
+        let mutating = matches!(channel.as_str(), "save" | "use" | "sync" | "rename" | "remove" | "dedupe" | "login-save" | "trash-restore" | "meta-set" | "limit-set" | "health-check");
         match r {
             Ok(data) => { if mutating { rebuild_tray(&app, &st); } json!({"ok": true, "data": data}) }
             Err(e) => { st.log.warn(&format!("ipc {channel} lỗi"), Some(&json!({"code": e.code, "message": e.message}))); json!({"ok": false, "error": e.message, "code": e.code, "params": e.params}) }
@@ -374,6 +394,80 @@ fn test_result(app: AppHandle, text: String) {
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
 }
+// ---- bảng thao tác nhanh ở khay ----
+const PANEL_W: f64 = 360.0;
+fn close_panel(app: &AppHandle) { if let Some(w) = app.get_webview_window("tray") { let _ = w.close(); } }
+/// Đặt bảng sát điểm bấm, nằm trọn trong vùng làm việc của màn hình đó (thanh tác vụ ở cạnh nào cũng được).
+fn place_panel(app: &AppHandle, st: &St, w: &tauri::WebviewWindow, content_h: f64) {
+    let (x, y, _) = *st.panel.lock().unwrap();
+    let Some(m) = app.monitor_from_point(x, y).ok().flatten().or_else(|| app.primary_monitor().ok().flatten()) else { return };
+    let (sf, wa) = (m.scale_factor(), m.work_area());
+    let (l, t, r, b) = (wa.position.x as f64, wa.position.y as f64, wa.position.x as f64 + wa.size.width as f64, wa.position.y as f64 + wa.size.height as f64);
+    let gap = 8.0 * sf;
+    let (pw, ph) = (PANEL_W * sf, (content_h.clamp(140.0, 640.0) * sf).min(b - t - 2.0 * gap));
+    let px = (x - pw / 2.0).clamp(l + gap, (r - pw - gap).max(l + gap));
+    let py = (if y > (t + b) / 2.0 { y - ph - gap } else { y + gap }).clamp(t + gap, (b - ph - gap).max(t + gap));
+    let _ = w.set_size(tauri::PhysicalSize::new(pw as u32, ph as u32));
+    let _ = w.set_position(tauri::PhysicalPosition::new(px as i32, py as i32));
+}
+fn toggle_panel(app: &AppHandle, st: &St, x: f64, y: f64) {
+    if app.get_webview_window("tray").is_some() { close_panel(app); return; }
+    {
+        let mut g = st.panel.lock().unwrap();
+        if g.2.map(|t| t.elapsed() < Duration::from_millis(400)).unwrap_or(false) { return; }   // lần bấm này vừa làm bảng mất tiêu điểm và đóng
+        (g.0, g.1) = (x, y);
+    }
+    let (app, st) = (app.clone(), st.clone());
+    std::thread::spawn(move || {   // tạo cửa sổ ngay trong sự kiện có thể treo trên Windows
+        let r = WebviewWindowBuilder::new(&app, "tray", WebviewUrl::App("tray.html".into())).title("AI Switch").inner_size(PANEL_W, 420.0).decorations(false).resizable(false).skip_taskbar(true).always_on_top(true).visible(false).build();
+        let w = match r { Ok(w) => w, Err(e) => { st.log.warn("không mở được bảng ở khay", Some(&json!({"message": e.to_string()}))); show_window(&app); return; } };
+        let (a2, s2) = (app.clone(), st.clone());
+        w.on_window_event(move |ev| match ev {
+            tauri::WindowEvent::Focused(false) => close_panel(&a2),
+            tauri::WindowEvent::Destroyed => { s2.panel.lock().unwrap().2 = Some(Instant::now()); }
+            _ => {}
+        });
+        place_panel(&app, &st, &w, 420.0);
+        let _ = w.show();
+        let _ = w.set_focus();
+    });
+}
+/// Dòng chú thích khi rê chuột vào biểu tượng: tài khoản đang dùng và mức đã dùng.
+fn tray_tip(st: &St) -> String {
+    let mut out = vec!["AI Switch".to_string()];
+    for id in &st.enabled {
+        for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.active) {
+            if let Some(u) = &x.usage { out.push(format!("{}: {}", x.name, usage_text(st, u))); }
+        }
+    }
+    out.join("\n").chars().take(120).collect()   // Windows giới hạn 127 ký tự
+}
+fn usage_text(st: &St, u: &Usage) -> String {
+    if st.lang() != "en" { return usage_short(u); }
+    u.windows.iter().map(|w| format!("{} {}%", match w.key.as_str() { "five_hour" => "5h", "seven_day" => "week", k => k }, w.pct)).collect::<Vec<_>>().join(", ")
+}
+/// Báo một lần cho mỗi khung khi tài khoản đang dùng chạm 90%.
+fn usage_alerts(app: &AppHandle, st: &St) {
+    if !st.settings.lock().unwrap().notify || env_flag("AI_SWITCH_SHOT").is_some() { return; }
+    let nf = st.user_data.join("usage-notified.json");
+    let mut seen: HashMap<String, i64> = std::fs::read_to_string(&nf).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut lines = vec![];
+    for id in &st.enabled {
+        for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.active) {
+            for w in x.usage.iter().flat_map(|u| &u.windows).filter(|w| w.pct >= 90.0) {
+                let k = format!("{id}:{}:{}", x.name, w.key);
+                if seen.get(&k) == Some(&w.resets_at) { continue; }
+                seen.insert(k, w.resets_at);
+                lines.push(format!("{}: {}", x.name, usage_text(st, &Usage { windows: vec![w.clone()], at: w.at, source: String::new() })));
+            }
+        }
+    }
+    if lines.is_empty() { return; }
+    let _ = app.notification().builder().title(if st.lang() != "en" { "Sắp hết limit" } else { "Limit almost reached" }).body(lines.join("\n")).show();
+    seen.retain(|_, t| *t > aisw_core::now());
+    let _ = std::fs::create_dir_all(&st.user_data);
+    let _ = std::fs::write(&nf, serde_json::to_string(&seen).unwrap_or_default());
+}
 fn build_menu(app: &AppHandle, st: &St) -> tauri::Result<Menu<Wry>> {
     let vi = st.lang() != "en";
     let (t_open, t_quit, t_none) = if vi { ("Mở AI Switch", "Thoát", "(chưa lưu tài khoản)") } else { ("Open AI Switch", "Quit", "(no saved accounts)") };
@@ -387,7 +481,7 @@ fn build_menu(app: &AppHandle, st: &St) -> tauri::Result<Menu<Wry>> {
         if list.is_empty() { sub.append(&MenuItem::with_id(app, format!("none:{id}"), t_none, false, None::<&str>)?)?; }
         for x in &list {
             let relogin = x.health.state == "relogin";
-            let label = format!("{}{}{}{}", if x.label.is_empty() { String::new() } else { format!("{} · ", x.label) }, x.name, if x.email.is_empty() { String::new() } else { format!(" ({})", x.email) }, if relogin { " ⚠" } else { "" });
+            let label = format!("{}{}{}{}", if x.label.is_empty() { String::new() } else { format!("{} · ", x.label) }, x.name, if x.email.is_empty() { String::new() } else { format!(" ({})", x.email) }, if relogin { " ⚠".to_string() } else { x.usage.as_ref().map(|u| format!(" · {}", usage_text(st, u))).unwrap_or_default() });
             sub.append(&CheckMenuItem::with_id(app, format!("use:{id}:{}", x.name), label, !relogin && !prov.managed, x.active, None::<&str>)?)?;
         }
         menu.append(&sub)?;
@@ -399,7 +493,7 @@ fn build_menu(app: &AppHandle, st: &St) -> tauri::Result<Menu<Wry>> {
 }
 fn rebuild_tray(app: &AppHandle, st: &St) {
     let g = st.tray.lock().unwrap();
-    if let Some(t) = g.as_ref() { if let Ok(m) = build_menu(app, st) { let _ = t.set_menu(Some(m)); } }
+    if let Some(t) = g.as_ref() { if let Ok(m) = build_menu(app, st) { let _ = t.set_menu(Some(m)); } let _ = t.set_tooltip(Some(tray_tip(st))); }
 }
 fn sync_tray(app: &AppHandle, st: &St) {
     let want = st.settings.lock().unwrap().tray && env_flag("AI_SWITCH_SHOT").is_none();
@@ -407,8 +501,8 @@ fn sync_tray(app: &AppHandle, st: &St) {
     if want && g.is_none() {
         let build = || -> tauri::Result<TrayIcon> {
             let icon = Image::from_bytes(include_bytes!("../icons/icon.png"))?;
-            let (app_c, st_c) = (app.clone(), st.clone());
-            TrayIconBuilder::new().icon(icon).tooltip("AI Switch").menu(&build_menu(app, st)?)
+            let (app_c, st_c, st_p) = (app.clone(), st.clone(), st.clone());
+            TrayIconBuilder::new().icon(icon).tooltip(tray_tip(st)).menu(&build_menu(app, st)?).show_menu_on_left_click(false)
                 .on_menu_event(move |ah, ev| {
                     let id = ev.id.as_ref();
                     if id == "open" { show_window(ah); }
@@ -421,7 +515,7 @@ fn sync_tray(app: &AppHandle, st: &St) {
                         }
                     }
                 })
-                .on_tray_icon_event(|t, ev| { if let tauri::tray::TrayIconEvent::Click { .. } = ev { show_window(t.app_handle()); } })
+                .on_tray_icon_event(move |t, ev| { if let tauri::tray::TrayIconEvent::Click { button: tauri::tray::MouseButton::Left, button_state: tauri::tray::MouseButtonState::Up, position, .. } = ev { toggle_panel(t.app_handle(), &st_p, position.x, position.y); } })
                 .build(app)
         };
         match build() { Ok(t) => *g = Some(t), Err(e) => st.log.warn("không tạo được khay", Some(&json!({"message": e.to_string()}))) }
@@ -477,6 +571,8 @@ fn main() {
     let home = env_flag("AI_SWITCH_HOME").map(PathBuf::from).or_else(|| env_flag("USERPROFILE").or_else(|| env_flag("HOME")).map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("."));
     let user_data = user_data_dir(&home);
     let core = Core::from_process(home.clone());
+    // Status line của Claude Code ("<ứng dụng> statusline --tee|--line"): không mở cửa sổ.
+    if std::env::args().nth(1).as_deref() == Some("statusline") { core.statusline(std::env::args().any(|a| a == "--tee"), std::env::args().any(|a| a == "--line")); std::process::exit(0); }
     { let args: Vec<String> = std::env::args().collect(); if args.len() >= 3 && args[1] == "hook" && (args[2] == "sync" || args[2] == "flag") { run_hook(&core, &args[2]); } }
     let log = Logger::new(user_data.join("logs"), &home.to_string_lossy());
     log.info("khởi động", Some(&json!({"version": VERSION, "packaged": !cfg!(debug_assertions), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "runtime": "tauri", "testHooksRemoved": stripped})));
@@ -494,7 +590,7 @@ fn main() {
     let state: St = Arc::new(AppState {
         ui: UiSync::new(&home), home, user_data, core, log, policy: loaded.policy, policy_problems: loaded.problems.len(), enabled, settings: Mutex::new(settings),
         remote: Remote::new(env_flag("AI_SWITCH_REMOTE_FAKE")), pending_import: Mutex::new(None), cli_cache: Mutex::new(HashMap::new()), run_cache: Mutex::new((None, false)),
-        tray: Mutex::new(None), quitting: Mutex::new(false), td,
+        tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), td,
     });
     let st_run = state.clone();
     let shot_mode = env_flag("AI_SWITCH_SHOT").is_some();
@@ -507,7 +603,7 @@ fn main() {
             let _ = state.core.pending_sweep();
             let w: f64 = env_flag("AI_SWITCH_W").and_then(|v| v.parse().ok()).unwrap_or(1000.0);
             let h: f64 = env_flag("AI_SWITCH_H").and_then(|v| v.parse().ok()).unwrap_or(700.0);
-            let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into())).title("AI Switch").inner_size(w, h).min_inner_size(320.0, 400.0).visible(true);
+            let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(if env_flag("AI_SWITCH_PAGE").as_deref() == Some("tray.html") { "tray.html" } else { "index.html" }.into())).title("AI Switch").inner_size(w, h).min_inner_size(320.0, 400.0).visible(true);
             if let Some(t) = env_flag("AI_SWITCH_THEME") { wb = wb.theme(Some(if t == "light" { tauri::Theme::Light } else { tauri::Theme::Dark })); }
             if let Some(src) = env_flag("AI_SWITCH_EVAL").filter(|_| shot_mode) {   // chế độ kiểm thử: chạy kịch bản trong trang, ghi kết quả rồi thoát
                 wb = wb.on_page_load(move |win, payload| {
@@ -533,7 +629,7 @@ fn main() {
             let (ah, st2) = (app.handle().clone(), state.clone());
             std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(5)); loop { run_reminders(&ah, &st2); std::thread::sleep(Duration::from_secs(6 * 3600)); } });
             let (ah3, st3) = (app.handle().clone(), state.clone());
-            std::thread::spawn(move || loop { std::thread::sleep(Duration::from_secs(60)); rebuild_tray(&ah3, &st3); });
+            std::thread::spawn(move || loop { std::thread::sleep(Duration::from_secs(60)); rebuild_tray(&ah3, &st3); usage_alerts(&ah3, &st3); });
             Ok(())
         })
         .build(tauri::generate_context!())

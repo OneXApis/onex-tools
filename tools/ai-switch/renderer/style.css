@@ -167,3 +167,24 @@ dialog.wide{width:min(760px,94vw);max-width:none}
 }
 .btn svg{flex:none}
 h1#pageTitle{display:flex;align-items:center;gap:10px}h1#pageTitle svg{flex:none}
+
+/* Mức đã dùng */
+.usage{margin-top:4px;font-size:12px;color:var(--muted)}.usage:empty{display:none}
+.uline{display:grid;grid-template-columns:44px minmax(60px,180px) 40px 1fr;align-items:center;gap:8px;min-height:20px}
+.ubar{height:6px;border-radius:3px;background:var(--s3);box-shadow:inset 0 0 0 1px var(--field);overflow:hidden}.ubar i{display:block;height:100%;background:var(--ok)}
+.ubar.warn i{background:var(--warn)}.ubar.bad i{background:var(--bad)}
+.upct{color:var(--text);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.uat,.uempty{display:block}
+@media (max-width:760px){.uline{grid-template-columns:44px 1fr 40px;row-gap:0}.ureset{grid-column:2/-1}.uline+.uline{margin-top:4px}}
+
+/* Bảng ở khay */
+body.tray{overflow:auto;background:var(--bg)}
+.tp{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.tphead{display:flex;align-items:center;justify-content:space-between;gap:8px}.tphead h1{font-size:16px;margin:0}
+.tph{font-size:13px;color:var(--muted);margin:6px 0 2px;font-weight:600}
+.tplist{display:flex;flex-direction:column;gap:4px}
+.tpacct{padding:8px 10px;border-radius:var(--r);background:var(--s1)}.tpacct.active{background:var(--s2)}
+.tptop{display:flex;align-items:center;gap:8px;min-height:32px}.tptop .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.tptop .chip,.tptop .btn{flex:none}.tptop .btn{min-height:32px}.grow{flex:1}
+.tpacct .uline{grid-template-columns:44px 1fr 40px;row-gap:0}.tpacct .ureset{grid-column:2/-1}.tpacct .uline+.uline{margin-top:4px}
+.tplive{display:flex;align-items:center;gap:10px;font-size:13px;padding:8px 10px;border-radius:var(--r);background:var(--s1)}.tplive span{flex:1}
+.tpfoot{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:var(--bg);padding:8px 0 2px}#tpMsg:empty{display:none}#tpMsg{margin:0}
+body.busy .tpacct .btn,body.busy .tpfoot #tpRefresh{opacity:.55;pointer-events:none}

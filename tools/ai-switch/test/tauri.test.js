@@ -47,6 +47,7 @@ test('phiên bản của bản Rust khớp package.json; bắt được lệch p
 test('khoá quyền Tauri: chỉ core:default, không cấp quyền plugin cho trang web', () => {
   const cap = JSON.parse(read('rust/app/capabilities/default.json'));
   assert.deepStrictEqual(cap.permissions, ['core:default']);
+  assert.deepStrictEqual(cap.windows, ['main', 'tray']);
   const conf = JSON.parse(read('rust/app/tauri.conf.json'));
   assert.strictEqual(conf.app.windows.length, 0, 'cửa sổ tạo bằng mã (đặt kích thước/chủ đề theo môi trường)');
 });
