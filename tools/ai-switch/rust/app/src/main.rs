@@ -30,7 +30,7 @@ use tauri_plugin_opener::OpenerExt;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-struct Settings { update_check: bool, tray: bool, notify: bool, lang: String }
+struct Settings { update_check: bool, tray: bool, notify: bool, autostart: bool, lang: String }
 
 struct AppState {
     home: PathBuf,
@@ -69,7 +69,7 @@ fn user_data_dir(home: &Path) -> PathBuf {
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
-           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json())})
+           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first})
 }
 fn account_json(a: &Option<aisw_core::Account>) -> Value {
     a.as_ref().map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null)
@@ -83,7 +83,7 @@ impl AppState {
     fn settings_file(&self) -> PathBuf { self.user_data.join("settings.json") }
     fn settings_json(&self) -> Value {
         let s = self.settings.lock().unwrap();
-        json!({"updateCheck": s.update_check, "tray": s.tray, "notify": s.notify, "lang": s.lang})
+        json!({"updateCheck": s.update_check, "tray": s.tray, "notify": s.notify, "autostart": s.autostart, "lang": s.lang})
     }
     fn save_settings(&self) {
         let _ = std::fs::create_dir_all(&self.user_data);
@@ -251,12 +251,19 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
         "settings-get" => Ok(st.settings_json()),
         "settings-set" => {
             if let Some(o) = a.get(0).and_then(|v| v.as_object()) {
+                // Khoá khởi động của hệ điều hành trước, lưu sau: không đổi được thì báo lỗi và giữ nguyên cài đặt.
+                if let Some(Value::Bool(b)) = o.get("autostart") {
+                    if *b != st.settings.lock().unwrap().autostart && env_flag("AI_SWITCH_HOME").is_none() {
+                        aisw_core::autostart::set(&st.home, *b, &std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())?;
+                    }
+                }
                 let mut s = st.settings.lock().unwrap();
                 for (k, v) in o {
                     match (k.as_str(), v) {
                         ("updateCheck", Value::Bool(b)) => s.update_check = *b,
                         ("tray", Value::Bool(b)) => s.tray = *b,
                         ("notify", Value::Bool(b)) => s.notify = *b,
+                        ("autostart", Value::Bool(b)) => s.autostart = *b,
                         ("lang", Value::String(l)) if l == "vi" || l == "en" => s.lang = l.clone(),
                         _ => {}
                     }
@@ -446,25 +453,34 @@ fn usage_text(st: &St, u: &Usage) -> String {
     if st.lang() != "en" { return usage_short(u); }
     u.windows.iter().map(|w| format!("{} {}%", match w.key.as_str() { "five_hour" => "5h", "seven_day" => "week", k => k }, w.pct)).collect::<Vec<_>>().join(", ")
 }
-/// Báo một lần cho mỗi khung khi tài khoản đang dùng chạm 90%.
+/// Báo một lần cho mỗi khung: chạm 90%, hoặc theo nhịp hiện tại sẽ hết trước giờ reset (tuần: trong 6 giờ tới, 5 giờ: trong 1 giờ tới).
+/// Ngoài ra báo khi tài khoản từng hết limit đã qua giờ reset.
 fn usage_alerts(app: &AppHandle, st: &St) {
-    if !st.settings.lock().unwrap().notify || env_flag("AI_SWITCH_SHOT").is_some() { return; }
+    if env_flag("AI_SWITCH_SHOT").is_some() { return; }
+    let vi = st.lang() != "en";
+    let back: Vec<String> = st.enabled.iter().flat_map(|id| st.core.limits_expired(id)).collect();
+    if !st.settings.lock().unwrap().notify { return; }
+    if !back.is_empty() { let _ = app.notification().builder().title(if vi { "Dùng lại được" } else { "Available again" }).body(if vi { format!("{} đã qua giờ reset limit.", back.join(", ")) } else { format!("{}: the limit has reset.", back.join(", ")) }).show(); }
     let nf = st.user_data.join("usage-notified.json");
     let mut seen: HashMap<String, i64> = std::fs::read_to_string(&nf).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let mut lines = vec![];
+    let (mut lines, t) = (vec![], aisw_core::now());
     for id in &st.enabled {
         for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.active) {
-            for w in x.usage.iter().flat_map(|u| &u.windows).filter(|w| w.pct >= 90.0) {
-                let k = format!("{id}:{}:{}", x.name, w.key);
-                if seen.get(&k) == Some(&w.resets_at) { continue; }
+            for w in x.usage.iter().flat_map(|u| &u.windows).filter(|w| !w.reset && w.pct < 100.0) {
+                let soon = w.forecast.as_ref().and_then(|f| f.hit_at).map(|h| h - t).filter(|d| *d <= if w.key == "five_hour" { 3600 } else { 6 * 3600 });
+                let kind = if w.pct >= 90.0 { "" } else if soon.is_some() { ":eta" } else { continue };
+                let k = format!("{id}:{}:{}{kind}", x.name, w.key);
+                if seen.get(&k).map(|r| (r - w.resets_at).abs() < 120).unwrap_or(false) { continue; }
                 seen.insert(k, w.resets_at);
-                lines.push(format!("{}: {}", x.name, usage_text(st, &Usage { windows: vec![w.clone()], at: w.at, source: String::new() })));
+                let mut l = format!("{}: {}", x.name, usage_text(st, &Usage { windows: vec![w.clone()], at: w.at, source: String::new() }));
+                if let Some(d) = soon { let h = ((d + 1800) / 3600).max(1); l += &if vi { format!(", khoảng {h} giờ nữa là hết") } else { format!(", about {h}h left at this pace") }; }
+                lines.push(l);
             }
         }
     }
     if lines.is_empty() { return; }
-    let _ = app.notification().builder().title(if st.lang() != "en" { "Sắp hết limit" } else { "Limit almost reached" }).body(lines.join("\n")).show();
-    seen.retain(|_, t| *t > aisw_core::now());
+    let _ = app.notification().builder().title(if vi { "Sắp hết limit" } else { "Limit almost reached" }).body(lines.join("\n")).show();
+    seen.retain(|_, r| *r > t);
     let _ = std::fs::create_dir_all(&st.user_data);
     let _ = std::fs::write(&nf, serde_json::to_string(&seen).unwrap_or_default());
 }
@@ -579,13 +595,16 @@ fn main() {
     let loaded = load_policy(policy_path(&core.env));
     log.info("chính sách", Some(&json!({"source": loaded.source, "problems": loaded.problems, "disableProviders": loaded.policy.disable_providers})));
     let enabled: Vec<String> = core.providers.iter().map(|p| p.id.to_string()).filter(|id| !loaded.policy.disable_providers.contains(id)).collect();
-    let mut settings = Settings { update_check: false, tray: false, notify: true, lang: "vi".into() };
+    let mut settings = Settings { update_check: false, tray: false, notify: true, autostart: false, lang: "vi".into() };
     if let Some(s) = std::fs::read_to_string(user_data.join("settings.json")).ok().and_then(|t| serde_json::from_str::<Map<String, Value>>(&t).ok()) {
         if let Some(b) = s.get("updateCheck").and_then(|v| v.as_bool()) { settings.update_check = b; }
         if let Some(b) = s.get("tray").and_then(|v| v.as_bool()) { settings.tray = b; }
+        if let Some(b) = s.get("autostart").and_then(|v| v.as_bool()) { settings.autostart = b; }
         if let Some(b) = s.get("notify").and_then(|v| v.as_bool()) { settings.notify = b; }
         if let Some(l) = s.get("lang").and_then(|v| v.as_str()).filter(|l| *l == "vi" || *l == "en") { settings.lang = l.into(); }
     }
+    if env_flag("AI_SWITCH_HOME").is_none() { settings.autostart = aisw_core::autostart::is_on(&home); }   // trạng thái thật của hệ điều hành
+    let hidden = std::env::args().any(|a| a == "--hidden") && settings.tray;   // tự mở cùng máy tính: nằm ở khay, không bật cửa sổ
     let td = env_flag("AI_SWITCH_TEST_DIALOGS").and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(json!({}));
     let state: St = Arc::new(AppState {
         ui: UiSync::new(&home), home, user_data, core, log, policy: loaded.policy, policy_problems: loaded.problems.len(), enabled, settings: Mutex::new(settings),
@@ -603,7 +622,7 @@ fn main() {
             let _ = state.core.pending_sweep();
             let w: f64 = env_flag("AI_SWITCH_W").and_then(|v| v.parse().ok()).unwrap_or(1000.0);
             let h: f64 = env_flag("AI_SWITCH_H").and_then(|v| v.parse().ok()).unwrap_or(700.0);
-            let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(if env_flag("AI_SWITCH_PAGE").as_deref() == Some("tray.html") { "tray.html" } else { "index.html" }.into())).title("AI Switch").inner_size(w, h).min_inner_size(320.0, 400.0).visible(true);
+            let mut wb = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(if env_flag("AI_SWITCH_PAGE").as_deref() == Some("tray.html") { "tray.html" } else { "index.html" }.into())).title("AI Switch").inner_size(w, h).min_inner_size(320.0, 400.0).visible(!hidden);
             if let Some(t) = env_flag("AI_SWITCH_THEME") { wb = wb.theme(Some(if t == "light" { tauri::Theme::Light } else { tauri::Theme::Dark })); }
             if let Some(src) = env_flag("AI_SWITCH_EVAL").filter(|_| shot_mode) {   // chế độ kiểm thử: chạy kịch bản trong trang, ghi kết quả rồi thoát
                 wb = wb.on_page_load(move |win, payload| {

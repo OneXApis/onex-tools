@@ -4,6 +4,17 @@
 
 ## Chưa phát hành
 
+## 0.7.1 - 2026-12-31
+
+### Thêm
+- **Dự báo lúc hết limit** theo nhịp dùng 6 giờ gần nhất (khung 5 giờ: 1 giờ), làm tròn tới giờ; đủ dùng thì nói đủ, ít số liệu thì không đoán. Thông báo sớm khi dự báo hết trước giờ reset (tuần: trong 6 giờ tới).
+- **Tự mở cùng máy tính**, ẩn ở khay (Cài đặt, mặc định tắt).
+- Nhãn **Nên dùng trước** cho tài khoản có limit tuần reset trong 24 giờ mà còn trên 10%; failover và gợi ý chuyển ưu tiên tài khoản này.
+- Thông báo khi tài khoản từng hết limit dùng lại được.
+
+### Sửa
+- Tài khoản vừa qua giờ reset hiện 0% "đã reset" và được coi là còn nguyên hạn mức; trước đây hiện "chưa có số liệu" và bị tính như đã dùng 50%.
+
 ## 0.7.0 - 2026-12-31
 
 ### Thêm

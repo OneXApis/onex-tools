@@ -222,7 +222,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
       out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge('claude', e.name), usage: readUsage('claude', e.name) });
     }
-    return out.sort((a, b) => a.name.localeCompare(b.name));
+    return markUseFirst(out.sort((a, b) => a.name.localeCompare(b.name)));
   }
   const noSwap = () => fail('macManaged', 'Chế độ thư mục riêng không đổi tài khoản chính của máy. Hãy dùng "Mở tài khoản này" (aisw run).', {});
   // Xoá thư mục cấu hình: đăng xuất bằng CLI (xoá mục Keychain nếu có) rồi xoá thư mục. Cố gắng hết sức, không chặn.
@@ -252,7 +252,7 @@ function makeCore(home = os.homedir(), env = process.env) {
         out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: m.id, email: m.email, plan: m.plan, active: e.name === act, syncedAt: syncedAt(d), hasSide: !!prov.sideEnv, limited: limitedAge(p, e.name), usage: readUsage(p, e.name) });
       }
     }
-    return out.sort((a, b) => a.name.localeCompare(b.name));
+    return markUseFirst(out.sort((a, b) => a.name.localeCompare(b.name)));
   }
 
   // Nhóm các profile cùng một tài khoản (cùng mã). Giữ bản đang dùng, nếu không thì bản lưu mới nhất.
@@ -612,7 +612,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   // until: giờ reset nếu biết; không thì suy từ khung đang gần đầy (>= 95%) trong số liệu đã lưu.
   function markLimited(p, name, until) {
     checkName(name); const o = readLimits(p), u = readUsage(p, name);
-    if (!until && u) { const full = u.windows.filter(w => w.pct >= 95).sort((a, b) => b.resetsAt - a.resetsAt)[0]; if (full) until = full.resetsAt; }
+    if (!until && u) { const full = u.windows.filter(w => !w.reset && w.pct >= 95).sort((a, b) => b.resetsAt - a.resetsAt)[0]; if (full) until = full.resetsAt; }
     o[name] = { at: now(), until: until && until > now() ? until : null };
     fs.mkdirSync(P(p).store, { recursive: true }); writeLimits(p, o);
   }
@@ -625,28 +625,38 @@ function makeCore(home = os.homedir(), env = process.env) {
     return rows.sort((a, b) => a.name.localeCompare(b.name));
   }
   function limitsClear(p, name) { const o = readLimits(p); if (name) delete o[name]; else for (const k of Object.keys(o)) delete o[k]; writeLimits(p, o); }
-  // Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
+  // "Nên dùng trước": limit tuần sắp reset (trong 24 giờ) mà còn trên 10%, không dùng thì mất.
+  const weekReset = u => { const w = u && u.windows.find(x => x.key === 'seven_day' && !x.reset); return w ? w.resetsAt : 0; };
+  function useFirst(x) { const r = weekReset(x.usage); return !x.active && x.limited == null && !(x.health && x.health.state === 'relogin') && r > now() && r - now() <= 86400 && usedOf(x) < 90; }
+  const markUseFirst = rows => { for (const x of rows) x.useFirst = useFirst(x); return rows; };
+  // Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
   const usedOf = x => x.usage && x.usage.windows.length ? Math.max(...x.usage.windows.map(w => w.pct)) : 50;
   function nextAccount(p, tried = []) {
     const c = list(p).filter(x => !tried.includes(x.name) && x.limited == null && !(x.health && x.health.state === 'relogin'));
-    c.sort((a, b) => (b.pinned - a.pinned) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name));
+    const hr = x => x.useFirst ? Math.floor(weekReset(x.usage) / 3600) : Infinity, cmp = (a, b) => a === b ? 0 : a - b;
+    c.sort((a, b) => (b.pinned - a.pinned) || cmp(hr(a), hr(b)) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name));
     return c.length ? c[0].name : null;
   }
 
   // ---- Mức đã dùng: <profile>/.usage.json { source, windows: [{ key, pct, resetsAt, at }] } ----
   const usageFile = (p, n) => j(pdir(p, n), '.usage.json');
   function rawUsage(p, name) { try { const u = readJson(usageFile(p, name)); return Array.isArray(u.windows) ? u : null; } catch { return null; } }
-  // Khung đã qua giờ reset không còn đúng nữa nên bỏ; không còn khung nào thì null.
+  // Khung đã qua giờ reset: hạn mức đầy lại nên là 0% (reset: true) cho tới khi có số mới, quá 7 ngày thì bỏ. Không còn khung nào thì null.
   function readUsage(p, name) {
-    const u = rawUsage(p, name); if (!u) return null;
-    const windows = u.windows.filter(w => w && w.resetsAt > now()); if (!windows.length) return null;
-    return { at: Math.max(...windows.map(w => w.at || 0)), source: u.source || 'check', windows };
+    const u = rawUsage(p, name); if (!u) return null; const t = now();
+    const windows = u.windows.filter(w => w && w.resetsAt > t - 7 * 86400).map(w => { const gone = w.resetsAt <= t; return { key: w.key, pct: gone ? 0 : w.pct, resetsAt: w.resetsAt, at: w.at || 0, reset: gone, forecast: gone ? null : H.forecast(w.key, w.hist, w.pct, w.resetsAt, w.at || 0, t) }; });
+    return windows.length ? { at: Math.max(...windows.map(w => w.at)), source: u.source || 'check', windows } : null;
   }
   // Gộp theo từng khung; số liệu cũ hơn bản đã lưu bị bỏ. Khung báo đầy (100%) thì đánh dấu hết limit tới giờ reset.
   function recordUsage(p, name, windows, source, at = now()) {
     checkName(name); if (!windows || !windows.length || !exists(pdir(p, name))) return false;
-    const old = rawUsage(p, name), m = new Map((old ? old.windows : []).filter(w => w && w.resetsAt > now()).map(w => [w.key, w])); let changed = false;
-    for (const w of windows) { if (w.resetsAt <= now()) continue; const o = m.get(w.key); if (o && o.at > at) continue; m.set(w.key, { ...w, at }); changed = true; }
+    const old = rawUsage(p, name), m = new Map((old ? old.windows : []).filter(w => w && w.resetsAt > now() - 7 * 86400).map(w => [w.key, w])); let changed = false;
+    for (const w of windows) { if (w.resetsAt <= now()) continue; const o = m.get(w.key); if (o && o.at > at) continue; 
+      // Lịch sử ngắn để dự báo: cùng kỳ (giờ reset lệch dưới 2 phút) thì nối tiếp, sang kỳ mới hoặc % tụt thì làm lại.
+      let hist = o && Math.abs(o.resetsAt - w.resetsAt) < 120 && w.pct >= o.pct ? (o.hist || [[o.at, o.pct]]) : [];
+      const l = hist[hist.length - 1]; if (!l || l[1] !== w.pct || at - l[0] >= 600) hist = [...hist, [at, w.pct]];
+      m.set(w.key, { ...w, at, hist: hist.filter(x => x[0] >= at - 21600).slice(-80) }); changed = true;
+    }
     if (!changed) return false;
     writeFileAtomic(usageFile(p, name), JSON.stringify({ source, windows: [...m.values()].sort((a, b) => (a.key < b.key ? -1 : 1)) }));
     const full = windows.filter(w => w.pct >= 100 && w.resetsAt > now()).sort((a, b) => b.resetsAt - a.resetsAt)[0];

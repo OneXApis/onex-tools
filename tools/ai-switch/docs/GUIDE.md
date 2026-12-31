@@ -45,7 +45,10 @@ Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn m�
 - **Trong danh sách:** mỗi tài khoản có thanh % đã dùng và giờ reset. Bấm **Kiểm tra** (hoặc **Kiểm tra tất cả**) để lấy số mới của Claude, tốn một prompt "hi" rất ngắn mỗi tài khoản. Codex tự có số sau mỗi lần dùng.
 - **Ở khay hệ thống:** bật khay trong Cài đặt, bấm trái vào biểu tượng để mở bảng thao tác nhanh: mức đã dùng của mọi tài khoản, nút **Chuyển sang**, nút **Cập nhật**. Bấm phải để mở menu như trước. Rê chuột vào biểu tượng để xem nhanh tài khoản đang dùng.
 - **Theo dõi trực tiếp:** **Cài đặt → Theo dõi mức đã dùng trực tiếp → Bật** (hoặc nút Bật trong bảng ở khay). Số của tài khoản đang chạy tự cập nhật sau mỗi lượt trả lời mà không tốn prompt. Status line của bạn vẫn như cũ; tắt đi thì trả lại nguyên vẹn. Phiên Claude Code đang mở cần mở lại.
-- **Cảnh báo:** tài khoản đang dùng chạm 90% thì có thông báo (một lần mỗi kỳ, khi bật thông báo và khay hoặc cửa sổ đang chạy).
+- **Dự báo:** với tài khoản đang chạy, app ước lượng "nhịp này thì hết khoảng mấy giờ" sau khoảng 30 phút có số liệu. Đây là ước lượng theo nhịp gần đây: chạy nhiều phiên hơn thì hết sớm hơn.
+- **Nên dùng trước:** tài khoản có limit tuần sắp reset (trong 24 giờ) mà còn dư được gắn nhãn này, vì phần còn lại sẽ mất khi reset.
+- **Cảnh báo** (khi bật thông báo và app đang chạy): tài khoản đang dùng chạm 90%, hoặc dự báo hết trong 6 giờ tới; và khi tài khoản từng hết limit dùng lại được.
+- **Tự mở cùng máy tính:** bật trong Cài đặt để app chạy ẩn ở khay ngay khi đăng nhập máy, không bỏ lỡ cảnh báo.
 - Tài khoản không đang chạy chỉ có số của lần kiểm tra gần nhất (xem dòng "Số liệu … trước"). Nếu đổi tài khoản khi phiên Claude cũ còn mở, phiên cũ không được tính nữa để khỏi gán nhầm. Gemini chưa có số liệu.
 
 ## Hết limit thì làm gì?

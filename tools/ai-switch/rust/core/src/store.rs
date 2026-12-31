@@ -75,6 +75,8 @@ pub struct Entry {
     /// Số phút kể từ lúc hết limit nếu còn trong thời gian chờ.
     pub limited: Option<i64>,
     pub usage: Option<Usage>,
+    /// Limit tuần sắp reset mà còn dư: nên dùng trước.
+    pub use_first: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -461,11 +463,12 @@ impl Core {
                     pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                     last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                     check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
-                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n), usage: self.read_usage(p, &n),
+                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n), usage: self.read_usage(p, &n), use_first: false,
                 });
             }
         }
         out.sort_by(|a, b| name_cmp(&a.name, &b.name));
+        usage::mark_use_first(&mut out);
         Ok(out)
     }
 
@@ -778,10 +781,11 @@ impl Core {
                 last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                 check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
                 id: if email.is_empty() { None } else { Some(email.to_lowercase()) }, email,
-                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage,
+                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage, use_first: false,
             });
         }
         out.sort_by(|a, b| name_cmp(&a.name, &b.name));
+        usage::mark_use_first(&mut out);
         Ok(out)
     }
     /// Đăng xuất bằng CLI (xoá mục Keychain nếu có) rồi xoá thư mục cấu hình. Cố gắng hết sức, không chặn.
@@ -1038,7 +1042,7 @@ impl Core {
     /// until: giờ reset nếu biết; không thì suy từ khung đang gần đầy (>= 95%) trong số liệu đã lưu.
     pub fn mark_limited_until(&self, p: &str, name: &str, until: Option<i64>) -> R<()> {
         self.check_name(name)?;
-        let until = until.or_else(|| self.read_usage(p, name)?.windows.iter().filter(|w| w.pct >= 95.0).map(|w| w.resets_at).max()).filter(|t| *t > now());
+        let until = until.or_else(|| self.read_usage(p, name)?.windows.iter().filter(|w| !w.reset && w.pct >= 95.0).map(|w| w.resets_at).max()).filter(|t| *t > now());
         let mut o = self.read_limits(p);
         o.retain(|(k, _, _)| k != name);
         o.push((name.to_string(), now(), until));
@@ -1059,6 +1063,13 @@ impl Core {
         rows.sort_by(|a, b| name_cmp(&a.name, &b.name));
         rows
     }
+    /// Tài khoản đã qua giờ reset kể từ lần gọi trước (để báo "dùng lại được"); xoá dấu của chúng. Quá 24 giờ thì xoá mà không báo.
+    pub fn limits_expired(&self, p: &str) -> Vec<String> {
+        let rows = self.read_limits(p);
+        let (gone, keep): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(_, _, u)| u.map(|t| t <= now()).unwrap_or(false));
+        if gone.is_empty() || self.write_limits(p, &keep).is_err() { return vec![]; }
+        gone.into_iter().filter(|(_, _, u)| now() - u.unwrap_or(0) < 86400).map(|x| x.0).collect()
+    }
     pub fn limits_clear(&self, p: &str, name: Option<&str>) -> R<()> {
         let mut o = self.read_limits(p);
         match name { Some(n) if !n.is_empty() => o.retain(|(k, _, _)| k != n), _ => o.clear() }
@@ -1067,9 +1078,8 @@ impl Core {
     /// Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi theo tên.
     pub fn next_account(&self, p: &str, tried: &[String]) -> R<Option<String>> {
         let mut c: Vec<Entry> = self.list(p)?.into_iter().filter(|x| !tried.contains(&x.name) && self.limited_age(p, &x.name).is_none() && x.health.state != "relogin").collect();
-        // Ghim trước, rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
-        let used = |x: &Entry| x.usage.as_ref().map(|u| u.max_pct()).unwrap_or(50.0);
-        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(used(a).total_cmp(&used(b))).then(name_cmp(&a.name, &b.name)));
+        // Ghim trước, rồi sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
+        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(usage::first_hour(a).cmp(&usage::first_hour(b))).then(usage::used_of(a).total_cmp(&usage::used_of(b))).then(name_cmp(&a.name, &b.name)));
         Ok(c.into_iter().next().map(|e| e.name))
     }
     /// Profile lâu chưa đồng bộ (mặc định 30 ngày): (tên, email, số ngày).
@@ -1289,6 +1299,10 @@ mod tests {
         seed(&h, "a", "u1", "a@x.vn", 20); seed(&h, "b", "u2", "b@x.vn", 20); seed(&h, "c", "u3", "c@x.vn", 20);
         let c = core(&h);
         assert_eq!(c.limited_age("claude", "a"), None);
+        c.write_limits("claude", &[("x".into(), 1, Some(now() - 5)), ("cu".into(), 1, Some(5)), ("y".into(), now(), Some(now() + 99))]).unwrap();
+        assert_eq!(c.limits_expired("claude"), vec!["x".to_string()]);
+        assert_eq!((c.limits_expired("claude").len(), c.limits_list("claude").len()), (0, 1));
+        c.limits_clear("claude", None).unwrap();
         c.mark_limited("claude", "a").unwrap();
         assert_eq!(c.limited_age("claude", "a"), Some(0));
         assert_eq!(c.mark_limited("claude", "..").unwrap_err().code, "badName");

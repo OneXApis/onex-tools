@@ -4,7 +4,27 @@ use super::*;
 use std::io::{Read, Seek, SeekFrom};
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct UsageWindow { pub key: String, pub pct: f64, pub resets_at: i64, pub at: i64 }
+pub struct UsageWindow {
+    pub key: String, pub pct: f64, pub resets_at: i64, pub at: i64,
+    /// Đã qua giờ reset: hạn mức đầy lại nên là 0% cho tới khi có số mới.
+    pub reset: bool,
+    pub forecast: Option<Forecast>,
+    hist: Vec<(i64, f64)>,
+}
+/// Dự báo theo nhịp dùng gần đây: hit_at None = đủ dùng tới lúc reset.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Forecast { pub hit_at: Option<i64> }
+fn forecast(key: &str, hist: &[(i64, f64)], pct: f64, resets_at: i64, at: i64, now: i64) -> Option<Forecast> {
+    let five = key == "five_hour";
+    let first = hist.iter().find(|p| p.0 >= at - if five { 3600 } else { 21600 } && p.0 <= at)?;
+    if pct >= 100.0 || now - at > 7200 || resets_at <= now { return None; }
+    let (span, rise) = (at - first.0, pct - first.1);
+    if span < if five { 600 } else { 1800 } || rise < 0.0 { return None; }
+    if pct + (rise + 1.0) / span as f64 * ((resets_at - at) as f64) < 100.0 { return Some(Forecast { hit_at: None }); }   // kể cả khi làm tròn bất lợi nhất vẫn đủ
+    if rise < 3.0 { return None; }
+    let t = (at as f64 + (100.0 - pct) / (rise / span as f64)).floor() as i64;
+    Some(Forecast { hit_at: if t < resets_at { Some(t.max(now)) } else { None } })
+}
 #[derive(Debug, Clone, PartialEq)]
 pub struct Usage { pub at: i64, pub source: String, pub windows: Vec<UsageWindow> }
 impl Usage {
@@ -12,14 +32,15 @@ impl Usage {
     pub fn max_pct(&self) -> f64 { self.windows.iter().map(|w| w.pct).fold(0.0, f64::max) }
 }
 impl UsageWindow {
-    pub fn json(&self) -> Value { json!({"key": self.key, "pct": num(self.pct), "resetsAt": self.resets_at, "at": self.at}) }
+    pub fn json(&self) -> Value { json!({"key": self.key, "pct": num(self.pct), "resetsAt": self.resets_at, "at": self.at, "reset": self.reset, "forecast": self.forecast.as_ref().map(|f| json!({"hitAt": f.hit_at}))}) }
+    fn stored(&self) -> Value { json!({"key": self.key, "pct": num(self.pct), "resetsAt": self.resets_at, "at": self.at, "hist": self.hist.iter().map(|(t, p)| json!([t, num(*p)])).collect::<Vec<_>>()}) }
 }
 // 49.0 -> 49 để JSON giống bản JS
 fn num(x: f64) -> Value { if x.fract() == 0.0 { json!(x as i64) } else { json!(x) } }
 fn win(key: &str, pct: Option<f64>, resets: Option<f64>) -> Option<UsageWindow> {
     let (pct, resets) = (pct?, resets?);
     if key.is_empty() || key.len() > 40 || !key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') || resets <= 0.0 { return None; }
-    Some(UsageWindow { key: key.into(), pct: (pct.clamp(0.0, 100.0) * 10.0).round() / 10.0, resets_at: resets as i64, at: 0 })
+    Some(UsageWindow { key: key.into(), pct: (pct.clamp(0.0, 100.0) * 10.0).round() / 10.0, resets_at: resets as i64, at: 0, reset: false, forecast: None, hist: vec![] })
 }
 fn f(v: &Value, k: &str) -> Option<f64> { v.get(k).and_then(|x| x.as_f64()) }
 fn put(v: &mut Vec<UsageWindow>, w: UsageWindow) { match v.iter_mut().find(|x| x.key == w.key) { Some(e) => *e = w, None => v.push(w) } }
@@ -97,14 +118,19 @@ impl Core {
         let ws = u.get("windows")?.as_array()?.iter().filter_map(|w| {
             let mut x = win(w.get("key")?.as_str()?, f(w, "pct"), f(w, "resetsAt"))?;
             x.at = w.get("at").and_then(|a| a.as_i64()).unwrap_or(0);
+            x.hist = w.get("hist").and_then(|h| h.as_array()).into_iter().flatten().filter_map(|e| Some((e.get(0)?.as_i64()?, e.get(1)?.as_f64()?))).collect();
             Some(x)
         }).collect();
         Some((u.get("source").and_then(|x| x.as_str()).unwrap_or("check").to_string(), ws))
     }
-    /// Khung đã qua giờ reset không còn đúng nên bỏ; không còn khung nào thì None.
+    /// Khung đã qua giờ reset là 0% (reset) cho tới khi có số mới, quá 7 ngày thì bỏ; không còn khung nào thì None.
     pub fn read_usage(&self, p: &str, name: &str) -> Option<Usage> {
         let (source, mut windows) = self.raw_usage(p, name)?;
-        windows.retain(|w| w.resets_at > now());
+        let t = now();
+        windows.retain(|w| w.resets_at > t - 7 * 86400);
+        for w in windows.iter_mut() {
+            if w.resets_at <= t { w.pct = 0.0; w.reset = true; } else { w.forecast = forecast(&w.key, &w.hist, w.pct, w.resets_at, w.at, t); }
+        }
         let at = windows.iter().map(|w| w.at).max()?;
         Some(Usage { at, source, windows })
     }
@@ -113,16 +139,22 @@ impl Core {
         self.check_name(name)?;
         if windows.is_empty() || !exists(&self.pdir(p, name)?) { return Ok(false); }
         let mut m = self.raw_usage(p, name).map(|x| x.1).unwrap_or_default();
-        m.retain(|w| w.resets_at > now());
+        m.retain(|w| w.resets_at > now() - 7 * 86400);
         let mut changed = false;
         for w in windows.iter().filter(|w| w.resets_at > now()) {
-            if m.iter().any(|o| o.key == w.key && o.at > at) { continue; }
-            put(&mut m, UsageWindow { at, ..w.clone() });
+            let old = m.iter().find(|o| o.key == w.key);
+            if old.map(|o| o.at > at).unwrap_or(false) { continue; }
+            // Lịch sử ngắn để dự báo: cùng kỳ (giờ reset lệch dưới 2 phút) thì nối tiếp, sang kỳ mới hoặc % tụt thì làm lại.
+            let mut hist = match old { Some(o) if (o.resets_at - w.resets_at).abs() < 120 && w.pct >= o.pct => if o.hist.is_empty() { vec![(o.at, o.pct)] } else { o.hist.clone() }, _ => vec![] };
+            if hist.last().map(|l| l.1 != w.pct || at - l.0 >= 600).unwrap_or(true) { hist.push((at, w.pct)); }
+            hist.retain(|x| x.0 >= at - 21600);
+            if hist.len() > 80 { hist.drain(..hist.len() - 80); }
+            put(&mut m, UsageWindow { at, hist, ..w.clone() });
             changed = true;
         }
         if !changed { return Ok(false); }
         m.sort_by(|a, b| a.key.cmp(&b.key));
-        write_atomic(&self.usage_file(p, name)?, json!({"source": source, "windows": m.iter().map(|w| w.json()).collect::<Vec<_>>()}).to_string().as_bytes())?;
+        write_atomic(&self.usage_file(p, name)?, json!({"source": source, "windows": m.iter().map(|w| w.stored()).collect::<Vec<_>>()}).to_string().as_bytes())?;
         if let Some(t) = windows.iter().filter(|w| w.pct >= 100.0 && w.resets_at > now()).map(|w| w.resets_at).max() {
             if self.limited_age(p, name).is_none() { self.mark_limited_until(p, name, Some(t))?; }
         }
@@ -257,9 +289,30 @@ pub fn win_name(k: &str) -> String {
 }
 pub fn usage_short(u: &Usage) -> String { u.windows.iter().map(|w| format!("{} {}%", win_name(&w.key), num(w.pct))).collect::<Vec<_>>().join(", ") }
 
+/// Giờ reset của khung tuần còn hiệu lực (0 nếu không có).
+fn week_reset(u: Option<&Usage>) -> i64 { u.and_then(|u| u.windows.iter().find(|w| w.key == "seven_day" && !w.reset)).map(|w| w.resets_at).unwrap_or(0) }
+pub(super) fn used_of(x: &Entry) -> f64 { x.usage.as_ref().map(|u| u.max_pct()).unwrap_or(50.0) }
+/// "Nên dùng trước": limit tuần sắp reset (trong 24 giờ) mà còn trên 10%, không dùng thì mất.
+pub(super) fn mark_use_first(rows: &mut [Entry]) {
+    for x in rows.iter_mut() {
+        let r = week_reset(x.usage.as_ref());
+        x.use_first = !x.active && x.limited.is_none() && x.health.state != "relogin" && r > now() && r - now() <= 86400 && used_of(x) < 90.0;
+    }
+}
+pub(super) fn first_hour(x: &Entry) -> i64 { if x.use_first { week_reset(x.usage.as_ref()).div_euclid(3600) } else { i64::MAX } }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forecast_rules() {
+        let f = |h: &[(i64, f64)], pct, reset, now| forecast("seven_day", h, pct, reset, 100_000, now).map(|x| x.hit_at);
+        assert_eq!(f(&[(97_000, 50.0)], 53.0, 400_000, 100_000), Some(Some(147_000)));   // 3% trong 3000 giây, còn 47%
+        assert_eq!(f(&[(97_000, 50.0)], 53.0, 120_000, 100_000), Some(None));            // reset trước khi hết
+        assert_eq!(f(&[(97_000, 52.0)], 53.0, 400_000, 100_000), None);                  // tăng quá ít để kết luận
+        assert_eq!(f(&[(99_000, 50.0)], 53.0, 400_000, 100_000), None);                  // mới 1000 giây
+        assert_eq!(f(&[(97_000, 50.0)], 53.0, 400_000, 108_000), None);                  // không còn đang dùng
+    }
     #[test]
     fn iso_and_parsers() {
         assert_eq!(iso_secs("1970-01-02T00:00:01.5Z"), Some(86401));

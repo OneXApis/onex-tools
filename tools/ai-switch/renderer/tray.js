@@ -22,6 +22,7 @@
     if (action === b) b.setAttribute('aria-label', b.textContent + ' ' + x.name);
     const chips = [];
     if (x.limited != null) chips.push(el('span', 'chip warn', t('tray.limited')));
+    if (x.useFirst) { const c = el('span', 'chip ok', t('usage.first')); chips.push(c); }
     if (bad) chips.push(el('span', 'chip bad', t('health.relogin')));
     const n = el('div', 'tpacct' + (x.active ? ' active' : ''), el('div', 'tptop', el('b', 'name', x.label || x.name), ...chips, el('span', 'grow'), action), window.usageBars(x.usage, x.name, t('usage.none')));
     n.setAttribute('role', 'group'); n.setAttribute('aria-label', x.name); n.dataset.name = x.name; n.dataset.provider = p.id; return n;

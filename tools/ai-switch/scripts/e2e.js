@@ -87,8 +87,8 @@ function seed(home, opt = {}) {
     w(path.join(d, 'oauthAccount.json'), { accountUuid: id, emailAddress: email, planDisplayName: plan });
     fs.writeFileSync(path.join(d, '.synced'), String(now - age));
   }
-  if (opt.usage) for (const [n, wins] of [['cong-ty', [['five_hour', 12, 3600], ['seven_day', 49, 2 * 86400]]], ['ca-nhan', [['seven_day', 97.5, 86400]]]])
-    w(path.join(home, '.claude-profiles', n, '.usage.json'), { source: 'check', windows: wins.map(([key, pct, s]) => ({ key, pct, resetsAt: now + s, at: now - 300 })) });
+  if (opt.usage) for (const [n, wins] of [['cong-ty', [['five_hour', 12, 3600], ['seven_day', 49, 2 * 86400]]], ['ca-nhan', [['seven_day', 97.5, 86400]]], ['them-1', [['five_hour', 60, -600], ['seven_day', 75, 20 * 3600]]]])
+    w(path.join(home, '.claude-profiles', n, '.usage.json'), { source: 'check', windows: wins.map(([key, pct, s]) => ({ key, pct, resetsAt: now + s, at: now - 300, ...(n === 'cong-ty' && key === 'seven_day' ? { hist: [[now - 4000, 40]] } : {}) })) });
   w(path.join(home, '.claude', '.credentials.json'), cred(24));
   w(path.join(home, '.claude.json'), { oauthAccount: { accountUuid: 'u1', emailAddress: 'minh@congty.vn', planDisplayName: 'Max' } });
   fs.mkdirSync(path.join(home, 'thu-muc-lam-viec'), { recursive: true });

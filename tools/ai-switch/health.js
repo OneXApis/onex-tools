@@ -61,6 +61,17 @@ function codexUsage(rl) {
   return sortWins(['primary', 'secondary'].map(k => rl[k] && win(name(rl[k].window_minutes), rl[k].used_percent, rl[k].resets_at)));
 }
 
+// Dự báo lúc hết limit theo nhịp dùng gần đây (6 giờ với khung tuần, 1 giờ với khung 5 giờ). hist: [[epoch, %]...], số % của máy chủ chỉ tính tới từng 1%.
+// null = chưa đủ số liệu hoặc tài khoản không đang dùng; { hitAt: null } = đủ dùng tới lúc reset; { hitAt: epoch } = ước lượng lúc hết.
+function forecast(key, hist, pct, resetsAt, at, now) {
+  const five = key === 'five_hour', pts = (hist || []).filter(p => p[0] >= at - (five ? 3600 : 21600) && p[0] <= at);
+  if (!pts.length || pct >= 100 || now - at > 7200 || resetsAt <= now) return null;
+  const span = at - pts[0][0], rise = pct - pts[0][1]; if (span < (five ? 600 : 1800) || rise < 0) return null;
+  if (pct + (rise + 1) / span * (resetsAt - at) < 100) return { hitAt: null };   // kể cả khi làm tròn bất lợi nhất vẫn đủ
+  if (rise < 3) return null;
+  const t = Math.floor(at + (100 - pct) / (rise / span)); return { hitAt: t < resetsAt ? Math.max(t, now) : null };
+}
+
 // Biến môi trường sạch cho lần kiểm tra: khoá API / token / nhà cung cấp khác sẽ che mất trạng thái đăng nhập thật.
 const STRIP = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_BEDROCK|CLAUDE_CODE_USE_VERTEX|CLAUDE_CODE_USE_FOUNDRY|CLAUDE_CONFIG_DIR)$/;
 function cleanEnv(env) { const o = {}; for (const [k, v] of Object.entries(env)) if (!STRIP.test(k)) o[k] = v; return o; }
@@ -109,4 +120,4 @@ function uniqueName(email, taken) {
   return n;
 }
 
-module.exports = { jsonLines, claudeUsage, statuslineUsage, codexUsage, DAY, WARN_DAYS, claudeExpiry, classifyCheck, cleanEnv, checkArgs, loginArgv, terminalSpawn, uniqueName, EMAIL_RE };
+module.exports = { forecast, jsonLines, claudeUsage, statuslineUsage, codexUsage, DAY, WARN_DAYS, claudeExpiry, classifyCheck, cleanEnv, checkArgs, loginArgv, terminalSpawn, uniqueName, EMAIL_RE };
