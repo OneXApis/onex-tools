@@ -1,6 +1,6 @@
 # AI Switch
 
-Ứng dụng giao diện (Electron) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
+Ứng dụng cho Windows và macOS (Tauri, lõi Rust, bộ cài khoảng 3 MB) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **xem mức đã dùng và giờ reset từng tài khoản**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
 
 > Chỉ dành cho **tài khoản của chính bạn, trên máy của bạn**. Đây là công cụ độc lập của OneXApis, không phải sản phẩm của Anthropic, OpenAI hay Google. Xem [Bảo mật](#bảo-mật).
 >
@@ -8,46 +8,43 @@
 >
 > **Tài liệu bàn giao đầy đủ (kiến trúc, đóng gói, giới hạn, checklist thử): [docs/HANDOVER.md](docs/HANDOVER.md).**
 
-## Tải về
+## Tải và cài
 
-| Hệ điều hành | Bấm để tải | Dung lượng |
-|---|---|---|
-| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.1/AI-Switch-Setup-0.7.1-x64.exe)** | khoảng 2,3 MB |
-| **Dòng lệnh `aisw` (Windows)** — chạy được không cần Node, dùng cho `aisw claude`, hook, script | **[aisw-0.7.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.1/aisw-0.7.1-x64.exe)** | khoảng 1,5 MB |
-| **macOS (Apple Silicon, thử nghiệm, chưa ký)** | **[AI-Switch-0.7.1-arm64.dmg](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.1/AI-Switch-0.7.1-arm64.dmg)** (mở: System Settings → Privacy & Security → Open Anyway; không thấy nút đó hoặc báo app bị hỏng thì chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"`; chưa ai thử tay trên Mac, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md)). Mac Intel chưa có bản | khoảng 3,2 MB |
+| Máy của bạn | Bấm để tải |
+|---|---|
+| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.2-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-Setup-0.7.2-x64.exe)** (khoảng 2,4 MB) |
+| **macOS 11 trở lên, chip Apple (M1 trở lên)** | **[AI-Switch-0.7.2-arm64.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-0.7.2-arm64.zip)** (khoảng 3 MB) |
+| Mac Intel, Linux | Chưa có bản cài; dùng dòng lệnh [chạy từ mã nguồn](#dòng-lệnh-aisw-cùng-lõi-cùng-kho-profile-với-ứng-dụng) |
 
-Tải xong chạy file, bấm **Next** là xong (không cần quyền quản trị). Lần đầu Windows hiện *"Windows đã bảo vệ PC của bạn"* vì bản này chưa ký số: bấm **Thông tin thêm → Vẫn chạy**. Mọi bản cũ nằm ở [trang Releases](https://github.com/OneXApis/onex-tools/releases).
+**Windows:**
+1. Chạy file `.exe` vừa tải.
+2. Nếu hiện *"Windows đã bảo vệ PC của bạn"*: bấm **Thông tin thêm → Vẫn chạy**. Bản Windows chưa ký số nên lần đầu có cảnh báo này.
+3. Bấm **Next** tới khi xong. Không cần quyền quản trị.
+
+**macOS:**
+1. Mở file `.zip` vừa tải.
+2. Kéo **AI Switch** vào **Applications** rồi mở. App đã được ký và Apple duyệt (notarize) nên không bị chặn.
+3. Lần đầu bấm nút mở Claude, macOS hỏi quyền điều khiển Terminal: bấm **OK**.
+
+**Mở lên lần đầu:** cần cài sẵn Claude Code, Codex hoặc Gemini CLI. Bấm **Thêm tài khoản mới**, đăng nhập trên trình duyệt là tài khoản được lưu. Hướng dẫn dùng hằng ngày, gỡ cài đặt và xử lý sự cố: **[docs/GUIDE.md](docs/GUIDE.md)**.
+
+**Cập nhật:** tải bản mới và cài đè, tài khoản và cài đặt giữ nguyên. Chỉ tải từ [trang Releases](https://github.com/OneXApis/onex-tools/releases) của repo này. Muốn kiểm tra file, so SHA256 với `SHA256SUMS-windows.txt` hoặc `SHA256SUMS-macos.txt` ở cùng trang (Windows: `Get-FileHash <file>`; macOS: `shasum -a 256 <file>`).
 
 ## Tính năng chính
 - Lưu và chuyển nhiều tài khoản Claude Code (cả Codex, Gemini), mở công cụ dòng lệnh bằng đúng tài khoản, ở thư mục làm việc chọn trước.
-- Cho biết tài khoản nào hết hạn hoặc sắp hết hạn, kiểm tra thật bằng một prompt ngắn, nhắc trước khi hết hạn.
+- Cho biết tài khoản nào hết hạn đăng nhập hoặc sắp hết hạn, kiểm tra thật bằng một prompt ngắn, nhắc trước khi hết hạn.
 - Đăng nhập tài khoản mới hoặc đăng nhập lại chỉ một lần bấm, không đụng tài khoản đang dùng.
 - Nhãn, ghi chú, ghim, sắp xếp; xoá có thể hoàn tác (30 phút); khay hệ thống; sáng/tối/theo thiết bị; tiếng Việt và tiếng Anh.
-- **Mức đã dùng từng tài khoản** (Claude, Codex) kèm giờ reset; bảng thao tác nhanh ở khay cập nhật trực tiếp, chuyển tài khoản bằng một lần bấm; hết limit thì ưu tiên tài khoản còn nhiều hạn mức nhất.
+- **Mức đã dùng từng tài khoản** (Claude, Codex) kèm giờ reset; bảng thao tác nhanh ở khay cập nhật trực tiếp, chuyển tài khoản bằng một lần bấm; dự báo lúc hết limit và báo trước; gợi ý tài khoản nên dùng trước.
 - Đồng bộ giao diện Claude Code giữa hai máy; báo cáo chẩn đoán đã che dữ liệu nhạy cảm; quy tắc công ty tuỳ chọn.
-
-## Cài đặt nhanh (không cần clone, không cần build)
-
-1. Mở trang **[Releases](https://github.com/OneXApis/onex-tools/releases)** của repo và chọn bản `ai-switch-v…` mới nhất.
-2. Ở mục **Assets**, tải file đúng hệ điều hành:
-
-| Hệ điều hành | File | Trạng thái |
-|---|---|---|
-| Windows 10/11 (64-bit) | `AI-Switch-Setup-<phiên bản>-x64.exe` (từ 0.5.0, bản Tauri nhỏ, cần WebView2 có sẵn trên Windows 11) | Có bản dựng sẵn |
-| macOS (Apple Silicon và Intel) | `AI-Switch-<phiên bản>-universal.dmg` hoặc `.zip` | **Chưa có bản dựng sẵn.** macOS chỉ dựng được trên máy Mac hoặc Codemagic (xem [docs/RELEASE.md](docs/RELEASE.md)) |
-| Linux | — | Chưa hỗ trợ |
-
-3. **Windows:** chạy file `.exe`, chọn thư mục cài (không cần quyền quản trị). Lần đầu Windows có thể hiện *"Windows đã bảo vệ PC của bạn"* vì bản này **chưa ký số**: bấm **Thông tin thêm → Vẫn chạy**.
-4. **macOS (khi có bản dựng):** mở `.dmg`, kéo **AI Switch** vào **Applications**. Lần đầu macOS chặn vì chưa ký/notarize: mở app một lần (sẽ bị chặn), vào System Settings → Privacy & Security, kéo xuống bấm **Open Anyway** rồi xác nhận (macOS 15 trở lên không còn cách chuột phải → Mở); hoặc chạy `xattr -dr com.apple.quarantine "/Applications/AI Switch.app"` trong Terminal. Claude Code trên macOS lưu token trong Keychain nên ứng dụng dùng chế độ thư mục riêng cho từng tài khoản (thêm tài khoản bằng nút Đăng nhập, không có nút Chuyển sang); chưa ai thử tay trên Mac.
-5. **Kiểm tra file tải về:** mỗi bản phát hành kèm `SHA256SUMS-windows.txt` và `SHA256SUMS-macos.txt` (mỗi hệ điều hành một file). Windows: `Get-FileHash .\AI-Switch-Setup-<phiên bản>.exe -Algorithm SHA256`; macOS/Linux: `shasum -a 256 <file>`. Hai giá trị phải trùng nhau.
-
-> Bản dựng sẵn **chưa ký số**. Chỉ tải từ trang Releases chính thức của repo này, không tải từ nguồn khác.
-
-Gỡ cài đặt, cách dùng hằng ngày và xử lý sự cố: xem [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Dòng lệnh `aisw` (cùng lõi, cùng kho profile với ứng dụng)
 
-Dùng cho máy chủ không có giao diện, script và hook. Cần Node 20 trở lên. Chạy từ mã nguồn: `node tools/ai-switch/bin/aisw.js <lệnh>` (hoặc `npm link` trong `tools/ai-switch` để có lệnh `aisw`).
+Dùng cho người thích terminal, máy chủ không có giao diện, script và hook. Là một file duy nhất, không cần Node:
+
+- **Windows:** tải [aisw-0.7.2-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/aisw-0.7.2-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
+- **macOS chip Apple:** tải [aisw-0.7.2-macos-arm64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/aisw-0.7.2-macos-arm64), rồi chạy `chmod +x aisw-0.7.2-macos-arm64 && sudo mv aisw-0.7.2-macos-arm64 /usr/local/bin/aisw`.
+- **Mac Intel, Linux:** clone repo và chạy bằng Node 20 trở lên: `node tools/ai-switch/bin/aisw.js <lệnh>`.
 
 | Lệnh | Việc |
 |---|---|
@@ -68,7 +65,7 @@ Dùng cho máy chủ không có giao diện, script và hook. Cần Node 20 tr�
 
 Tuỳ chọn chung: `-p claude|codex|gemini`, `--json` (đầu ra và lỗi dạng JSON). Mã thoát: 0 ok, 1 lỗi chung, 2 sai cú pháp, 3 không tìm thấy, 4 cần đăng nhập lại, 5 đang bị dùng/bận. Không bao giờ in token. Thông báo bằng tiếng Việt.
 
-**Tự chuyển khi hết limit:** `aisw hook install` rồi chạy Claude bằng `aisw claude <tên>`. Khi Claude báo `rate_limit`, hook ghi cờ; `aisw claude` đợi 3 giây, tắt Claude, ghi nhớ tài khoản vừa hết limit, chọn tài khoản kế tiếp (bỏ qua tài khoản cần đăng nhập lại hoặc đang trong thời gian chờ) và mở lại với `--continue`. Không còn lựa chọn thì dừng với mã 5. Ứng dụng giao diện làm phần tương đương: nút **Gắn hook** ở Cài đặt, nhãn "Hết limit" trên tài khoản và thanh gợi ý chuyển sang tài khoản kế tiếp (không tự chuyển khi không có `aisw claude` giám sát). Trên macOS (chế độ thư mục riêng) mỗi tài khoản có lịch sử trò chuyện riêng nên `--continue` sau khi chuyển không nối được cuộc trò chuyện cũ. Giới hạn: chỉ kiểm chứng với lỗi 429 giả lập, chưa với limit theo gói thật của Anthropic (chưa biết hook nhận đúng `rate_limit` hay giá trị khác); lỗi 429 tạm thời cũng có thể kích hoạt chuyển.
+**Tự chuyển khi hết limit:** `aisw hook install` rồi chạy Claude bằng `aisw claude <tên>`. Khi Claude báo `rate_limit`, hook ghi cờ; `aisw claude` đợi 3 giây, tắt Claude, ghi nhớ tài khoản vừa hết limit, chọn tài khoản kế tiếp (bỏ qua tài khoản cần đăng nhập lại hoặc còn hết limit; ưu tiên tài khoản sắp reset, rồi tài khoản còn nhiều hạn mức nhất) và mở lại với `--continue`. Không còn lựa chọn thì dừng với mã 5. Ứng dụng giao diện làm phần tương đương: nút **Gắn hook** ở Cài đặt, nhãn "Hết limit" trên tài khoản và thanh gợi ý chuyển sang tài khoản kế tiếp (không tự chuyển khi không có `aisw claude` giám sát). Trên macOS (chế độ thư mục riêng) mỗi tài khoản có lịch sử trò chuyện riêng nên `--continue` sau khi chuyển không nối được cuộc trò chuyện cũ. Giới hạn: chỉ kiểm chứng với lỗi 429 giả lập, chưa với limit theo gói thật của Anthropic (chưa biết hook nhận đúng `rate_limit` hay giá trị khác); lỗi 429 tạm thời cũng có thể kích hoạt chuyển.
 
 **Vì sao `run` được khuyên dùng hơn `use`:** `run` để chính CLI tự đăng nhập và tự làm mới token trong thư mục cấu hình riêng của tài khoản (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), nên không tranh nhau với tài khoản chính và không phụ thuộc cách CLI lưu token ở từng hệ điều hành. Token được làm mới trong thư mục đó sẽ tự chép ngược về profile (cả ứng dụng lẫn CLI). `use` hoán đổi file đăng nhập nên **chưa hỗ trợ macOS** (Claude Code lưu token trong Keychain ở đó).
 
@@ -76,21 +73,22 @@ Tuỳ chọn chung: `-p claude|codex|gemini`, `--json` (đầu ra và lỗi dạ
 
 ```
 cd tools/ai-switch
-npm install
-npm start
+npm ci
+npm start             # bản Electron, tiện sửa giao diện
+npm run tauri:build   # bản phát hành (cần Rust)
 ```
 
-Kiểm thử: `npm test` (đơn vị, dữ liệu giả và CLI giả, không đụng token thật); `npm run e2e` (đi qua từng nút trong ứng dụng thật bằng dữ liệu giả, cần bản đóng gói hoặc Electron); `npm run smoke` (tự kiểm tra bản đã đóng gói). Những gì chưa tự động hoá được: hộp chọn file của hệ điều hành thật, mở trình duyệt/terminal thật, khay hệ thống, thông báo hệ điều hành.
+Kiểm thử: `npm test` (đơn vị, CLI giả, không đụng token thật); `npm run rust:parity` (bản Rust chạy cùng bộ test); `npm run e2e:tauri` (đi qua từng nút trong ứng dụng thật bằng dữ liệu giả); `npm run smoke:tauri`. Chưa tự động hoá: bấm biểu tượng ở khay, thông báo hệ điều hành, hộp chọn file và trình duyệt thật.
 
 ## Tự dựng bộ cài (dành cho người phát hành)
 
 | Hệ điều hành | Lệnh (chạy trên chính hệ điều hành đó) | Kết quả |
 |---|---|---|
-| Windows (Tauri, khuyên dùng) | `npm run tauri:build` | `dist-tauri/AI-Switch-Setup-<phiên bản>-x64.exe` |
-| Windows (Electron, bản cũ) | `npm run dist:win` | `dist/AI-Switch-Setup-<phiên bản>.exe` |
-| macOS | `npm run dist:mac` | `dist/AI-Switch-<phiên bản>-universal.dmg` và `.zip` |
+| Windows | `npm run tauri:build` | `dist-tauri/AI-Switch-Setup-<phiên bản>-x64.exe` và `aisw-<phiên bản>-x64.exe` |
+| macOS | `npm run tauri:build` | `dist-tauri/AI-Switch-<phiên bản>-arm64.dmg` (ký tạm) và `aisw-<phiên bản>-macos-arm64` |
+| Ký và notarize macOS (chạy được cả trên Windows) | `python scripts/sign-mac.py` | `AI-Switch-<phiên bản>-arm64.zip`, xem [docs/SIGNING-MAC.md](docs/SIGNING-MAC.md) |
 
-Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [docs/RELEASE.md](docs/RELEASE.md). macOS chưa từng được dựng thử.
+Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Dùng
 
@@ -99,7 +97,7 @@ Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [
 3. **Biết tài khoản nào cần đăng nhập lại:** ứng dụng đọc **hạn đăng nhập thật** của Claude Code (không gọi mạng) và hiện "đăng nhập còn N ngày", cảnh báo khi còn ≤ 7 ngày hoặc đã hết. **Kiểm tra đăng nhập** (một tài khoản) và **Kiểm tra tất cả** gửi một prompt "hi" thật bằng token của tài khoản đó và chỉ chạy khi bạn bấm. Có thể bật thông báo nhắc trước khi hết hạn.
 4. **Mỗi dòng** có một nút chính (Chuyển sang hoặc Đăng nhập lại); các thao tác khác trong menu ⋯: nhãn và ghi chú, ghim, thư mục làm việc, đổi tên, xoá. **Xoá có thể hoàn tác trong 30 phút** (nút Hoàn tác hoặc "Khôi phục…"). Có tìm kiếm khi từ 6 tài khoản và nút sắp xếp theo tên hoặc gần đây.
 5. **Cập nhật phiên đăng nhập** lưu lại phiên mới nhất của tài khoản đang dùng (refresh token có thể đã xoay) hoặc tạo profile cho tài khoản mới.
-6. **Cài đặt** (thanh bên): giao diện sáng/tối/theo thiết bị, ngôn ngữ, báo bản mới, khay hệ thống, nhắc hết hạn, báo cáo chẩn đoán và nút báo lỗi lên GitHub.
+6. **Cài đặt** (thanh bên): giao diện sáng/tối/theo thiết bị, ngôn ngữ, báo bản mới, khay hệ thống, tự mở cùng máy tính, theo dõi mức đã dùng trực tiếp, nhắc hết hạn, báo cáo chẩn đoán và nút báo lỗi lên GitHub.
 
 ### Tab "Đồng bộ giao diện"
 
@@ -113,7 +111,11 @@ Xuất `statusline.js`, mod `status-panel` và theme ra một file JSON, mang sa
 | Codex | `~/.codex/auth.json` (hoặc `CODEX_HOME`) | `~/.codex-profiles/<tên>/` |
 | Gemini CLI | `~/.gemini/oauth_creds.json` + `google_accounts.json` | `~/.gemini-profiles/<tên>/` |
 
-Giới hạn chính: chỉ đăng nhập bằng tài khoản (chưa có khoá API); Codex cần CLI lưu đăng nhập dạng file; Claude Code trên macOS chạy ở chế độ thư mục riêng (thử nghiệm, chưa kiểm chứng trên Mac thật, xem [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md));  **chưa từng kiểm chứng với tài khoản thật**: health check "hi", đăng nhập một lần bấm và đăng nhập hộ mới chạy với CLI giả (CLI thật mới chứng minh đến bước in liên kết và lời nhắc dán mã). Khay hệ thống, thông báo hệ điều hành, macOS và Codemagic chưa được kiểm tra. Danh sách đầy đủ ở HANDOVER.
+**Giới hạn hiện tại:**
+- Chỉ dùng tài khoản đăng nhập, chưa hỗ trợ khoá API. Codex cần lưu đăng nhập dạng file.
+- Trên macOS mỗi tài khoản Claude có thư mục đăng nhập riêng (token nằm trong Keychain), nên không có nút **Chuyển sang** mà mở Claude bằng tài khoản đã chọn.
+- Đã chạy với tài khoản thật trên Windows: kiểm tra "hi", mức đã dùng, theo dõi trực tiếp. Chưa thử với tài khoản thật: tự chuyển khi hết limit và đăng nhập hộ. Trên macOS mới qua kiểm tra tự động, danh sách cần thử tay ở [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md).
+- Gemini chưa có số liệu mức đã dùng. Danh sách đầy đủ ở [docs/HANDOVER.md](docs/HANDOVER.md).
 
 ## Icon
 
@@ -122,7 +124,7 @@ Chữ X của OneX (lấy từ `onex-erp/public/Logo Xb_App Icon.svg`, bỏ ch�
 ## Bảo mật
 
 - Token **không bao giờ** sang giao diện: tiến trình chính chỉ trả email, gói và tên profile.
-- `contextIsolation`, `sandbox`, tắt `nodeIntegration`, CSP chặt, chặn điều hướng và cửa sổ mới. **Mặc định ứng dụng không dùng mạng.** Chỉ khi bạn bật "Báo bản mới" thì hỏi trang phát hành công khai của GitHub (không gửi dữ liệu của bạn); nút "Báo lỗi" mở trang tạo issue (bạn tự dán báo cáo đã che); đăng nhập và kiểm tra thật do chính CLI (`claude`) thực hiện, ứng dụng không tự gọi dịch vụ của Anthropic/OpenAI/Google.
+- Giao diện chạy trong CSP chặt, chỉ gọi được các lệnh của ứng dụng. **Mặc định ứng dụng không dùng mạng.** Chỉ khi bạn bật "Báo bản mới" thì hỏi trang phát hành công khai của GitHub (không gửi dữ liệu của bạn); nút "Báo lỗi" mở trang tạo issue (bạn tự dán báo cáo đã che); đăng nhập và kiểm tra thật do chính CLI (`claude`) thực hiện, ứng dụng không tự gọi dịch vụ của Anthropic/OpenAI/Google.
 - Tên profile chỉ gồm chữ, số, `_ . -`, không bắt đầu bằng dấu chấm (chặn `..`).
 - Đăng nhập mới dùng thư mục tạm riêng, xoá ngay sau khi lưu; thư mục dở dang quá 24 giờ được dọn.
 - **Không commit** `~/.claude-profiles`, `~/.codex-profiles`, `~/.gemini-profiles` hay file xuất giao diện.
