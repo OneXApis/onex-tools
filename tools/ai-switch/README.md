@@ -1,6 +1,6 @@
 # AI Switch
 
-Ứng dụng cho Windows và macOS (Tauri, lõi Rust, bộ cài khoảng 3 MB) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **xem mức đã dùng và giờ reset từng tài khoản**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
+Ứng dụng cho Windows, macOS và Linux (Tauri, lõi Rust) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **xem mức đã dùng và giờ reset từng tài khoản**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
 
 > Chỉ dành cho **tài khoản của chính bạn, trên máy của bạn**. Đây là công cụ độc lập của OneXApis, không phải sản phẩm của Anthropic, OpenAI hay Google. Xem [Bảo mật](#bảo-mật).
 >
@@ -12,9 +12,10 @@
 
 | Máy của bạn | Bấm để tải |
 |---|---|
-| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.2-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-Setup-0.7.2-x64.exe)** (khoảng 2,4 MB) |
-| **macOS 11 trở lên, chip Apple (M1 trở lên)** | **[AI-Switch-0.7.2-arm64.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/AI-Switch-0.7.2-arm64.zip)** (khoảng 3 MB) |
-| Mac Intel, Linux | Chưa có bản cài; dùng dòng lệnh [chạy từ mã nguồn](#dòng-lệnh-aisw-cùng-lõi-cùng-kho-profile-với-ứng-dụng) |
+| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.3-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-Setup-0.7.3-x64.exe)** (khoảng 2,4 MB) |
+| **macOS 11 trở lên** (chip Apple và Intel dùng chung) | **[AI-Switch-0.7.3-universal.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-universal.zip)** (khoảng 6 MB) |
+| **Ubuntu 22.04, Debian 12 trở lên** | **[AI-Switch-0.7.3-linux-x64.deb](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.deb)** (khoảng 5 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-arm64.deb) |
+| **Linux khác** (Fedora, Arch…) | **[AI-Switch-0.7.3-linux-x64.AppImage](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.AppImage)** (khoảng 79 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-arm64.AppImage) |
 
 **Windows:**
 1. Chạy file `.exe` vừa tải.
@@ -26,9 +27,19 @@
 2. Kéo **AI Switch** vào **Applications** rồi mở. App đã được ký và Apple duyệt (notarize). Nếu máy vẫn chặn, [báo lỗi](https://github.com/OneXApis/onex-tools/issues) kèm nguyên văn thông báo.
 3. Lần đầu bấm nút mở Claude, macOS hỏi quyền điều khiển Terminal: bấm **OK**.
 
+**Ubuntu, Debian:** mở terminal ở thư mục vừa tải rồi chạy dòng dưới. Gói này kèm sẵn lệnh `aisw`.
+```
+sudo apt install ./AI-Switch-0.7.3-linux-x64.deb
+```
+
+**Linux khác:** cho phép chạy rồi mở. Nếu báo thiếu FUSE thì cài gói `fuse2` (hoặc `libfuse2`).
+```
+chmod +x AI-Switch-0.7.3-linux-x64.AppImage && ./AI-Switch-0.7.3-linux-x64.AppImage
+```
+
 **Mở lên lần đầu:** cần cài sẵn Claude Code, Codex hoặc Gemini CLI. Bấm **Thêm tài khoản mới**, đăng nhập trên trình duyệt là tài khoản được lưu. Hướng dẫn dùng hằng ngày, gỡ cài đặt và xử lý sự cố: **[docs/GUIDE.md](docs/GUIDE.md)**.
 
-**Cập nhật:** tải bản mới và cài đè, tài khoản và cài đặt giữ nguyên. Chỉ tải từ [trang Releases](https://github.com/OneXApis/onex-tools/releases) của repo này. Muốn kiểm tra file, so SHA256 với `SHA256SUMS-windows.txt` hoặc `SHA256SUMS-macos.txt` ở cùng trang (Windows: `Get-FileHash <file>`; macOS: `shasum -a 256 <file>`).
+**Cập nhật:** tải bản mới và cài đè, tài khoản và cài đặt giữ nguyên. Chỉ tải từ [trang Releases](https://github.com/OneXApis/onex-tools/releases) của repo này. Muốn kiểm tra file, so SHA256 với file `SHA256SUMS-…txt` của hệ điều hành đó ở cùng trang (Windows: `Get-FileHash <file>`; macOS: `shasum -a 256 <file>`; Linux: `sha256sum <file>`).
 
 ## Tính năng chính
 - Lưu và chuyển nhiều tài khoản Claude Code (cả Codex, Gemini), mở công cụ dòng lệnh bằng đúng tài khoản, ở thư mục làm việc chọn trước.
@@ -42,9 +53,15 @@
 
 Dùng cho người thích terminal, máy chủ không có giao diện, script và hook. Là một file duy nhất, không cần Node:
 
-- **Windows:** tải [aisw-0.7.2-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/aisw-0.7.2-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
-- **macOS chip Apple:** tải [aisw-0.7.2-macos-arm64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.2/aisw-0.7.2-macos-arm64), rồi chạy `chmod +x aisw-0.7.2-macos-arm64 && sudo mv aisw-0.7.2-macos-arm64 /usr/local/bin/aisw`.
-- **Mac Intel, Linux:** clone repo và chạy bằng Node 20 trở lên: `node tools/ai-switch/bin/aisw.js <lệnh>`.
+- **Windows:** tải [aisw-0.7.3-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/aisw-0.7.3-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
+- **macOS (cả hai loại chip):**
+  ```
+  sudo curl -fL -o /usr/local/bin/aisw --create-dirs https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/aisw-0.7.3-macos-universal && sudo chmod +x /usr/local/bin/aisw
+  ```
+- **Linux** (đã có sẵn nếu cài bằng `.deb`; máy ARM thay `x64` bằng `arm64`):
+  ```
+  sudo curl -fL -o /usr/local/bin/aisw https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/aisw-0.7.3-linux-x64 && sudo chmod +x /usr/local/bin/aisw
+  ```
 
 | Lệnh | Việc |
 |---|---|
@@ -85,8 +102,9 @@ Kiểm thử: `npm test` (đơn vị, CLI giả, không đụng token thật); `
 | Hệ điều hành | Lệnh (chạy trên chính hệ điều hành đó) | Kết quả |
 |---|---|---|
 | Windows | `npm run tauri:build` | `dist-tauri/AI-Switch-Setup-<phiên bản>-x64.exe` và `aisw-<phiên bản>-x64.exe` |
-| macOS | `npm run tauri:build` | `dist-tauri/AI-Switch-<phiên bản>-arm64.dmg` (ký tạm) và `aisw-<phiên bản>-macos-arm64` |
-| Ký và notarize macOS (chạy được cả trên Windows) | `python scripts/sign-mac.py` | `AI-Switch-<phiên bản>-arm64.zip`, xem [docs/SIGNING-MAC.md](docs/SIGNING-MAC.md) |
+| macOS | `npm run tauri:build` | `dist-tauri/AI-Switch-<phiên bản>-universal.dmg` (ký tạm), `app-de-ky.tar.gz` và `aisw-<phiên bản>-macos-universal` |
+| Linux | `npm run tauri:build` | `.deb`, `.AppImage` và `aisw-<phiên bản>-linux-<x64\|arm64>` |
+| Ký và notarize macOS (chạy được cả trên Windows) | `python scripts/sign-mac.py` | `AI-Switch-<phiên bản>-universal.zip`, xem [docs/SIGNING-MAC.md](docs/SIGNING-MAC.md) |
 
 Quy trình phát hành đầy đủ (kiểm tra, dựng, đưa lên Releases): [docs/RELEASE.md](docs/RELEASE.md).
 
@@ -114,7 +132,8 @@ Xuất `statusline.js`, mod `status-panel` và theme ra một file JSON, mang sa
 **Giới hạn hiện tại:**
 - Chỉ dùng tài khoản đăng nhập, chưa hỗ trợ khoá API. Codex cần lưu đăng nhập dạng file.
 - Trên macOS mỗi tài khoản Claude có thư mục đăng nhập riêng (token nằm trong Keychain), nên không có nút **Chuyển sang** mà mở Claude bằng tài khoản đã chọn.
-- Đã chạy với tài khoản thật trên Windows: kiểm tra "hi", mức đã dùng, theo dõi trực tiếp. Chưa thử với tài khoản thật: tự chuyển khi hết limit và đăng nhập hộ. Trên macOS mới qua kiểm tra tự động, danh sách cần thử tay ở [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md).
+- Đã chạy với tài khoản thật trên Windows: kiểm tra "hi", mức đã dùng, theo dõi trực tiếp. Chưa thử với tài khoản thật: tự chuyển khi hết limit và đăng nhập hộ. Trên macOS và Linux mới qua kiểm tra tự động (phần Intel chạy giả lập trên máy chip Apple), danh sách cần thử tay ở [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md).
+- Linux: khay cần môi trường có hỗ trợ (GNOME cần tiện ích AppIndicator); bảng mức đã dùng mở từ menu của khay.
 - Gemini chưa có số liệu mức đã dùng. Danh sách đầy đủ ở [docs/HANDOVER.md](docs/HANDOVER.md).
 
 ## Icon

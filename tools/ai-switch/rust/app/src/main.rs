@@ -103,9 +103,14 @@ fn open_external(app: &AppHandle, st: &St, url: &str) {
 fn clip(app: &AppHandle, text: &str) -> R<()> { app.clipboard().write_text(text.to_string()).map_err(|e| fail("clipboard", e.to_string())) }
 
 fn claude_running(st: &St) -> bool {
-    if !cfg!(windows) { return false; }
+    if cfg!(target_os = "macos") { return false; }   // macOS không đổi tài khoản chính nên không cần cảnh báo
     let mut c = st.run_cache.lock().unwrap();
     if let Some(t) = c.0 { if t.elapsed() < Duration::from_secs(5) { return c.1; } }
+    if cfg!(target_os = "linux") {
+        let v = std::process::Command::new("pgrep").args(["-x", "claude"]).output().map(|o| o.status.success()).unwrap_or(false);
+        *c = (Some(Instant::now()), v);
+        return v;
+    }
     let mut cmd = std::process::Command::new("tasklist");
     cmd.args(["/FI", "IMAGENAME eq claude.exe", "/FO", "CSV", "/NH"]);
     aisw_core::exec::hide_window(&mut cmd);
@@ -220,7 +225,7 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
         }
         "live-status" => { let l = c.live_status(); Ok(json!({"installed": l.installed, "file": l.file})) }
         "live-set" => {
-            let l = if a.get(0).and_then(|v| v.as_bool()).unwrap_or(false) { c.live_install(&std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())? } else { c.live_uninstall()? };
+            let l = if a.get(0).and_then(|v| v.as_bool()).unwrap_or(false) { c.live_install(&aisw_core::exec::hook_exe(&c.env))? } else { c.live_uninstall()? };
             st.log.info("theo dõi trực tiếp", Some(&json!({"on": l.installed})));
             Ok(json!({"installed": l.installed, "file": l.file}))
         }
@@ -236,7 +241,7 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
         "auto-status" => { let h = c.hook_status(); Ok(json!({"installed": h.installed, "events": h.events, "file": h.file})) }
         "auto-hook" => {
             let h = if a.get(0).and_then(|v| v.as_bool()).unwrap_or(false) {
-                let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                let exe = aisw_core::exec::hook_exe(&c.env);
                 c.hook_install(&exe)?
             } else { c.hook_uninstall()? };
             Ok(json!({"installed": h.installed, "events": h.events, "file": h.file}))
@@ -254,7 +259,7 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
                 // Khoá khởi động của hệ điều hành trước, lưu sau: không đổi được thì báo lỗi và giữ nguyên cài đặt.
                 if let Some(Value::Bool(b)) = o.get("autostart") {
                     if *b != st.settings.lock().unwrap().autostart && env_flag("AI_SWITCH_HOME").is_none() {
-                        aisw_core::autostart::set(&st.home, *b, &std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())?;
+                        aisw_core::autostart::set(&st.home, *b, &aisw_core::exec::self_exe())?;
                     }
                 }
                 let mut s = st.settings.lock().unwrap();
@@ -489,6 +494,8 @@ fn build_menu(app: &AppHandle, st: &St) -> tauri::Result<Menu<Wry>> {
     let (t_open, t_quit, t_none) = if vi { ("Mở AI Switch", "Thoát", "(chưa lưu tài khoản)") } else { ("Open AI Switch", "Quit", "(no saved accounts)") };
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(app, "open", t_open, true, None::<&str>)?)?;
+    // Khay trên Linux không báo sự kiện bấm trái nên mở bảng mức đã dùng từ menu.
+    if cfg!(target_os = "linux") { menu.append(&MenuItem::with_id(app, "panel", if vi { "Mức đã dùng" } else { "Usage" }, true, None::<&str>)?)?; }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     for id in &st.enabled {
         let prov = st.core.provider(id).unwrap();
@@ -522,6 +529,7 @@ fn sync_tray(app: &AppHandle, st: &St) {
                 .on_menu_event(move |ah, ev| {
                     let id = ev.id.as_ref();
                     if id == "open" { show_window(ah); }
+                    else if id == "panel" { let (x, y) = ah.cursor_position().map(|p| (p.x, p.y)).unwrap_or((0.0, 0.0)); toggle_panel(ah, &st_c, x, y); }
                     else if id == "quit" { *st_c.quitting.lock().unwrap() = true; ah.exit(0); }
                     else if let Some(rest) = id.strip_prefix("use:") {
                         if let Some((p, name)) = rest.split_once(':') {
@@ -585,6 +593,8 @@ fn main() {
         for (k, _) in std::env::vars() { if k.starts_with("AI_SWITCH_") { std::env::remove_var(&k); stripped += 1; } }
     }
     let home = env_flag("AI_SWITCH_HOME").map(PathBuf::from).or_else(|| env_flag("USERPROFILE").or_else(|| env_flag("HOME")).map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("."));
+    // Mở từ Finder hay menu ứng dụng: bổ sung PATH để thấy claude, codex, gemini (và node của chúng).
+    if !cfg!(windows) { std::env::set_var("PATH", aisw_core::exec::full_path(&std::env::var("PATH").unwrap_or_default(), &home)); }
     let user_data = user_data_dir(&home);
     let core = Core::from_process(home.clone());
     // Status line của Claude Code ("<ứng dụng> statusline --tee|--line"): không mở cửa sổ.

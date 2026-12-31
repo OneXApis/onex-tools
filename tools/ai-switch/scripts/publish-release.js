@@ -27,7 +27,8 @@ function buildNotes({ version, changelog }) {
     '',
     '## Cài đặt',
     '- **Windows:** tải `AI-Switch-Setup-*.exe`, chạy. Nếu hiện "Windows đã bảo vệ PC của bạn": **Thông tin thêm → Vẫn chạy**.',
-    '- **macOS (chip Apple):** tải file `arm64.zip`, mở ra, kéo **AI Switch** vào Applications rồi mở. Bản `.zip` đã ký và notarize; bản `.dmg` cũ thì chưa.',
+    '- **macOS (chip Apple và Intel):** tải file `universal.zip`, mở ra, kéo **AI Switch** vào Applications rồi mở. Bản `.zip` đã ký và notarize; bản `.dmg` cũ thì chưa.',
+    '- **Linux:** Ubuntu/Debian tải `.deb` rồi `sudo apt install ./<file>.deb`; bản khác tải `.AppImage`, `chmod +x` rồi mở.',
     '- Hướng dẫn dùng: `tools/ai-switch/docs/GUIDE.md`.',
     '',
     '> Bản dựng sẵn **chưa ký số**. Chỉ tải từ trang này. SHA256 của từng file nằm ở `SHA256SUMS-windows.txt` / `SHA256SUMS-macos.txt` (mỗi hệ điều hành một file, không ghi đè nhau).',
@@ -57,7 +58,7 @@ async function publish({ repo, tag, token, files, notes, prerelease = true, fetc
 }
 
 function collectFiles(dir) {
-  const want = /^(AI-Switch-.*\.(exe|dmg|zip|AppImage)|aisw-\d+\.\d+\.\d+-(x64\.exe|macos-arm64|macos-x64|linux-x64))$/;
+  const want = /^(AI-Switch-.*\.(exe|dmg|zip|AppImage|deb)|aisw-\d+\.\d+\.\d+-(x64\.exe|macos-(universal|arm64|x64)|linux-(x64|arm64)))$/;
   return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => want.test(f)).map(name => {
     const data = fs.readFileSync(path.join(dir, name));
     return { name, data, sha256: crypto.createHash('sha256').update(data).digest('hex') };

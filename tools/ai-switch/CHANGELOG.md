@@ -4,6 +4,15 @@
 
 ## Chưa phát hành
 
+## 0.7.3 - 2026-12-31
+
+### Thêm
+- **Linux** (x64 và ARM64): bản cài `.deb` và `.AppImage`, lệnh `aisw` một file chạy trên mọi bản phân phối. Tự tìm terminal có sẵn, tự mở cùng máy, bảng mức đã dùng mở từ menu của khay.
+- **Mac Intel:** bản macOS giờ là một file dùng chung cho cả chip Apple và Intel.
+
+### Sửa
+- **macOS báo chưa cài Claude dù đã cài:** ứng dụng mở từ Finder chỉ nhận PATH tối thiểu. Nay tự tìm thêm ở các nơi thường cài (`~/.local/bin`, Homebrew, npm, nvm, fnm, volta, bun, pnpm).
+
 ## 0.7.2 - 2026-12-31
 
 ### Thay đổi
