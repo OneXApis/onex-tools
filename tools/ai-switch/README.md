@@ -12,10 +12,10 @@
 
 | Máy của bạn | Bấm để tải |
 |---|---|
-| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.3-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-Setup-0.7.3-x64.exe)** (khoảng 2,4 MB) |
-| **macOS 11 trở lên** (chip Apple và Intel dùng chung) | **[AI-Switch-0.7.3-universal.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-universal.zip)** (khoảng 6 MB) |
-| **Ubuntu 22.04, Debian 12 trở lên** | **[AI-Switch-0.7.3-linux-x64.deb](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.deb)** (khoảng 5 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-arm64.deb) |
-| **Linux khác** (Fedora, Arch…) | **[AI-Switch-0.7.3-linux-x64.AppImage](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.AppImage)** (khoảng 79 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-arm64.AppImage) |
+| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.4-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-Setup-0.7.4-x64.exe)** (khoảng 2,4 MB) |
+| **macOS 11 trở lên** (chip Apple và Intel dùng chung) | **[AI-Switch-0.7.4-universal.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-universal.zip)** (khoảng 6 MB) |
+| **Ubuntu 22.04, Debian 12 trở lên** | **[AI-Switch-0.7.4-linux-x64.deb](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-x64.deb)** (khoảng 5 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-arm64.deb) |
+| **Linux khác** (Fedora, Arch…) | **[AI-Switch-0.7.4-linux-x64.AppImage](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-x64.AppImage)** (khoảng 79 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-arm64.AppImage) |
 
 **Windows:**
 1. Chạy file `.exe` vừa tải.
@@ -29,12 +29,12 @@
 
 **Ubuntu, Debian:** mở terminal ở thư mục vừa tải rồi chạy dòng dưới. Gói này kèm sẵn lệnh `aisw`.
 ```
-sudo apt install ./AI-Switch-0.7.3-linux-x64.deb
+sudo apt install ./AI-Switch-0.7.4-linux-x64.deb
 ```
 
 **Linux khác:** cho phép chạy rồi mở. Nếu báo thiếu FUSE thì cài gói `fuse2` (hoặc `libfuse2`).
 ```
-chmod +x AI-Switch-0.7.3-linux-x64.AppImage && ./AI-Switch-0.7.3-linux-x64.AppImage
+chmod +x AI-Switch-0.7.4-linux-x64.AppImage && ./AI-Switch-0.7.4-linux-x64.AppImage
 ```
 
 **Mở lên lần đầu:** cần cài sẵn Claude Code, Codex hoặc Gemini CLI. Bấm **Thêm tài khoản mới**, đăng nhập trên trình duyệt là tài khoản được lưu. Hướng dẫn dùng hằng ngày, gỡ cài đặt và xử lý sự cố: **[docs/GUIDE.md](docs/GUIDE.md)**.
@@ -53,14 +53,14 @@ chmod +x AI-Switch-0.7.3-linux-x64.AppImage && ./AI-Switch-0.7.3-linux-x64.AppIm
 
 Dùng cho người thích terminal, máy chủ không có giao diện, script và hook. Là một file duy nhất, không cần Node:
 
-- **Windows:** tải [aisw-0.7.3-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/aisw-0.7.3-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
+- **Windows:** tải [aisw-0.7.4-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/aisw-0.7.4-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
 - **macOS (cả hai loại chip):**
   ```
-  sudo curl -fL -o /usr/local/bin/aisw --create-dirs https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/aisw-0.7.3-macos-universal && sudo chmod +x /usr/local/bin/aisw
+  sudo curl -fL -o /usr/local/bin/aisw --create-dirs https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/aisw-0.7.4-macos-universal && sudo chmod +x /usr/local/bin/aisw
   ```
 - **Linux** (đã có sẵn nếu cài bằng `.deb`; máy ARM thay `x64` bằng `arm64`):
   ```
-  sudo curl -fL -o /usr/local/bin/aisw https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/aisw-0.7.3-linux-x64 && sudo chmod +x /usr/local/bin/aisw
+  sudo curl -fL -o /usr/local/bin/aisw https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/aisw-0.7.4-linux-x64 && sudo chmod +x /usr/local/bin/aisw
   ```
 
 | Lệnh | Việc |

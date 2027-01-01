@@ -29,9 +29,18 @@ fn forecast(key: &str, hist: &[(i64, f64)], pct: f64, resets_at: i64, at: i64, n
 pub struct Usage { pub at: i64, pub source: String, pub windows: Vec<UsageWindow> }
 impl Usage {
     pub fn json(&self) -> Value { json!({"at": self.at, "source": self.source, "windows": self.windows.iter().map(|w| w.json()).collect::<Vec<_>>()}) }
-    pub fn max_pct(&self) -> f64 { self.windows.iter().map(|w| w.pct).fold(0.0, f64::max) }
+    /// Mức cao nhất trong các khung tính cho cả tài khoản; None nếu không có khung nào như vậy.
+    pub fn max_pct(&self) -> Option<f64> { self.windows.iter().filter(|w| w.whole()).map(|w| w.pct).reduce(f64::max) }
+    /// Suy giờ reset khi chỉ biết "đang hết limit". Khung đã đầy 100%: chờ khung reset muộn nhất.
+    /// Mới gần đầy (>= 95%) thì chưa chắc khung nào chặn: lấy khung reset sớm nhất để không khoá nhầm nhiều ngày.
+    pub(super) fn limit_until(&self) -> Option<i64> {
+        let near: Vec<&UsageWindow> = self.windows.iter().filter(|w| w.whole() && !w.reset && w.pct >= 95.0).collect();
+        near.iter().filter(|w| w.pct >= 100.0).map(|w| w.resets_at).max().or_else(|| near.iter().map(|w| w.resets_at).min())
+    }
 }
 impl UsageWindow {
+    /// Khung tính cho cả tài khoản. Khung riêng một model (seven_day_opus…) đầy thì model khác vẫn dùng được nên không khoá tài khoản.
+    pub fn whole(&self) -> bool { self.key == "five_hour" || self.key == "seven_day" || self.key.starts_with("min_") }
     pub fn json(&self) -> Value { json!({"key": self.key, "pct": num(self.pct), "resetsAt": self.resets_at, "at": self.at, "reset": self.reset, "forecast": self.forecast.as_ref().map(|f| json!({"hitAt": f.hit_at}))}) }
     fn stored(&self) -> Value { json!({"key": self.key, "pct": num(self.pct), "resetsAt": self.resets_at, "at": self.at, "hist": self.hist.iter().map(|(t, p)| json!([t, num(*p)])).collect::<Vec<_>>()}) }
 }
@@ -131,6 +140,7 @@ impl Core {
         for w in windows.iter_mut() {
             if w.resets_at <= t { w.pct = 0.0; w.reset = true; } else { w.forecast = forecast(&w.key, &w.hist, w.pct, w.resets_at, w.at, t); }
         }
+        if windows.iter().any(|w| w.whole() && w.pct >= 100.0) { for w in windows.iter_mut() { w.forecast = None; } }   // đang hết limit: dự báo của khung khác không còn ý nghĩa
         let at = windows.iter().map(|w| w.at).max()?;
         Some(Usage { at, source, windows })
     }
@@ -155,9 +165,7 @@ impl Core {
         if !changed { return Ok(false); }
         m.sort_by(|a, b| a.key.cmp(&b.key));
         write_atomic(&self.usage_file(p, name)?, json!({"source": source, "windows": m.iter().map(|w| w.stored()).collect::<Vec<_>>()}).to_string().as_bytes())?;
-        if let Some(t) = windows.iter().filter(|w| w.pct >= 100.0 && w.resets_at > now()).map(|w| w.resets_at).max() {
-            if self.limited_age(p, name).is_none() { self.mark_limited_until(p, name, Some(t))?; }
-        }
+        if let Some(t) = windows.iter().filter(|w| w.whole() && w.pct >= 100.0 && w.resets_at > now()).map(|w| w.resets_at).max() { self.extend_limit(p, name, t)?; }
         Ok(true)
     }
 
@@ -240,13 +248,28 @@ impl Core {
         write_atomic(&file, serde_json::to_string_pretty(&st)?.as_bytes())?;
         Ok(self.live_status())
     }
-    /// Thư mục cấu hình riêng có settings.json riêng: giữ dòng status line theo bản chính khi một trong hai bên là của ứng dụng.
+    /// Thư mục cấu hình riêng có settings.json riêng: giữ status line (khi một trong hai bên là của ứng dụng) và hook của ứng dụng theo bản chính.
+    /// Hook và cài đặt khác của người dùng giữ nguyên.
     pub(super) fn mirror_live(&self, dir: &Path) {
         let file = dir.join("settings.json");
         let main = read_json(&self.claude_dir.join("settings.json")).unwrap_or(json!({}));
-        let mut own = read_json(&file).unwrap_or(json!({}));
-        if !own.is_object() || (live_kind(&main).is_none() && live_kind(&own).is_none()) || main.get("statusLine") == own.get("statusLine") { return; }
-        match main.get("statusLine") { Some(s) => own["statusLine"] = s.clone(), None => { if let Some(o) = own.as_object_mut() { o.shift_remove("statusLine"); } } }
+        let mut own = if exists(&file) { match read_json(&file) { Ok(v) => v, Err(_) => return } } else { json!({}) };   // file hỏng: để nguyên, không ghi đè
+        if !own.is_object() { return; }
+        let before = own.clone();
+        if live_kind(&main).is_some() || live_kind(&own).is_some() {
+            match main.get("statusLine") { Some(s) => own["statusLine"] = s.clone(), None => { if let Some(o) = own.as_object_mut() { o.shift_remove("statusLine"); } } }
+        }
+        let want = our_hooks(&main);
+        if want != our_hooks(&own) {
+            strip_hooks(&mut own);
+            if !want.is_empty() && !own.get("hooks").map(|h| h.is_object()).unwrap_or(false) { own["hooks"] = json!({}); }
+            for (ev, h) in want {
+                let mut arr = own["hooks"].get(ev).and_then(|a| a.as_array()).cloned().unwrap_or_default();
+                arr.push(json!({"hooks": [h]}));
+                own["hooks"][ev] = Value::Array(arr);
+            }
+        }
+        if own == before { return; }
         if let Ok(t) = serde_json::to_string_pretty(&own) { let _ = write_atomic(&file, t.as_bytes()); }
     }
     fn live_account(&self) -> Option<String> {
@@ -271,6 +294,30 @@ impl Core {
         let u = self.read_usage("claude", &name);
         Some((name, u))
     }
+    /// Claude Code gọi hook (dùng chung cho aisw và ứng dụng): không bao giờ lỗi.
+    /// sync: lưu token; phiên mở lại (--continue, --resume) chạy bằng tài khoản hiện tại nên bỏ ghim cũ.
+    /// flag: lượt chạy lỗi vì hết limit. Có giám sát (aisw claude đặt AISW_FLAG) thì ghi cờ để nó tự chuyển, không thì đánh dấu tài khoản của phiên đó.
+    pub fn hook_event(&self, mode: &str) {
+        use std::io::IsTerminal;
+        let mut raw = String::new();
+        if !std::io::stdin().is_terminal() { let _ = std::io::stdin().read_to_string(&mut raw); }
+        let e = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')).unwrap_or(Value::Null);
+        let s = |k: &str| e.get(k).and_then(|x| x.as_str()).unwrap_or("");
+        if mode == "sync" {
+            let _ = self.sync("claude");
+            if s("hook_event_name") == "SessionStart" && s("source") == "resume" {
+                let file = self.providers[0].store.join(".live.json");
+                if let Some(mut m) = read_json(&file).ok().and_then(|v| v.as_object().cloned()) {
+                    if m.shift_remove(s("session_id")).is_some() { let _ = write_atomic(&file, Value::Object(m).to_string().as_bytes()); }
+                }
+            }
+        } else if s("error") == "rate_limit" {
+            match std::env::var("AISW_FLAG").ok().filter(|f| !f.is_empty()) {
+                Some(f) => { let _ = fs::write(f, format!("rate_limit {}\n", now())); }
+                None => { if let Some(a) = self.live_account() { let _ = self.mark_limited("claude", &a); } }
+            }
+        }
+    }
     /// Xử lý một lần Claude Code gọi status line (dùng chung cho aisw và ứng dụng): không bao giờ lỗi.
     pub fn statusline(&self, tee: bool, line: bool) {
         use std::io::Write;
@@ -289,17 +336,21 @@ pub fn win_name(k: &str) -> String {
 }
 pub fn usage_short(u: &Usage) -> String { u.windows.iter().map(|w| format!("{} {}%", win_name(&w.key), num(w.pct))).collect::<Vec<_>>().join(", ") }
 
-/// Giờ reset của khung tuần còn hiệu lực (0 nếu không có).
-fn week_reset(u: Option<&Usage>) -> i64 { u.and_then(|u| u.windows.iter().find(|w| w.key == "seven_day" && !w.reset)).map(|w| w.resets_at).unwrap_or(0) }
-pub(super) fn used_of(x: &Entry) -> f64 { x.usage.as_ref().map(|u| u.max_pct()).unwrap_or(50.0) }
-/// "Nên dùng trước": limit tuần sắp reset (trong 24 giờ) mà còn trên 10%, không dùng thì mất.
-pub(super) fn mark_use_first(rows: &mut [Entry]) {
+fn window<'a>(x: &'a Entry, key: &str) -> Option<&'a UsageWindow> { x.usage.as_ref()?.windows.iter().find(|w| w.key == key && !w.reset) }
+pub(super) fn used_of(x: &Entry) -> f64 { x.usage.as_ref().and_then(|u| u.max_pct()).unwrap_or(50.0) }
+/// Đang dùng (in_use): tài khoản chính của máy; ở chế độ thư mục riêng (macOS) là tài khoản có phiên vừa báo số trực tiếp trong 1 giờ.
+/// "Nên dùng trước" (use_first): limit tuần sắp reset (trong 24 giờ) mà còn trên 10%, không dùng thì mất.
+/// Chỉ tin số liệu trong 24 giờ, và khung 5 giờ phải còn chỗ.
+pub(super) fn mark_use_first(rows: &mut [Entry], managed: bool) {
+    let t = now();
     for x in rows.iter_mut() {
-        let r = week_reset(x.usage.as_ref());
-        x.use_first = !x.active && x.limited.is_none() && x.health.state != "relogin" && r > now() && r - now() <= 86400 && used_of(x) < 90.0;
+        x.in_use = x.active || (managed && x.usage.as_ref().map(|u| u.source == "live" && t - u.at < 3600).unwrap_or(false));
+        x.use_first = !x.in_use && x.limited.is_none() && x.health.state != "relogin"
+            && window(x, "seven_day").map(|w| w.resets_at - t <= 86400 && t - w.at <= 86400 && w.pct < 90.0).unwrap_or(false)
+            && !window(x, "five_hour").map(|w| w.pct >= 80.0).unwrap_or(false);
     }
 }
-pub(super) fn first_hour(x: &Entry) -> i64 { if x.use_first { week_reset(x.usage.as_ref()).div_euclid(3600) } else { i64::MAX } }
+pub(super) fn first_hour(x: &Entry) -> i64 { if x.use_first { window(x, "seven_day").map(|w| w.resets_at.div_euclid(3600)).unwrap_or(i64::MAX) } else { i64::MAX } }
 
 #[cfg(test)]
 mod tests {

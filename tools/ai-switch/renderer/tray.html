@@ -12,10 +12,11 @@
 <body class="tray">
 <main id="tp" class="tp">
   <header class="tphead"><h1 data-i18n="tray.title"></h1><span id="tpLive" class="chip"></span></header>
+  <div id="tpAdvice" class="tplive" role="status" hidden></div>
   <div id="tpList" class="tplist"></div>
   <p id="tpMsg" class="help" role="status" aria-live="polite"></p>
   <div id="tpLiveRow" class="tplive" hidden><span data-i18n="tray.live.hint"></span><button type="button" id="tpLiveBtn" class="btn"><span data-i18n="set.live.on"></span></button></div>
-  <footer class="tpfoot"><button type="button" id="tpRefresh" class="btn"></button><button type="button" id="tpOpen" class="btn pri"></button></footer>
+  <footer class="tpfoot"><p id="tpCost" class="help"></p><button type="button" id="tpRefresh" class="btn"></button><button type="button" id="tpOpen" class="btn pri"></button></footer>
 </main>
 <script src="i18n.js"></script>
 <script src="icons.js"></script>

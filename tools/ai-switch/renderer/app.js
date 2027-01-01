@@ -241,8 +241,7 @@ async function refresh() {
 }
 
 // Cập nhật trực tiếp: 5 giây một lần đọc lại số liệu trên máy. Chỉ thay thanh usage; tài khoản đang dùng hoặc nhãn hết limit đổi thì vẽ lại danh sách (trừ khi đang mở menu, hộp thoại hay sửa tên).
-const usedOf = x => x.usage && x.usage.windows.length ? Math.max(...x.usage.windows.map(w => w.pct)) : 50;   // giống nextAccount của lõi
-const liveSig = l => l.map(x => [x.name, !!x.active, x.limited != null, !!x.useFirst].join('|')).sort().join(',');
+const liveSig = l => l.map(x => [x.name, !!x.active, !!x.inUse, x.limited != null, !!x.useFirst].join('|')).sort().join(',');
 async function tick() {
   const p = cur; if (document.hidden || !lastOverview || !p || p === 'ui') return;
   const r = await window.api.quick(); if (!r.ok || cur !== p || !lastOverview) return;
@@ -288,9 +287,9 @@ function renderOverview() {
     if (dupCount) chips.append(el('span', { class: 'chip' }, t('dups.chip', { n: dupCount })));
     bn.append(el('div', { class: 'banner', role: 'status' }, chips, dupCount ? btn('trash', t('dups.btn'), 'ghost', { onclick: e => doDedupe(e.currentTarget) }) : ''));
   }
-  const act = d.profiles.find(x => x.active && x.limited != null);
-  if (act) {
-    const nx = d.profiles.filter(x => !x.active && x.limited == null && !(x.health && x.health.state === 'relogin')).sort((a, b) => (b.pinned - a.pinned) || (!!b.useFirst - !!a.useFirst) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name))[0];
+  const adv = window.limitAdvice(d.profiles);
+  if (adv) {
+    const { act, next: nx } = adv;
     bn.append(el('div', { class: 'banner', role: 'status' }, window.icon('warning', 18), el('span', { class: 'txt' }, nx ? t('limit.banner', { name: act.name, next: nx.name }) : t('limit.banner.none', { name: act.name })),
       nx ? (prov.managed ? btn('play', t('limit.open', { next: nx.name }), '', { onclick: e => doLaunch(nx.name, true, e.currentTarget) }) : btn('switch', t('limit.switch', { next: nx.name }), '', { onclick: e => doUse(nx.name, e.currentTarget) })) : ''));
   }
@@ -577,6 +576,10 @@ async function checkForUpdate() {
   const st = await window.api.settingsGet(); if (st.ok) settings = st.data;
   window.api.settingsSet({ lang: window.I18N.lang });
   window.api.onRefresh(() => { if (cur && cur !== 'ui') refresh(); });
+  window.api.onRelogin(async (p, name) => {   // bấm Đăng nhập lại ở khay: tới đúng tài khoản rồi bắt đầu luôn
+    if (document.querySelector('dialog[open]') || loginState || !providers.some(x => x.id === p)) return;
+    await select(p); const pr = lastOverview && lastOverview.profiles.find(x => x.name === name); if (pr) startLogin(null, pr);
+  });
   const p = await run(window.api.providers()); if (!p) return;
   providers = p; await select(providers[0].id);
   checkForUpdate();

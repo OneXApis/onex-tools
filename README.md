@@ -4,7 +4,7 @@ Các công cụ nhỏ của team OneX, mở cho mọi người dùng (giấy ph�
 
 | Tool | Mô tả |
 |------|-------|
-| [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop cho Windows, macOS và Linux: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, xem mức đã dùng và giờ reset, báo tài khoản cần đăng nhập lại. **Tải: [Windows](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-Setup-0.7.3-x64.exe) · [macOS](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-universal.zip) · [Ubuntu/Debian](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.deb) · [Linux khác](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.3/AI-Switch-0.7.3-linux-x64.AppImage)** |
+| [ai-switch](tools/ai-switch/README.md) | Ứng dụng desktop cho Windows, macOS và Linux: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI, xem mức đã dùng và giờ reset, báo tài khoản cần đăng nhập lại. **Tải: [Windows](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-Setup-0.7.4-x64.exe) · [macOS](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-universal.zip) · [Ubuntu/Debian](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-x64.deb) · [Linux khác](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-x64.AppImage)** |
 
 Quy ước: tool không chứa secret, không đụng vào repo sản phẩm, có README riêng. Tool mới theo [chuẩn xây dựng tool](docs/TOOL-STANDARD.md) (kiến trúc lõi + CLI + GUI, kiểm thử, phát hành, đa nền tảng).
 
