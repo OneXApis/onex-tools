@@ -4,6 +4,47 @@ Dành cho người dùng cuối. Ứng dụng giúp bạn **lưu nhiều tài kh
 
 > Chỉ dùng cho **tài khoản của chính bạn, trên máy của bạn**. Không dùng để dùng chung tài khoản của người khác.
 
+## Auto Switch cho Codex và Gemini
+
+Mở tab Codex, bấm **Auto Switch**, chọn ít nhất một tài khoản dự phòng rồi bấm **Bật theo dõi**. Khi tài khoản đang dùng hết hạn mức, AI Switch đổi tài khoản mặc định trên máy sang tài khoản nên dùng tiếp theo và báo cho bạn.
+
+**Chọn tài khoản nào:** tài khoản đã ghim trước, rồi tài khoản có limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Danh sách chính và khay cũng theo thứ tự này. Trước khi chuyển, AI Switch hỏi lại Codex để chắc tài khoản đó còn hạn mức.
+
+**Workspace:** mỗi dòng ghi rõ email và workspace (6 ký tự cuối của mã). Nếu chọn tài khoản thuộc nhiều workspace, bạn phải xác nhận được phép dùng chung nội dung dự án và hội thoại giữa chúng.
+
+**Tuỳ chọn:**
+- **Chuyển khi còn 5% hoặc ít hơn:** chuyển sớm sang tài khoản còn trên 5%. Tài khoản cũ không bị ghi là hết hạn mức. Chưa có tài khoản nào như vậy thì dùng tiếp tài khoản hiện tại.
+- **Quay lại tài khoản ban đầu sau khi hạn mức được cấp lại.**
+- **Tiếp tục theo dõi khi mở lại ứng dụng.**
+
+**Khi có trục trặc, Auto Switch vẫn bật:**
+- Mất mạng hoặc Codex chưa trả lời: tự thử lại, giãn dần tới 15 phút một lần.
+- Chưa có tài khoản dự phòng còn hạn mức: kiểm tra lại mỗi 5 phút.
+- Bạn tự đổi sang tài khoản khác trong nhóm: theo tài khoản mới và coi đó là tài khoản ban đầu.
+- Bạn đổi sang tài khoản ngoài nhóm: tạm nghỉ, quay lại nhóm thì chạy tiếp.
+
+Auto Switch chỉ tắt khi bạn bấm **Tắt theo dõi**, thoát hẳn ứng dụng, công ty tắt bằng chính sách, hoặc lúc mở lại mà nhóm đã lưu không còn đủ hai tài khoản.
+
+**Codex đang mở:** Codex Desktop có thể cần mở lại hoặc đăng nhập lại sau khi chuyển. Nếu Codex đang mở dùng email khác, tab Codex hiện một dòng cảnh báo; lệnh `aisw desktop-status --json` cũng cho biết điều này. Codex chỉ cho biết email, nên nếu email đó có nhiều workspace thì bạn cần tự xem workspace trong Codex.
+
+**Nhịp cập nhật:** mỗi lần hỏi hạn mức, ứng dụng chạy một tiến trình Codex ngắn, không gửi prompt. Auto Switch hỏi 5 phút một lần, và mỗi phút khi đã dùng từ 80%. Khi tab Codex đang hiện, tài khoản đang dùng được hỏi 5 phút một lần, tài khoản khác 15 phút một lần. Bấm **Cập nhật hạn mức** để lấy ngay.
+
+**Gemini không có theo dõi nền.** Muốn đọc hạn mức Gemini phải gọi thẳng dịch vụ của Google bằng đăng nhập của Gemini CLI, và [điều khoản của Google](POLICY.md) cấm việc đó. Với Gemini, dùng phiên CLI dưới đây.
+
+**Phiên CLI có nối hội thoại (Codex và Gemini):** chạy trong thư mục dự án, với `chinh` và `phu` là tên profile đã lưu:
+
+```sh
+aisw auto -p codex chinh phu
+aisw auto -p gemini chinh phu
+```
+
+- Nhập mỗi lượt một dòng, `/exit` để thoát. Thêm `-- UUID` ở cuối để nối phiên cũ, thêm `--cross-workspace` nếu các tài khoản thuộc nhiều workspace và bạn được phép dùng chung.
+- Chỉ chuyển khi chính CLI báo hết hạn mức; lỗi 429 chung thì không. Lượt lỗi không được gửi lại, vì có thể đã làm xong một phần: hãy kiểm tra trước khi nhập tiếp.
+- Với Codex, tắt theo dõi nền trước khi mở phiên CLI.
+- `aisw auto-preview -p codex chinh phu` cho biết sẽ chuyển sang tài khoản nào mà không chuyển thật.
+
+Lịch sử 50 lần tự chuyển gần nhất nằm trong hộp thoại Auto Switch, lưu trên máy ở `~/.ai-switch`.
+
 ## Cài đặt
 
 Link tải nằm ở đầu [README](../README.md#tải-và-cài).
@@ -46,7 +87,7 @@ Link tải nằm ở đầu [README](../README.md#tải-và-cài).
 Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn mức*; *máy chủ từ chối, cần đăng nhập lại*; *chưa kiểm tra được* (lỗi mạng, quá giờ: **không có nghĩa là hỏng**).
 
 ## Xem mức đã dùng
-- **Trong danh sách:** mỗi tài khoản có thanh % đã dùng và giờ reset. Bấm **Kiểm tra** (hoặc **Kiểm tra tất cả**) để lấy số mới của Claude, tốn một prompt "hi" rất ngắn mỗi tài khoản. Codex tự có số sau mỗi lần dùng.
+- **Trong danh sách:** mỗi tài khoản có thanh % đã dùng và giờ reset. Bấm **Kiểm tra** (hoặc **Kiểm tra tất cả**) để lấy số mới của Claude, tốn một prompt "hi" rất ngắn mỗi tài khoản. Với Codex (từ 0.8.1), số liệu tự cập nhật khi tab đang hiện (xem [nhịp cập nhật](#auto-switch-cho-codex-và-gemini)); bấm **Cập nhật hạn mức** hoặc dùng menu ⋯ để lấy ngay. Việc này không gửi prompt và không đổi tài khoản chính. Nếu hỏi lỗi, ứng dụng giữ số cũ và hiện cảnh báo.
 - **Ở khay hệ thống:** bật khay trong Cài đặt, bấm trái vào biểu tượng để mở bảng thao tác nhanh: mức đã dùng của mọi tài khoản, nút **Chuyển sang**, nút **Cập nhật** (gửi một tin nhắn "hi" tới mỗi tài khoản Claude). Khi tài khoản đang dùng hết limit, bảng có nút chuyển sang tài khoản nên dùng. Bấm phải để mở menu như trước. Rê chuột vào biểu tượng để xem nhanh tài khoản đang dùng.
 - **Theo dõi trực tiếp:** **Cài đặt → Theo dõi mức đã dùng trực tiếp → Bật** (hoặc nút Bật trong bảng ở khay). Số của tài khoản đang chạy tự cập nhật sau mỗi lượt trả lời mà không tốn prompt. Status line của bạn vẫn như cũ; tắt đi thì trả lại nguyên vẹn. Phiên Claude Code đang mở cần mở lại.
 - **Dự báo:** với tài khoản đang chạy, app ước lượng "nhịp này thì hết khoảng 23:00 hôm nay" sau khoảng 30 phút có số liệu. Đây là ước lượng theo nhịp gần đây: chạy nhiều phiên hơn thì hết sớm hơn.

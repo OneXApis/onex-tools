@@ -1,5 +1,20 @@
 # Nhật ký thay đổi
 
+## 0.8.1 - 2027-01-02
+
+### Mới
+- **Auto Switch cho Codex:** tự chuyển sang tài khoản dự phòng bạn chọn khi hết hạn mức. Có thể chuyển sớm khi còn 5%, quay lại tài khoản ban đầu sau khi reset và tiếp tục khi mở lại ứng dụng. Mất mạng hay chưa có dự phòng thì vẫn bật và tự thử lại. Khác workspace thì phải xác nhận được phép dùng chung nội dung.
+- **Phiên CLI tự đổi tài khoản** cho Codex và Gemini: `aisw auto`, thử trước bằng `aisw auto-preview`. Gemini không có theo dõi nền vì điều khoản của Google.
+- **Hạn mức Codex** 5 giờ và 7 ngày đọc qua Codex App Server, kể cả tài khoản chưa mở phiên. `aisw desktop-status` cho biết Codex đang mở dùng email nào.
+- Bản Windows và macOS mang theo `aisw`, nên mở phiên CLI từ Auto Switch không cần cài thêm gì. Bản AppImage vẫn cần cài `aisw` riêng.
+
+### Sửa
+- Một thứ tự gợi ý duy nhất cho danh sách chính, khay và Auto Switch.
+- Mở được terminal khi ứng dụng nằm trong thư mục có dấu cách (như thư mục cài mặc định).
+- Claude: hết limit riêng một model không khoá cả tài khoản khi kiểm tra; bỏ qua báo hết limit từ phiên đang gắn với tài khoản khác.
+- Codex: không còn báo trùng khi nhiều thành viên cùng Team hoặc cùng email khác workspace. Claude phân biệt thêm theo tổ chức.
+- macOS: tài khoản lưu từ bản cũ đăng nhập lại không còn bị báo nhầm là "tài khoản khác".
+
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
 ## Chưa phát hành

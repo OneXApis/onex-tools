@@ -36,6 +36,8 @@ function toastAction(msg, label, fn) {
 }
 const errText = r => { const k = 'err.' + r.code; const s = r.code && t(k, r.params); return s && s !== k ? s : r.error; };
 // Chạy một thao tác: khoá nút đang bấm, báo lỗi theo ngôn ngữ đang chọn, trả dữ liệu.
+// Lỗi từ lõi Rust của tính năng mới có dạng "tiếng Việt / English": lấy đúng ngôn ngữ đang dùng.
+const oneLang = s => { const i = String(s).indexOf(' / '); return i < 0 ? String(s) : window.I18N.lang === 'en' ? s.slice(i + 3) : s.slice(0, i); };
 async function run(promise, okMsg, b) {
   if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
   try {
@@ -200,11 +202,14 @@ function renderRail() {
   providers.forEach(p => nav.append(railBtn(p.id, PROV_ICON[p.id], SHORT[p.id] || p.label)));
   const s = syncTab; s.textContent = ''; s.append(window.icon('palette', 22), el('span', {}, t('rail.sync')));
   s.id = 'tab-ui'; s.setAttribute('aria-selected', String(cur === 'ui')); s.setAttribute('aria-label', t('tabs.sync')); s.onclick = () => select('ui');
-  const g = $('btnSettings'); g.textContent = ''; g.append(window.icon('gear', 22), el('span', {}, t('rail.settings'))); g.setAttribute('aria-label', t('rail.settings'));
+  for(const target of document.querySelectorAll('.railbtn[aria-label]'))target.title=target.getAttribute('aria-label');
+  const g = $('btnSettings'); g.title=t('rail.settings');g.textContent = ''; g.append(window.icon('gear', 22), el('span', {}, t('rail.settings'))); g.setAttribute('aria-label', t('rail.settings'));
 }
 
 function fillStatic() {
   const prov = providers.find(x => x.id === cur);
+  $('listTools').hidden=true;
+  document.querySelector('.help.foot').hidden=!prov?.check || policy.disableHealthCheck;
   const h = $('hint'); h.hidden = !(prov && cur === 'gemini'); h.textContent = cur === 'gemini' ? t('hint.gemini') : '';
   $('empty1').textContent = prov ? t('empty.1', { name: prov.label }) : '';
   const pt = $('pageTitle'); pt.textContent = ''; if (prov && PROV_ICON[prov.id]) pt.append(window.icon(PROV_ICON[prov.id], 26)); pt.append(cur === 'ui' ? t('tabs.sync') : prov ? prov.label : '');
@@ -230,6 +235,63 @@ async function updateCompat(p) {
   if (show) cp.append(window.icon('warning', 16), ' ', cli.state === 'missing' ? t('compat.missing', { bin: prov.id, name: prov.label }) : cli.state === 'untested' ? t('compat.untested', { name: prov.label, version: cli.version }) : t('compat.unknown', { name: prov.label }));
 }
 
+const quotaChecks = new Map();
+const quotaLabel = (vi,en) => window.I18N.lang === 'vi' ? vi : en;
+const quotaAvailable = () => cur === 'codex' && window.__TAURI__ && !policy.disableHealthCheck;
+const quotaAction = () => quotaLabel('Cập nhật hạn mức','Refresh usage');
+function quotaMessage(profile) {
+  if (!quotaAvailable()) return '';
+  if (profile.plan === 'api') return quotaLabel('Khoá API không có hạn mức ChatGPT.','API keys have no ChatGPT quota.');
+  const code=quotaChecks.get(profile.name)?.code;
+  if (code==='pending') return quotaLabel('Đang lấy hạn mức…','Fetching usage…');
+  if (code==='signin') return quotaLabel('Cần đăng nhập lại Codex.','Sign in to Codex again.');
+  if (code==='mismatch') return quotaLabel('Phiên không khớp tài khoản.','Account mismatch.');
+  if (code==='missing'||code==='unsupported') return quotaLabel('Kiểm tra phiên bản Codex CLI.','Check Codex CLI version.');
+  if (code) return quotaLabel('Chưa cập nhật được. Thử lại trong menu ⋯.','Refresh failed. Retry in the ⋯ menu.');
+  return profile.usage?'':quotaLabel('Chưa có số liệu.','No usage data yet.');
+}
+function quotaBars(profile) {
+  const box=window.usageBars(profile.usage,profile.name,'');
+  const msg=quotaMessage(profile);
+  if(msg)box.append(el('span',{class:'uempty'},msg));
+  return box;
+}
+let quotaBusy=false;
+// Mỗi lần hỏi phải mở một tiến trình Codex: tài khoản đang dùng 5 phút một lần, tài khoản khác 15 phút.
+const quotaEvery = x => x.active ? 300 : 900;
+async function fetchCodexUsage(profiles,auto=false) {
+  if(!quotaAvailable()||quotaBusy)return;
+  const now=Date.now()/1000;
+  const todo=profiles.filter(x=>x.plan!=='api'&&(!auto||(
+    now-(quotaChecks.get(x.name)?.at||0)>=quotaEvery(x) &&
+    (!x.usage?.windows?.length||x.usage.windows.some(w=>w.reset||now-w.at>=quotaEvery(x))))));
+  if(!todo.length)return;
+  quotaBusy=true;
+  const update=()=>{
+    if(!quotaAvailable()||!lastOverview)return;
+    const button=$('quotaRefresh');
+    if(button)button.disabled=quotaBusy;
+    for(const item of lastOverview.profiles){
+      const li=[...document.querySelectorAll('.acct')].find(n=>n.dataset.name===item.name);
+      li?.querySelector('.usage')?.replaceWith(quotaBars(item));
+    }
+  };
+  try {
+    for(const item of todo){
+      if(!quotaAvailable())break;
+      const check={at:Date.now()/1000,code:'pending'};
+      quotaChecks.set(item.name,check);update();
+      try{
+        const r=await window.api.codexLimits(item.name);
+        check.code=r.ok?'':r.code||'failed';
+        const shown=cur==='codex'&&lastOverview?.profiles.find(x=>x.name===item.name&&x.id===item.id);
+        if(shown&&r.ok)shown.usage=r.data;
+      }catch{check.code='failed';}
+      update();
+    }
+  }finally{quotaBusy=false;update();}
+}
+
 async function refresh() {
   const p = cur, my = ++token;
   skeleton();
@@ -238,6 +300,7 @@ async function refresh() {
   if (p === 'claude') { const ev = await window.api.envCheck(); cswitchHook = ev.ok ? ev.data.cswitchHook : { conflict: false }; }
   if (cur !== p || my !== token) return;
   lastOverview = d; renderOverview(); updateCompat(p);
+  if(p==='codex')void fetchCodexUsage(d.profiles,true);
 }
 
 // Cập nhật trực tiếp: 5 giây một lần đọc lại số liệu trên máy. Chỉ thay thanh usage; tài khoản đang dùng hoặc nhãn hết limit đổi thì vẽ lại danh sách (trừ khi đang mở menu, hộp thoại hay sửa tên).
@@ -249,10 +312,11 @@ async function tick() {
   if (liveSig(now) !== liveSig(lastOverview.profiles)) { if (!document.querySelector('.menu, dialog[open], .acct input') && !document.querySelector('#list[aria-busy]')) refresh(); return; }
   for (const x of now) {
     const old = lastOverview.profiles.find(y => y.name === x.name); if (old) old.usage = x.usage;
-    const li = [...document.querySelectorAll('.acct')].find(n => n.dataset.name === x.name), u = li && li.querySelector('.usage'); if (u) u.replaceWith(window.usageBars(x.usage, x.name, ''));
+    const li = [...document.querySelectorAll('.acct')].find(n => n.dataset.name === x.name), u = li && li.querySelector('.usage'); if (u) u.replaceWith(quotaBars(x));
   }
 }
 setInterval(tick, 5000);
+setInterval(()=>{if(!document.hidden&&quotaAvailable()&&lastOverview)void fetchCodexUsage(lastOverview.profiles,true);},60000);
 
 // Gom các profile cùng một tài khoản thành một dòng: giữ bản đang dùng, nếu không thì bản lưu mới nhất.
 function groupProfiles(profiles) {
@@ -270,7 +334,7 @@ function renderOverview() {
   $('list').removeAttribute('aria-busy');
   const now = $('now'); now.textContent = ''; now.className = 'now' + (d.current ? ' on' : '');
   now.append(el('span', { class: 'dot', 'aria-hidden': 'true' }),
-    d.current ? el('span', {}, t('now.label'), ': ', el('b', {}, d.current.email), d.current.plan ? ' ' + t('now.plan', { plan: d.current.plan }) : '')
+    d.current ? el('span', {title:t('now.label')+' · '+d.current.email},el('span',{class:'sr'},t('now.label')),el('b',{},d.current.email))
               : el('span', {}, t('now.none', { label: prov.label })));
   const w = $('warn'); w.hidden = !d.claudeRunning; w.textContent = '';
   if (d.claudeRunning) w.append(window.icon('warning', 16), ' ', t('warn.claude'));
@@ -280,6 +344,14 @@ function renderOverview() {
   const relogin = groups.filter(g => state(g) === 'relogin').length, check = groups.filter(g => state(g) === 'check').length;
   const dupCount = groups.reduce((n, g) => n + g.also.length, 0);
   const bn = $('banners'); bn.textContent = '';
+  $('quotaSlot').replaceChildren();
+  $('listTools').hidden=!groups.length;
+  if(quotaAvailable()&&groups.length){
+    const reload=btn('refresh',quotaAction(),'ghost',{id:'quotaRefresh',onclick:()=>fetchCodexUsage(d.profiles)});
+    reload.disabled=quotaBusy;
+    reload.title=quotaLabel('Cập nhật mọi tài khoản, không gửi prompt.','Refresh all accounts without sending a prompt.');
+    $('quotaSlot').append(reload);
+  }
   if (relogin || check || dupCount) {
     const chips = el('div', { class: 'chips' });
     if (relogin) chips.append(el('span', { class: 'chip bad' }, el('span', { class: 'd' }), t('health.chip.relogin', { n: relogin })));
@@ -298,7 +370,7 @@ function renderOverview() {
   if (trash.length) {
     const tb = btn('refresh', t('trash.btn'), 'ghost', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
     tb.addEventListener('click', () => openMenu(tb, trash.map(x => ({ icon: 'refresh', label: t('trash.item', { name: x.label || x.name, age: age(x.at) }), run: () => doRestore(x) }))));
-    bn.append(el('div', { class: 'banner', role: 'status' }, el('span', { class: 'chips' }, el('span', { class: 'chip' }, t('trash.chip', { n: trash.length }))), tb, el('p', { class: 'help' }, t('trash.note', { min: 30 }))));
+    bn.append(el('div', { class: 'banner restore', role: 'status' }, el('span', { class: 'chips' }, el('span', { class: 'chip' }, t('trash.chip', { n: trash.length }))), tb, el('p', { class: 'help' }, t('trash.note', { min: 30 }))));
   }
   if (prov.managed) bn.append(el('p', { class: 'help', role: 'note' }, t('managed.note')));
   if (d.current && !d.profiles.some(x => x.active)) bn.append(unsavedBox(d.current));
@@ -306,7 +378,10 @@ function renderOverview() {
   const rank = g => g.main.active ? 0 : g.main.pinned ? 1 : state(g) === 'relogin' ? 2 : state(g) === 'check' ? 3 : 4;
   groups.sort((x, y) => rank(x) - rank(y) || (sortMode === 'recent' ? (y.main.lastUsed || 0) - (x.main.lastUsed || 0) : 0) || x.main.name.localeCompare(y.main.name));
   $('btnSort').hidden = groups.length < 2; $('btnCheck').hidden = $('btnCheck').hidden || policy.disableHealthCheck; $('btnSort').textContent = t('sort.' + sortMode); $('btnSort').setAttribute('aria-label', t('sort.aria.' + sortMode));
-  $('searchWrap').hidden = groups.length < 6;
+  $('searchWrap').hidden = groups.length < 2;
+  $('btnSort').prepend(window.icon('sort',16));
+  $('listTools').hidden=groups.length<2 && $('btnCheck').hidden && !$('quotaRefresh');
+  window.refreshRotation?.();
   const q = query.trim().toLowerCase();
   const shown = q ? groups.filter(g => (g.main.name + ' ' + (g.main.email || '') + ' ' + (g.main.label || '') + ' ' + (g.main.note || '')).toLowerCase().includes(q)) : groups;
   const list = $('list'); list.textContent = '';
@@ -358,22 +433,28 @@ function row({ main: pr, also }, prov) {
     if (!needs) items.push({ icon: 'play', label: prov.managed ? t('act.open', { label: prov.label }) : t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, !!prov.managed, more) });
     if (!needs && prov.parallel && !prov.managed) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
     if (!needs) items.push({ icon: 'folder', label: t('menu.launchIn'), run: () => doLaunchIn(pr.name, more) });
+    if(quotaAvailable()&&pr.plan!=='api')items.push({icon:'chart',label:quotaAction(),run:()=>fetchCodexUsage([pr])});
+    items.push('-');
     if (prov.check && !needs && !policy.disableHealthCheck) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
     if (stale) items.push({ icon: 'user', label: t('act.relogin'), run: () => startLogin(more, pr) });
-    items.push({ icon: 'refresh', label: pr.limited != null ? t('limit.unmark') : t('limit.mark'), run: () => doLimit(pr, more) });
-    items.push({ icon: 'edit', label: t('menu.meta'), run: () => doMeta(pr, more) }, { icon: 'pin', label: pr.pinned ? t('menu.unpin') : t('menu.pin'), run: () => doPin(pr) });
+    items.push({ icon: 'warning', label: pr.limited != null ? t('limit.unmark') : t('limit.mark'), run: () => doLimit(pr, more) });
+    items.push('-', { icon: 'edit', label: t('menu.meta'), run: () => doMeta(pr, more) }, { icon: 'pin', label: pr.pinned ? t('menu.unpin') : t('menu.pin'), run: () => doPin(pr) });
     items.push({ icon: 'edit', label: t('act.rename'), run: () => doRename(pr.name, more.closest('.acct')) }, '-', { icon: 'trash', label: t('act.delete'), danger: true, run: () => doRemove(pr.name, more) });
     openMenu(more, items);
   });
+  const quickOpen = !needs && prov.parallel && !prov.managed ? btn('parallel','','ghost sq',{
+    title:t('act.parallel'),'aria-label':t('act.parallel')+' · '+pr.name,
+    onclick:e=>doLaunch(pr.name,true,e.currentTarget)
+  }) : '';
   const primary = needs ? btn('user', t('act.relogin'), 'pri', { onclick: e => startLogin(e.currentTarget, pr) })
                         : prov.managed ? btn('play', t('act.open', { label: prov.label }), '', { onclick: e => doLaunch(pr.name, true, e.currentTarget) })
                         : pr.active ? '' : btn('switch', t('act.switch'), '', { onclick: e => doUse(pr.name, e.currentTarget) });
   return el('li', { class: 'acct' + (pr.active ? ' active' : '') + (needs ? ' st-bad' : '') + (stale ? ' st-warn' : ''), 'data-name': pr.name },
     avatar(pr, (pr.email || pr.name).trim()[0].toUpperCase()),
-    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta), window.usageBars(pr.usage, pr.name, ''), pr.useFirst ? el('div', { class: 'help why' }, t('usage.first.why')) : '',
+    el('div', { class: 'info' }, el('div', { class: 'title' }, el('span', { class: 'name' }, pr.name), ...chips), el('div', { class: 'meta' }, meta), quotaBars(pr), pr.useFirst ? el('div', { class: 'help why' }, t('usage.first.why')) : '',
       needs || stale ? el('div', { class: 'reason ' + (needs ? 'bad' : 'warn') }, t('health.reason.' + h.reason, { days: h.days })) : '',
       checkLine(pr.check)),
-    el('div', { class: 'rowacts' + (primary ? '' : ' solo') }, primary, more));
+    el('div', { class: 'rowacts' + (primary ? '' : ' solo') }, primary, quickOpen, more));
 }
 
 function progress(msg) { clearTimeout(toastTimer); const n = $('toast'); n.textContent = ''; n.append(window.icon('refresh', 16), ' ', msg); n.className = 'show'; n.setAttribute('role', 'status'); }

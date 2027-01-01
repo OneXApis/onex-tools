@@ -18,7 +18,6 @@ const waitList = async () => { await until(() => !q('#list').hasAttribute('aria-
 const tab = id => q('#tab-' + id);
 
 const F = {};
-
 // ---- Luồng chính: danh sách, tìm, sắp xếp, chuyển, đổi tên, nhãn/ghim, xoá/hoàn tác, dọn trùng, mở, kiểm tra, đồng bộ ----
 F.main = async () => {
   await waitList();
@@ -102,7 +101,7 @@ F.main = async () => {
   // kiểm tra thật (CLI giả: ok)
   ok('kiểm tra đăng nhập một tài khoản', await clickMenu('ca-nhan', T('Kiểm tra đăng nhập', 'Check sign-in')));
   ok('kết quả kiểm tra hiện trên dòng', !!(await until(() => row('ca-nhan') && /Kiểm tra|Checked|checked/i.test(row('ca-nhan').textContent), 20000)), toastText());
-  ok('bấm Kiểm tra tất cả mở hộp xác nhận', clickBtn('.tools', T('Kiểm tra tất cả', 'Check all')) && !!(await until(() => q('#dlg').open)));
+  ok('bấm Kiểm tra tất cả mở hộp xác nhận', clickBtn('#listTools', T('Kiểm tra tất cả', 'Check all')) && !!(await until(() => q('#dlg').open)));
   q('#dlgOk').click();
   ok('kiểm tra tất cả chạy xong và báo kết quả', !!(await until(() => T('Đã kiểm tra|xong', 'Checked|done').test(toastText()), 60000)), toastText());
 
@@ -337,8 +336,39 @@ F.providers = async () => {
   q('#tab-codex').click(); await waitList();
   ok('Codex: hiện cx-1 và banner lưu tài khoản đang dùng', !!row('cx-1') && !!q('#newName'));
   ok('Codex: không có nút Kiểm tra tất cả (chỉ Claude hỗ trợ)', q('#btnCheck').hidden);
+  if(window.__TAURI__){
+    ok('Codex: hai cửa sổ 0% vẫn hiển thị',qa('.acct[data-name="cx-1"] .upct').filter(x=>x.textContent==='0%').length===2);
+    ok('Codex: không có card chỉ số, bố cục như Claude',!q('.quotaCards')&&!qa('.daemonRow').some(x=>!x.hidden));
+    q('#quotaRefresh').click();
+    ok('Codex: cập nhật không chuyển tài khoản',await until(()=>!q('#quotaRefresh').disabled && !row('cx-1').classList.contains('active')));
+    ok('Codex: làm mới từng tài khoản',await clickMenu('cx-1',T('Cập nhật hạn mức','Refresh usage')));
+  }
   q('#newName').value = 'cx-live'; clickBtn('#banners', T('Lưu', 'Save'));
   ok('Codex: lưu tài khoản đang dùng', !!(await until(() => row('cx-live') && row('cx-live').classList.contains('active'))), toastText());
+  if(window.__TAURI__){
+    q('#autoOpen').click();
+    ok('Auto Switch: dialog opens',await until(()=>q('#autoDialog')?.open));
+    const backup=q('#autoDialog input[type=checkbox]:not(:disabled)');
+    ok('Auto Switch: backups opt-in',backup&&!backup.checked&&q('#autoDialog .dfoot .pri').disabled);
+    const prefs=[...document.querySelectorAll('#autoDialog .autoPrefs input')];
+    ok('Auto Switch: thấy email và workspace từng tài khoản',qa('#autoDialog .autoWho small').length>1&&qa('#autoDialog .autoWho small').every(x=>/@/.test(x.textContent)));
+    ok('Auto preferences opt-in',prefs.length===3&&prefs.every(x=>!x.checked));
+    prefs.forEach(x=>x.click());
+    backup.click();q('#autoDialog .dfoot .pri').click();
+    ok('Auto Switch: watch enabled',await until(()=>q('#autoOpen').classList.contains('autoOn')));
+    q('#autoOpen').click();await until(()=>q('#autoDialog').open);
+    ok('Monitor settings',document.querySelectorAll('#autoDialog .autoPrefs input:checked:disabled').length===3);
+    q('#autoDialog .dfoot .pri').click();
+    ok('Auto Switch: monitor off',await until(()=>!q('#autoOpen').classList.contains('autoOn')));
+    q('#autoOpen').click();await until(()=>q('#autoDialog').open);
+    q('#autoDialog input[type=checkbox]:not(:disabled)').click();
+    if(!q('#autoDialog .autoMix').hidden)q('#autoMix').click();
+    const cli=qa('#autoDialog details').find(d=>T('Phiên CLI','CLI with session').test(d.textContent));cli.open=true;
+    cli.querySelector('input').value='';clickBtn('#autoDialog',T('Mở phiên CLI','Start CLI'));
+    ok('Auto Switch: thiếu thư mục thì nhắc',await until(()=>T('chọn thư mục','Choose a project folder').test(q('#autoDialog').textContent)));
+    cli.querySelector('input').value=window.__fixtureDir;clickBtn('#autoDialog',T('Mở phiên CLI','Start CLI'));
+    ok('Auto Switch: mở phiên CLI (kể cả khi ứng dụng ở thư mục có dấu cách)',await until(()=>!q('#autoDialog').open),[...qa('#autoDialog [role=status]')].map(x=>x.textContent).join(' '));
+  }
   ok('Codex: chuyển sang cx-1', clickBtn('.acct[data-name="cx-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('cx-1') && row('cx-1').classList.contains('active'))));
   const ov = await window.api.overview('codex'); ok('Codex: tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'cx1@x.vn', ov.ok && ov.data.current.email);
   ok('Codex: menu không có Kiểm tra đăng nhập', (await openMenu('cx-live')) && !qa('.menu button').some(b => T('Kiểm tra đăng nhập', 'Check sign-in').test(b.textContent)));
@@ -352,6 +382,14 @@ F.providers = async () => {
   q('#newName').value = 'g-live'; clickBtn('#banners', T('Lưu', 'Save'));
   ok('Gemini: lưu tài khoản đang dùng', !!(await until(() => row('g-live') && row('g-live').classList.contains('active'))), toastText());
   ok('Gemini: chuyển sang gem-1', clickBtn('.acct[data-name="gem-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('gem-1') && row('gem-1').classList.contains('active'))));
+  if(window.__TAURI__){
+    q('#autoOpen').click();await until(()=>q('#autoDialog').open);
+    ok('Gemini: không có theo dõi nền, vẫn có phiên CLI',!q('#autoDialog .autoPrefs')&&!qa('#autoDialog button').some(b=>T('Bật theo dõi','Enable monitoring').test(b.textContent))&&qa('#autoDialog button').some(b=>T('Mở phiên CLI','Start CLI').test(b.textContent)));
+    const other=q('#autoDialog .autoProfile input:not(:disabled)'), start=qa('#autoDialog button').find(b=>T('Mở phiên CLI','Start CLI').test(b.textContent));
+    if(other&&!other.checked)other.click();
+    ok('Auto Switch: chọn đủ tài khoản thì mở được, khác nơi thì phải xác nhận',q('#autoDialog .autoMix').hidden?!start.disabled:start.disabled&&(q('#autoMix').click(),!start.disabled));
+    q('#autoDialog .dfoot .btn').click();await until(()=>!q('#autoDialog').open);
+  }
   ok('Gemini: menu không có Mở song song', (await openMenu('g-live')) && !qa('.menu button').some(b => T('song song', 'parallel').test(b.textContent)));
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await S(200);
   q('#btnAdd').click();

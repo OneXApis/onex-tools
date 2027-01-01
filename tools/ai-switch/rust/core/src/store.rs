@@ -11,6 +11,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "usage.rs"]
 mod usage;
+#[path = "codex_limits.rs"]
+mod codex_limits;
+#[path = "rotation.rs"]
+mod rotation;
+#[path = "desktop.rs"]
+mod desktop;
+pub use rotation::Rotation;
 pub use usage::*;
 
 pub const TRASH_KEEP_SEC: i64 = 30 * 60;
@@ -79,6 +86,13 @@ pub struct Entry {
     pub use_first: bool,
     /// Đang dùng: xem mark_use_first.
     pub in_use: bool,
+}
+impl Entry {
+    /// Mã workspace Codex của gói công ty/nhóm; None với gói cá nhân hoặc nhà cung cấp khác.
+    pub fn workspace(&self) -> Option<String> {
+        if matches!(self.plan.to_lowercase().as_str(), "free" | "go" | "plus" | "pro" | "api") { return None; }
+        serde_json::from_str::<[String; 2]>(self.id.as_deref()?).ok().map(|[w, _]| w).filter(|w| !w.is_empty())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -179,6 +193,26 @@ fn b64url_decode(s: &str) -> Option<Vec<u8>> {
     }
     Some(out)
 }
+// A Codex account_id can represent a shared workspace. Include its member.
+// Preserve the raw workspace in account.json so existing profiles need no migration.
+fn codex_key(workspace: &str, email: &str) -> String {
+    if workspace == "api-key" { return workspace.into(); }
+    let member = email.trim().to_lowercase();
+    let scope = if workspace.is_empty() || workspace.eq_ignore_ascii_case(email) { "" } else { workspace };
+    json!([scope, member]).to_string()
+}
+fn claude_key(id: &str, meta: &Value) -> String {
+    match ["organizationUuid","orgId"].iter().find_map(|k| meta.get(*k)?.as_str().filter(|s| !s.is_empty())) {
+        Some(org) => json!([id,org]).to_string(),
+        None => id.to_string(),
+    }
+}
+fn same_saved_account(p:&str, id:Option<&str>, email:&str, incoming:&Account)->bool {
+    if id == Some(incoming.id.as_str()) { return true; }
+    if p=="codex" || email.is_empty() || !email.eq_ignore_ascii_case(&incoming.email) { return false; }
+    let org=|key:&str| serde_json::from_str::<[String;2]>(key).ok().map(|[_,o]|o);
+    p=="gemini" || org(id.unwrap_or_default())==org(&incoming.id)
+}
 fn jwt_payload(tok: &Value) -> Value {
     let t = tok.as_str().unwrap_or("");
     t.split('.').nth(1).and_then(b64url_decode).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}))
@@ -268,9 +302,11 @@ impl Core {
         let a = read_json(f).ok()?;
         let p = jwt_payload(a.get("tokens").and_then(|t| t.get("id_token")).unwrap_or(&Value::Null));
         if let Some(email) = p.get("email").and_then(|e| e.as_str()) {
-            let id = a.get("tokens").and_then(|t| t.get("account_id")).and_then(|x| x.as_str()).unwrap_or(email).to_string();
+            let workspace = a["tokens"]["account_id"].as_str().filter(|s| !s.is_empty())
+                .or_else(|| p["https://api.openai.com/auth"]["chatgpt_account_id"].as_str()).unwrap_or(email);
+            let id = codex_key(workspace,email);
             let plan = p.get("https://api.openai.com/auth").and_then(|x| x.get("chatgpt_plan_type")).and_then(|x| x.as_str()).unwrap_or("").to_string();
-            return Some(Account { id, email: email.into(), plan, raw: Value::Null });
+            return Some(Account { id, email: email.into(), plan, raw: json!(workspace) });
         }
         if a.get("OPENAI_API_KEY").map(|k| !k.is_null() && k != "").unwrap_or(false) {
             return Some(Account { id: "api-key".into(), email: "(khoá API)".into(), plan: "api".into(), raw: Value::Null });
@@ -283,7 +319,7 @@ impl Core {
                 if !exists(&self.claude_state) { return None; }
                 let a = read_json(&self.claude_state).ok()?.get("oauthAccount")?.clone();
                 let id = a.get("accountUuid")?.as_str().filter(|x| !x.is_empty())?.to_string();
-                Some(Account { id, email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a })
+                Some(Account { id: claude_key(&id,&a), email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a })
             }
             "codex" => {
                 let f = self.provider("codex").ok()?.files[0].1.clone();
@@ -308,9 +344,11 @@ impl Core {
         let f = d.join(if p == "claude" { "oauthAccount.json" } else { "account.json" });
         let Ok(m) = read_json(&f) else { return (None, String::new(), String::new()) };
         if p == "claude" {
-            (m.get("accountUuid").and_then(|x| x.as_str()).map(String::from), s(&m, "emailAddress"), s(&m, "planDisplayName"))
+            (m.get("accountUuid").and_then(|x| x.as_str()).map(|id|claude_key(id,&m)), s(&m, "emailAddress"), s(&m, "planDisplayName"))
         } else {
-            (m.get("id").and_then(|x| x.as_str()).map(String::from), s(&m, "email"), s(&m, "plan"))
+            let email=s(&m,"email");
+            let id=m["id"].as_str().map(|id| if p=="codex" { codex_key(id,&email) } else { id.into() });
+            (id,email,s(&m,"plan"))
         }
     }
     pub fn active_profile(&self, p: &str) -> Option<String> {
@@ -501,7 +539,7 @@ impl Core {
 
     fn write_meta(&self, p: &str, d: &Path, a: &Account) -> R<()> {
         if p == "claude" { write_atomic(&d.join("oauthAccount.json"), serde_json::to_string_pretty(&a.raw)?.as_bytes()) }
-        else { write_atomic(&d.join("account.json"), json!({"id": a.id, "email": a.email, "plan": a.plan}).to_string().as_bytes()) }
+        else { write_atomic(&d.join("account.json"), json!({"id": a.raw.as_str().unwrap_or(&a.id), "email": a.email, "plan": a.plan}).to_string().as_bytes()) }
     }
 
     // ---------- thùng rác có hạn ----------
@@ -569,7 +607,7 @@ impl Core {
         let pr = self.provider(p)?;
         let a = self.account(p).ok_or_else(|| fail_p("notLoggedIn", format!("Chưa đăng nhập {} trên máy này. Hãy đăng nhập bằng CLI trước.", pr.label), json!({"label": pr.label})))?;
         for e in self.list(p)? {
-            let same = e.id.as_deref() == Some(a.id.as_str()) || (!e.email.is_empty() && !a.email.is_empty() && e.email.to_lowercase() == a.email.to_lowercase());
+            let same = same_saved_account(p,e.id.as_deref(),&e.email,&a);
             if same && e.name != name { return Err(fail_p("alreadySaved", format!("Tài khoản này đã được lưu thành '{}'.", e.name), json!({"name": e.name}))); }
         }
         let d = self.pdir(p, name)?;
@@ -715,7 +753,7 @@ impl Core {
             "loggedIn": x.get("loggedIn").and_then(|v| v.as_bool()) == Some(true),
             "email": s(x, "email"),
             "plan": plan,
-            "org": s(x, "orgName"),
+            "org": s(x, "orgName"), "orgId": s(x,"orgId"),
             "expiresAt": exp.map(|e| json!(e as i64)).unwrap_or(Value::Null),
             "at": now(),
         })
@@ -782,7 +820,7 @@ impl Core {
                 pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                 last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                 check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
-                id: if email.is_empty() { None } else { Some(email.to_lowercase()) }, email,
+                id: if email.is_empty() { None } else { Some(claude_key(&email.to_lowercase(),ident.as_ref().unwrap_or(&Value::Null))) }, email,
                 plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage, use_first: false, in_use: false,
             });
         }
@@ -827,7 +865,7 @@ impl Core {
             let (c, st) = (d.join(".credentials.json"), d.join(".claude.json"));
             if !exists(&c) || !exists(&st) { return Ok(None); }
             let a = read_json(&st)?.get("oauthAccount").cloned().unwrap_or(Value::Null);
-            return Ok(a.get("accountUuid").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(|id| Account { id: id.into(), email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a.clone() }));
+            return Ok(a.get("accountUuid").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(|id| Account { id: claude_key(id,&a), email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a.clone() }));
         }
         Ok(self.codex_account_from(&d.join("auth.json")))
     }
@@ -872,7 +910,7 @@ impl Core {
         }
         for e in self.list(p)? {
             let m = self.meta_of(p, &self.pdir(p, &e.name)?);
-            if m.0.as_deref() == Some(a.id.as_str()) || (!m.1.is_empty() && !a.email.is_empty() && m.1.to_lowercase() == a.email.to_lowercase()) {
+            if same_saved_account(p,m.0.as_deref(),&m.1,&a) {
                 return Err(fail_p("alreadySaved", format!("Tài khoản này đã được lưu thành '{}'.", e.name), json!({"name": e.name})));
             }
         }
@@ -893,13 +931,14 @@ impl Core {
         };
         let ident = Self::identity_from(&x);
         let email = s(&x, "email");
-        let key = email.to_lowercase();
+        let key = claude_key(&email.to_lowercase(),&ident);
         if relogin {
             let d0 = self.pdir("claude", name)?;
             if !exists(&d0) { return Err(fail_p("noProfile", format!("Không có profile '{name}'"), json!({"name": name}))); }
             let old = self.read_identity(&d0).unwrap_or(json!({}));
             let oe = s(&old, "email");
-            if !oe.is_empty() && oe.to_lowercase() != key { return Err(fail_p("wrongAccount", format!("Bạn đã đăng nhập tài khoản khác ({email}). Hãy đăng nhập đúng tài khoản {oe}."), json!({"got": email, "want": oe}))); }
+            let same = if s(&old, "orgId").is_empty() { oe.eq_ignore_ascii_case(&email) } else { claude_key(&oe.to_lowercase(),&old) == key };   // bản lưu cũ chưa có mã tổ chức: so email
+            if !oe.is_empty() && !same { return Err(fail_p("wrongAccount", format!("Bạn đã đăng nhập tài khoản khác ({email}). Hãy đăng nhập đúng tài khoản {oe}."), json!({"got": email, "want": oe}))); }
             let mut am = self.read_app_meta(&d0);
             let old_cfg = am.get("cfg").and_then(|x| x.as_str()).map(String::from);
             am.insert("cfg".into(), json!(id));
@@ -985,9 +1024,9 @@ impl Core {
         let res = match &resolved { Some(r) => run_cli(r, &args, &run_env, &cwd, timeout_ms), None => crate::health::RunResult { error: Some("ENOENT".into()), ..Default::default() } };
         let (state, reason) = H::classify_check(&res);
         // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
-        let (wins, until) = claude_usage(&res.stdout);
+        let (wins, until, model_only) = usage::check_usage(&res.stdout);
         let _ = self.record_usage(p, name, &wins, "check", now());
-        if state == "limited" { let _ = self.mark_limited_until(p, name, until); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
+        if state == "limited" && !model_only { let _ = self.mark_limited_until(p, name, until); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
         if managed { let _ = self.refresh_identity(name); }
         else if !active && tmp.is_some() && state != "relogin" {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
             let nc = tmp.as_ref().unwrap().join(".credentials.json");
@@ -1091,8 +1130,7 @@ impl Core {
         let all = self.list(p)?;
         let spent: HashSet<String> = all.iter().filter(|x| tried.contains(&x.name) || x.limited.is_some()).filter_map(|x| x.id.clone()).collect();
         let mut c: Vec<Entry> = all.into_iter().filter(|x| !tried.contains(&x.name) && x.limited.is_none() && !x.id.as_ref().map(|i| spent.contains(i)).unwrap_or(false) && x.health.state != "relogin").collect();
-        // Ghim trước, rồi sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
-        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(usage::first_hour(a).cmp(&usage::first_hour(b))).then(usage::used_of(a).total_cmp(&usage::used_of(b))).then(name_cmp(&a.name, &b.name)));
+        c.sort_by(usage::order);
         Ok(c.into_iter().next().map(|e| e.name))
     }
     /// Profile lâu chưa đồng bộ (mặc định 30 ngày): (tên, email, số ngày).
@@ -1238,6 +1276,32 @@ fn parse_iso_ms(t: &str) -> Option<f64> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn team_members_and_separate_workspaces_do_not_collide() {
+        let h=tmp("team"); let c=core(&h);
+        // Synthetic payloads with email a@example.org, b@example.org, plan team.
+        let a="eyJlbWFpbCI6ImFAZXhhbXBsZS5vcmciLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJ0ZWFtIn19";
+        let b="eyJlbWFpbCI6ImJAZXhhbXBsZS5vcmciLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJ0ZWFtIn19";
+        let pending=|user:&str,workspace:&str| {
+            let (id,d)=c.pending_start("codex").unwrap();
+            fs::write(d.join("auth.json"),json!({"tokens":{"id_token":format!("x.{user}.x"),"account_id":workspace,"refresh_token":"test"}}).to_string()).unwrap();
+            id
+        };
+        c.pending_save("codex",&pending(a,"team"),"one",false).unwrap();
+        c.pending_save("codex",&pending(b,"team"),"two",false).unwrap();
+        c.pending_save("codex",&pending(a,"other"),"three",false).unwrap();
+        assert_eq!(c.pending_save("codex",&pending(a,"team"),"four",false).unwrap_err().code,"alreadySaved");
+        assert_eq!(c.pending_save("codex",&pending(b,"team"),"one",true).unwrap_err().code,"wrongAccount");
+        assert_eq!(c.pending_save("codex",&pending(a,"other"),"one",true).unwrap_err().code,"wrongAccount");
+        assert!(c.dup_plan("codex").unwrap().is_empty());
+        for name in ["two","three","one"] {
+            c.use_profile("codex",name).unwrap();
+            assert_eq!(c.active_profile("codex").as_deref(),Some(name));
+        }
+        assert_eq!(codex_key("team","A@example.org"),codex_key("team","a@example.org"));
+        assert_ne!(claude_key("u",&json!({"organizationUuid":"a"})),claude_key("u",&json!({"organizationUuid":"b"})));
+        let _=fs::remove_dir_all(h);
+    }
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("aisw-rt-{tag}-{}", rand_hex(4)));
         fs::create_dir_all(&d).unwrap();

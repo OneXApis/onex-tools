@@ -1,6 +1,6 @@
 {
   "name": "ai-switch",
-  "version": "0.7.4",
+  "version": "0.8.1",
   "description": "Giao diện chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI và đồng bộ giao diện giữa hai máy",
   "main": "main.js",
   "license": "MIT",

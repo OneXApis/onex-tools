@@ -30,6 +30,7 @@ use tauri_plugin_opener::OpenerExt;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+mod rotation;
 struct Settings { update_check: bool, tray: bool, notify: bool, autostart: bool, lang: String }
 
 struct AppState {
@@ -47,6 +48,7 @@ struct AppState {
     cli_cache: Mutex<HashMap<String, (Instant, Value)>>,
     run_cache: Mutex<(Option<Instant>, bool)>,
     tray: Mutex<Option<TrayIcon>>,
+    monitor: Mutex<rotation::Monitor>,
     quitting: Mutex<bool>,
     /// Bảng ở khay: điểm bấm (px vật lý) để đặt vị trí, và lúc đóng gần nhất (bấm lại vào biểu tượng thì đóng, không mở lại ngay).
     panel: Mutex<(f64, f64, Option<Instant>)>,
@@ -68,10 +70,12 @@ fn user_data_dir(home: &Path) -> PathBuf {
     home.join(".config").join("ai-switch")
 }
 
+/// Chỉ gặp ở bản AppImage: các bản khác mang theo aisw.
+fn no_cli() -> aisw_core::err::Fail { fail("missing", "Chưa có lệnh aisw trên máy. Cài theo mục \"Dòng lệnh aisw\" trong README rồi thử lại. / The aisw command is missing. Install it as described in the README, then retry.") }
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
-           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first, "inUse": e.in_use})
+           "check": e.check, "id": e.id, "email": e.email, "workspace": e.workspace(), "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first, "inUse": e.in_use})
 }
 fn account_json(a: &Option<aisw_core::Account>) -> Value {
     a.as_ref().map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null)
@@ -152,7 +156,7 @@ fn launch_dir(st: &St, p: &str, name: &str, dir: &str) -> R<PathBuf> {
     Ok(pb)
 }
 fn terminal(st: &St, p: &str, argv: &[String], extra: &HashMap<String, String>, cwd: &Path) -> R<()> {
-    if env_flag("AI_SWITCH_NO_TERMINAL").is_some() { return Ok(()); }   // chỉ để kiểm thử
+    if env_flag("AI_SWITCH_NO_TERMINAL").is_some() { return aisw_core::terminal::check_args(argv); }   // chỉ để kiểm thử
     open_terminal(st.core.provider(p)?.label, argv, extra, cwd)
 }
 
@@ -169,6 +173,16 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
     let lang = st.lang();
     let vi = lang != "en";
     match ch {
+        "rotation" => rotation::route(app,st,a),
+        "codex-limits" => {
+            st.check_p("codex")?;
+            if st.policy.disable_health_check {return Err(fail("policyOff","Disabled"));}
+            let name=sa(a,0);
+            if env_flag("AI_SWITCH_SHOT").is_none() {
+                c.refresh_codex_limits(&name)?;
+            }
+            Ok(c.read_usage("codex",&name).map(|u|u.json()).unwrap_or(Value::Null))
+        }
         "providers" => Ok(Value::Array(st.enabled.iter().map(|id| { let p = c.provider(id).unwrap(); json!({"id": id, "label": p.label, "parallel": p.side_env.is_some(), "check": p.check, "managed": p.managed}) }).collect())),
         "overview" => {
             let p = sa(a, 0); st.check_p(&p)?;
@@ -626,7 +640,7 @@ fn main() {
     let state: St = Arc::new(AppState {
         ui: UiSync::new(&home), home, user_data, core, log, policy: loaded.policy, policy_problems: loaded.problems.len(), enabled, settings: Mutex::new(settings),
         remote: Remote::new(env_flag("AI_SWITCH_REMOTE_FAKE")), pending_import: Mutex::new(None), cli_cache: Mutex::new(HashMap::new()), run_cache: Mutex::new((None, false)),
-        tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), panel_busy: Mutex::new(false), td,
+        monitor: Mutex::default(), tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), panel_busy: Mutex::new(false), td,
     });
     let st_run = state.clone();
     let shot_mode = env_flag("AI_SWITCH_SHOT").is_some();
@@ -661,6 +675,7 @@ fn main() {
                     if has_tray && !*st_c.quitting.lock().unwrap() { api.prevent_close(); if let Some(w) = app_h.get_webview_window("main") { let _ = w.hide(); } }
                 }
             });
+            rotation::restore(app.handle(), &state);
             sync_tray(app.handle(), &state);
             let (ah, st2) = (app.handle().clone(), state.clone());
             std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(5)); loop { run_reminders(&ah, &st2); std::thread::sleep(Duration::from_secs(6 * 3600)); } });

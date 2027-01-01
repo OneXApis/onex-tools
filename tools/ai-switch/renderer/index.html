@@ -28,12 +28,6 @@
         <div class="now" id="now" aria-live="polite"></div>
       </div>
       <div class="tools" id="tools">
-        <div class="search" id="searchWrap" hidden>
-          <label for="q" class="sr" data-i18n="search.label"></label>
-          <input id="q" type="search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:search.placeholder">
-        </div>
-        <button id="btnSort" type="button" class="btn" hidden></button>
-        <button id="btnCheck" type="button" class="btn" hidden><span data-i18n="check.all"></span></button>
         <button id="btnSync" type="button" class="btn"><span data-i18n="save.sync"></span></button>
         <button id="btnAdd" type="button" class="btn pri"><span data-i18n="btn.add"></span></button>
       </div>
@@ -43,6 +37,15 @@
 
     <main id="panel" class="scroll" role="tabpanel" tabindex="-1">
       <section id="accounts">
+        <div class="listTools" id="listTools" hidden>
+        <div class="search" id="searchWrap" hidden>
+          <label for="q" class="sr" data-i18n="search.label"></label>
+          <input id="q" type="search" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:search.placeholder">
+        </div>
+        <button id="btnSort" type="button" class="btn" hidden></button>
+        <button id="btnCheck" type="button" class="btn" hidden><span data-i18n="check.all"></span></button>
+          <span id="quotaSlot"></span>
+        </div>
         <div id="compat" class="note" role="note" hidden></div>
         <div id="warn" class="note" role="note" hidden></div>
         <div id="banners"></div>
@@ -135,5 +138,6 @@
 <script src="icons.js"></script>
 <script src="usage.js"></script>
 <script src="app.js"></script>
+<script src="rotation.js"></script>
 </body>
 </html>

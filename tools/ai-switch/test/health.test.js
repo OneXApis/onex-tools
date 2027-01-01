@@ -5,6 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const tmp = require('./tmp');
+// Có test đếm thư mục aisw-* trong thư mục tạm: dùng thư mục tạm riêng để không lẫn với file test khác chạy song song.
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp.mk('aisw-health-');
 const { makeCore } = require('../core');
 const H = require('../health');
 
@@ -161,6 +163,15 @@ test('lưu trùng theo email (không phân biệt hoa thường) bị chặn k�
   assert.throws(() => core.save('claude', 'b'), /đã được lưu thành 'a'/);
 });
 
+test('Claude allows the same email across organizations, rejects duplicates inside one',()=>{
+ const {home,core}=setup();
+ for(const [id,org] of [['a','org1'],['b','org2'],['c','org2']]){
+ login(home,id,'member@example.org',cred('R',20*DAY));
+ w(path.join(home,'.claude.json'),{oauthAccount:{accountUuid:id,emailAddress:'member@example.org',organizationUuid:org}});
+ if(id==='c')assert.throws(()=>core.save('claude',id),e=>e.code==='alreadySaved');
+ else core.save('claude',id);
+ }
+});
 test('loginCommand: lệnh nhanh, điền sẵn email, chế độ tương tác dự phòng', () => {
   const { core } = setup();
   assert.deepStrictEqual(core.loginCommand('claude', { email: 'an@x.com' }), ['claude', 'auth', 'login', '--email', 'an@x.com']);

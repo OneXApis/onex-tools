@@ -178,6 +178,92 @@ h1#pageTitle{display:flex;align-items:center;gap:10px}h1#pageTitle svg{flex:none
 .upct{color:var(--text);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.uat,.uempty{display:block}
 @media (max-width:760px){.uline{grid-template-columns:44px 1fr 40px;row-gap:0}.ureset{grid-column:2/-1}.uline+.uline{margin-top:4px}}
 
+/* Separate global actions, list controls and actions on a single profile. */
+.rail{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.rail>*{flex-shrink:0}
+.rail .railbtn{padding-inline:0}
+@media(max-width:760px){.rail .railbtn{min-width:0}.rail .railbtn[aria-selected=true]::before{left:-4px}}
+@media(min-width:761px) and (max-height:720px){
+  .head{padding-block:10px}
+  main.scroll{padding-top:6px}
+  .listTools{padding-bottom:8px}
+  .list .acct{padding-block:7px}
+  .list .usage{margin-top:2px}
+  .list .uline{min-height:18px}
+}
+@media(min-width:820px){
+  .banner.restore{padding:4px 12px}
+  .banner.restore .chips{flex:none;min-width:0}
+  .banner.restore .help{flex:1;order:1}
+  .banner.restore button{order:2}
+}
+@media(max-width:560px){.list .acct .rowacts{width:100%;justify-content:flex-end}}
+
+.head{gap:12px;padding:15px 20px}
+.titles{min-width:160px;flex:1 1 190px}
+.now>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tools{flex:0 1 auto;max-width:100%}
+.listTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0 12px}
+.listTools .search{flex:1 1 155px}
+.listTools input[type=search]{width:100%;max-width:100%;min-width:0}
+#quotaSlot:empty{display:none}
+#quotaSlot{margin-left:auto}
+#quotaRefresh{border:1px solid var(--line);background:var(--s1);color:var(--text)}
+#quotaRefresh:hover{border-color:var(--ink)}
+#quotaRefresh:disabled{opacity:.6}
+.acct{padding:12px;gap:12px}
+.acct+.acct:not(.active){border-top:1px solid var(--line)}
+.rowacts{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+.rowacts input{max-width:100%;min-width:0}
+.menu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;max-width:calc(100vw - 16px);scrollbar-width:thin}
+.menu button{height:auto;padding:7px 12px;overflow-wrap:anywhere}
+.menu button svg,.btn svg{flex:none}
+dialog{width:min(490px,94vw);max-height:92vh;border-radius:16px}
+dialog#dlgDiag{width:min(760px,94vw)}
+dialog .dhead,dialog .dfoot{background:var(--s1)}
+dialog .dhead h2,.dbody{overflow-wrap:anywhere}
+.dfoot .btn{min-width:88px;max-width:100%;white-space:normal}
+@media(max-width:850px){
+  .head{padding:12px 14px}
+  .head .btn,.listTools .btn{padding:0 10px}
+  .acct{gap:8px}
+  .rowacts:has(input){flex-basis:100%}
+  .acct:has(.rowacts input){flex-wrap:wrap}
+}
+@media(max-width:640px){
+  .listTools .search{flex-basis:100%}
+  .tools{flex-basis:100%}
+  .tools .btn,.listTools .btn{white-space:normal;flex:1;min-width:0}
+  .tools .btn span,.listTools .btn span{overflow-wrap:anywhere}
+  .dfoot{padding:10px 12px}
+  .dfoot .btn{flex:1}
+}
+@media(max-width:415px){
+  .rail{width:52px;padding:8px 4px}
+  .logo{width:32px;height:32px}
+  .rowacts .btn{padding:0 6px}
+  #quotaSlot{width:100%}
+  #quotaSlot button{width:100%}
+}
+#autoOpen.autoOn{color:var(--ok);border-color:var(--ok)}
+#autoDialog .autoProfile{display:flex;align-items:center;gap:10px;padding:10px;background:var(--s1);margin:6px 0;border-radius:9px}
+#autoDialog .autoWho{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.autoProfile .autoState{margin-left:auto;text-align:right;flex:none;max-width:40%}
+#autoDialog .autoMix{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;margin:10px 0;border-left:4px solid var(--warn);background:var(--s1);border-radius:var(--r);cursor:pointer}
+#autoDialog .autoMix[hidden]{display:none}
+.autoMix input{flex:none;margin-top:2px}
+#autoDialog input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+#autoDialog details{padding:12px 0}
+#autoDialog summary{cursor:pointer;font-weight:600}
+#autoDialog details label{display:block;margin:10px 0}
+#autoDialog details input{display:block;margin-top:5px}
+.daemonRow,.autoPrefs label{display:flex;align-items:center;gap:8px;font-size:13px}
+.daemonRow{justify-content:space-between;margin:4px 0}
+.autoPrefs{border:0;background:var(--s1);border-radius:var(--r);margin:14px 0;padding:10px 12px}
+.autoPrefs label{padding:5px 0;cursor:pointer}
+.autoPrefs input[type=checkbox]{width:16px;height:16px;flex:none}
+#autoDialog [role=status]{color:var(--ink)}
+.desktopMismatch{color:var(--ink);border-left:4px solid var(--warn);padding-left:9px;font-weight:600}
 /* Bảng ở khay */
 body.tray{overflow:auto;background:var(--bg)}
 .tp{padding:12px 14px;display:flex;flex-direction:column;gap:8px}

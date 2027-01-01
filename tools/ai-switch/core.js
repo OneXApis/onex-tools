@@ -28,11 +28,30 @@ function makeCore(home = os.homedir(), env = process.env) {
     try { return JSON.parse(Buffer.from(String(tok).split('.')[1], 'base64url').toString('utf8')); } catch { return {}; }
   }
 
+  function codexKey(workspace, email) {
+    if (!workspace || workspace === 'api-key') return workspace;
+    const member = String(email || '').trim().toLowerCase();
+    return JSON.stringify([String(workspace).toLowerCase() === member ? '' : workspace, member]);
+  }
+  function claudeKey(id, meta) {
+    const org = meta.organizationUuid || meta.orgId;
+    return id && org ? JSON.stringify([id,org]) : id;
+  }
+  function sameSavedAccount(p, saved, incoming) {
+    if (saved.id === incoming.id) return true;
+    if (p === 'codex' || !saved.email || !incoming.email || saved.email.toLowerCase() !== incoming.email.toLowerCase()) return false;
+    const org = id => { try { const parts = JSON.parse(id); return Array.isArray(parts) ? parts[1] : undefined; } catch { return undefined; } };
+    return p === 'gemini' || org(saved.id) === org(incoming.id);
+  }
   function codexAccountFrom(f) {
     if (!exists(f)) return null;
     const a = readJson(f);
     const p = jwtPayload(a.tokens && a.tokens.id_token);
-    if (p.email) return { id: (a.tokens && a.tokens.account_id) || p.email, email: p.email, plan: (p['https://api.openai.com/auth'] || {}).chatgpt_plan_type || '' };
+    if (p.email) {
+      const auth = p['https://api.openai.com/auth'] || {};
+      const workspace = a.tokens.account_id || auth.chatgpt_account_id || p.email;
+      return { id: codexKey(workspace,p.email), workspace, email: p.email, plan: auth.chatgpt_plan_type || '' };
+    }
     if (a.OPENAI_API_KEY) return { id: 'api-key', email: '(khoá API)', plan: 'api' };
     return null;
   }
@@ -56,7 +75,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       account() {
         if (!exists(claudeState)) return null;
         const a = readJson(claudeState).oauthAccount;
-        return a && a.accountUuid ? { id: a.accountUuid, email: a.emailAddress, plan: a.planDisplayName || '', raw: a } : null;
+        return a && a.accountUuid ? { id: claudeKey(a.accountUuid,a), email: a.emailAddress, plan: a.planDisplayName || '', raw: a } : null;
       },
     },
     codex: {
@@ -91,8 +110,8 @@ function makeCore(home = os.homedir(), env = process.env) {
   }
   function metaOf(p, d) {
     const m = readAccountMeta(p, d); if (!m) return { id: null, email: '', plan: '' };
-    if (p === 'claude') return { id: m.accountUuid, email: m.emailAddress, plan: m.planDisplayName || '' };
-    return { id: m.id, email: m.email, plan: m.plan || '' };
+    if (p === 'claude') return { id: claudeKey(m.accountUuid,m), email: m.emailAddress, plan: m.planDisplayName || '' };
+    return { id: p === 'codex' ? codexKey(m.id,m.email) : m.id, email: m.email, plan: m.plan || '' };
   }
 
   function current(p) {
@@ -183,7 +202,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   function identityFrom(x) {
     const at = x.loginExpiresAt; let exp = typeof at === 'number' ? at : at ? Date.parse(at) : NaN;
     if (isFinite(exp) && exp < 1e12) exp *= 1000;   // giây -> ms
-    return { loggedIn: x.loggedIn === true, email: x.email || '', plan: x.subscriptionType || x.planTier || '', org: x.orgName || '', expiresAt: isFinite(exp) ? exp : null, at: now() };
+    return { loggedIn: x.loggedIn === true, email: x.email || '', plan: x.subscriptionType || x.planTier || '', org: x.orgName || '', orgId: x.orgId || '', expiresAt: isFinite(exp) ? exp : null, at: now() };
   }
   const readIdentity = d => { try { return readJson(j(d, 'identity.json')); } catch { return null; } };
   async function refreshIdentity(name) {
@@ -220,7 +239,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       let health = identityHealth(readIdentity(d));
       const ck = readCheck(d), ckOk = ck && now() - ck.at < 24 * 3600 && ck.at >= (ident.at || 0) - 3600;
       if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
-      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? String(ident.email).toLowerCase() : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge('claude', e.name), usage: readUsage('claude', e.name) });
+      out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? claudeKey(String(ident.email).toLowerCase(),ident) : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge('claude', e.name), usage: readUsage('claude', e.name) });
     }
     return markUseFirst(out.sort((a, b) => a.name.localeCompare(b.name)), true);
   }
@@ -275,7 +294,7 @@ function makeCore(home = os.homedir(), env = process.env) {
 
   function writeMeta(p, d, a) {
     if (p === 'claude') writeFileAtomic(j(d, 'oauthAccount.json'), JSON.stringify(a.raw, null, 2));
-    else writeFileAtomic(j(d, 'account.json'), JSON.stringify({ id: a.id, email: a.email, plan: a.plan }));
+    else writeFileAtomic(j(d, 'account.json'), JSON.stringify({ id: a.workspace || a.id, email: a.email, plan: a.plan }));
   }
 
   // ---- Siêu dữ liệu riêng của ứng dụng (nhãn, ghi chú, ghim, thư mục mặc định, dùng lần cuối): <profile>/.meta.json, cswitch bỏ qua file này ----
@@ -345,7 +364,7 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const prov = P(p), a = prov.account();
     if (!a) throw fail('notLoggedIn', 'Chưa đăng nhập ' + prov.label + ' trên máy này. Hãy đăng nhập bằng CLI trước.', { label: prov.label });
-    for (const e of list(p)) if ((e.id === a.id || (e.email && a.email && String(e.email).toLowerCase() === String(a.email).toLowerCase())) && e.name !== name) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name });
+    for (const e of list(p)) if ((sameSavedAccount(p, e, a)) && e.name !== name) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name });
     const d = pdir(p, name);
     for (const [pf, src] of Object.entries(prov.files)) if (exists(src)) copyFile(src, j(d, pf));
     writeMeta(p, d, a); touch(d);
@@ -449,7 +468,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       const c = j(d, '.credentials.json'), st = j(d, '.claude.json');
       if (!exists(c) || !exists(st)) return null;
       const a = readJson(st).oauthAccount;
-      return a && a.accountUuid ? { id: a.accountUuid, email: a.emailAddress, plan: a.planDisplayName || '', raw: a } : null;
+      return a && a.accountUuid ? { id: claudeKey(a.accountUuid,a), email: a.emailAddress, plan: a.planDisplayName || '', raw: a } : null;
     }
     return codexAccountFrom(j(d, 'auth.json'));
   }
@@ -459,11 +478,11 @@ function makeCore(home = os.homedir(), env = process.env) {
     checkName(name);
     const d = pendingDir('claude', id), x = exists(d) ? await statusOf(d) : null;
     if (!x || x.loggedIn !== true || !x.email) throw fail('noNewLogin', 'Chưa thấy đăng nhập mới. Hãy hoàn tất đăng nhập ở cửa sổ đã mở.');
-    const ident = identityFrom(x), emailKey = String(x.email).toLowerCase();
+    const ident = identityFrom(x), emailKey = claudeKey(String(x.email).toLowerCase(),ident);
     if (relogin) {
       const d0 = pdir('claude', name); if (!exists(d0)) throw fail('noProfile', `Không có profile '${name}'`, { name });
       const old = readIdentity(d0) || {};
-      if (old.email && String(old.email).toLowerCase() !== emailKey) throw fail('wrongAccount', `Bạn đã đăng nhập tài khoản khác (${x.email}). Hãy đăng nhập đúng tài khoản ${old.email}.`, { got: x.email, want: old.email });
+      if (old.email && claudeKey(String(old.email).toLowerCase(),old) !== emailKey) throw fail('wrongAccount', `Bạn đã đăng nhập tài khoản khác (${x.email}). Hãy đăng nhập đúng tài khoản ${old.email}.`, { got: x.email, want: old.email });
       const am = readAppMeta(d0), oldCfg = am.cfg; am.cfg = id; writeAppMetaRaw(d0, am);
       writeFileAtomic(j(d0, 'identity.json'), JSON.stringify(ident)); try { fs.rmSync(j(d0, '.check.json'), { force: true }); } catch {}
       if (oldCfg && oldCfg !== id) dropCfg(oldCfg);
@@ -492,7 +511,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       writeMeta(p, d0, a); touch(d0); try { fs.rmSync(j(d0, '.check.json'), { force: true }); } catch {} pendingCancel(p, id);
       return { name, email: a.email };
     }
-    for (const e of list(p)) { const m = metaOf(p, pdir(p, e.name)); if (m.id === a.id || (m.email && a.email && String(m.email).toLowerCase() === String(a.email).toLowerCase())) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name }); }
+    for (const e of list(p)) { const m = metaOf(p, pdir(p, e.name)); if (sameSavedAccount(p, m, a)) throw fail('alreadySaved', `Tài khoản này đã được lưu thành '${e.name}'.`, { name: e.name }); }
     const d = pdir(p, name); if (exists(d)) throw fail('exists', `Profile '${name}' đã tồn tại`, { name });
     const src = pendingDir(p, id);
     copyFile(j(src, p === 'claude' ? '.credentials.json' : 'auth.json'), j(d, p === 'claude' ? 'credentials.json' : 'auth.json'));
@@ -572,7 +591,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
       const us = H.claudeUsage(res.stdout);
       try { recordUsage(p, name, us.windows, 'check'); } catch { /* không chặn kết quả */ }
-      try { if (result.state === 'limited') markLimited(p, name, us.rejectedUntil); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
+      try { if (result.state === 'limited' && !us.modelOnly) markLimited(p, name, us.rejectedUntil); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
       if (managed) { try { await refreshIdentity(name); } catch { /* giữ bản cũ */ } }
       else if (!active && tmp && result.state !== 'relogin') {
         try {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
@@ -778,7 +797,15 @@ function makeCore(home = os.homedir(), env = process.env) {
       if (e.hook_event_name === 'SessionStart' && e.source === 'resume') { const f = j(P('claude').store, '.live.json'); try { const m = readJson(f); if (m[e.session_id]) { delete m[e.session_id]; writeFileAtomic(f, JSON.stringify(m)); } } catch { /* chưa có */ } }
     } else if (e.error === 'rate_limit') {
       if (flagFile) fs.writeFileSync(flagFile, 'rate_limit ' + new Date().toISOString() + '\n');
-      else { const a = liveAccount(); if (a) markLimited('claude', a); }
+      else {
+        const a = liveAccount();
+        const pins = j(P('claude').store, '.live.json');
+        if (e.session_id && exists(pins)) {
+          const pin = readJson(pins)[e.session_id];
+          if (pin && pin.name !== a) return;
+        }
+        if (a) markLimited('claude', a);
+      }
     }
   }
   // Profile lâu chưa đồng bộ (mặc định 30 ngày).

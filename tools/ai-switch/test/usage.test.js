@@ -54,7 +54,14 @@ test('aisw usage --refresh: lưu mức đã dùng từng tài khoản; hết lim
   assert.ok(!/SECRET/.test(x.out + fs.readFileSync(path.join(home, '.claude-profiles', 'a', '.usage.json'), 'utf8')));
   assert.match(aisw(home, ['usage']).out, /tuần: 49% \(reset \d\d:\d\d \d\d\/\d\d/); assert.match(aisw(home, ['list']).out, /tuần 49%/);
   assert.match(aisw(home, ['limits']).out, /reset lúc/);
-  assert.strictEqual(aisw(home, ['usage', 'khong-co']).code, 3); assert.strictEqual(aisw(home, ['usage', '--refresh', '-p', 'codex']).code, 2);
+  assert.strictEqual(aisw(home, ['usage', 'khong-co']).code, 3); const codex = aisw(home, ['usage', '--refresh', '-p', 'codex', '--json']);
+  if (process.env.AISW_NATIVE) {
+    assert.strictEqual(codex.code, 0);
+    assert.deepStrictEqual(codex.json.accounts, []);
+    assert.deepStrictEqual(codex.json.refreshErrors, {});
+  } else {
+    assert.strictEqual(codex.code, 2);
+  }
 });
 
 test('khung đã qua giờ reset thành 0% (đã reset); dấu hết limit hết đúng lúc reset; định dạng .limits cũ vẫn đọc được', () => {
@@ -91,6 +98,18 @@ test('live: chen vào status line đang có, chuyển nguyên dữ liệu, gỡ 
   aisw(home, ['live', 'uninstall']); assert.deepStrictEqual(r(f), {});
 });
 
+test('Claude health check keeps model-only rejections out of account cooldown', () => {
+  const home=mk('aisw-model-only-');
+  seed(home,'a','u1','a@example.org');
+  const file=path.join(home,'mock.cjs');
+  w(file, `console.log(JSON.stringify({type:'rate_limit_event',rate_limit_info:{status:'rejected',rateLimitType:'seven_day_opus',resetsAt:Math.floor(Date.now()/1000)+86400}}));
+    console.log(JSON.stringify({type:'result',is_error:true,result:"You've hit your weekly limit"}));process.exitCode=1;`);
+  const x=aisw(home,['usage','--refresh','--json'],{...fake,AI_SWITCH_CLAUDE_BASEARGS:JSON.stringify([file])});
+  const a=x.json.accounts[0];
+  assert.strictEqual(a.usage.windows[0].key,'seven_day_opus');
+  assert.strictEqual(a.limited,false);
+});
+
 test('statusline: ghi mức đã dùng cho đúng tài khoản; đổi tài khoản giữa phiên thì không gán nhầm; đầu vào hỏng vẫn chuyển tiếp và thoát 0', () => {
   const home = mk('aisw-u5-'); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn'); active(home, 'u1', 'a@x.vn');
   const msg = (sid, pct) => JSON.stringify({ session_id: sid, note: 'tiếng Việt', rate_limits: { seven_day: { used_percentage: pct, resets_at: T() + 9999 } } });
@@ -98,6 +117,8 @@ test('statusline: ghi mức đã dùng cho đúng tài khoản; đổi tài kho�
   assert.deepStrictEqual([usageOf(home, 'a').usage.windows[0].pct, usageOf(home, 'a').usage.source, usageOf(home, 'b').usage], [30, 'live', null]);
   active(home, 'u2', 'b@x.vn');   // đổi tài khoản chính, phiên s1 vẫn chạy bằng tài khoản cũ
   aisw(home, ['statusline', '--tee'], {}, msg('s1', 77)); assert.strictEqual(usageOf(home, 'b').usage, null); assert.strictEqual(usageOf(home, 'a').usage.windows[0].pct, 30);
+  aisw(home, ['hook','flag'], { AISW_FLAG:'' }, JSON.stringify({session_id:'s1',error:'rate_limit'}));
+  assert.strictEqual(usageOf(home,'b').limited,false);
   x = aisw(home, ['statusline', '--line'], {}, msg('s2', 5)); assert.strictEqual(x.out.trim(), 'b · tuần 5%'); assert.strictEqual(usageOf(home, 'b').usage.windows[0].pct, 5);
   aisw(home, ['statusline', '--tee'], {}, msg('s2', 100)); assert.strictEqual(usageOf(home, 'b').limited, true);
   x = aisw(home, ['statusline', '--tee'], {}, 'không phải json'); assert.deepStrictEqual([x.code, x.out, x.err], [0, 'không phải json', '']);

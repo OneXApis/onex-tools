@@ -12,10 +12,10 @@
 
 | Máy của bạn | Bấm để tải |
 |---|---|
-| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.7.4-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-Setup-0.7.4-x64.exe)** (khoảng 2,4 MB) |
-| **macOS 11 trở lên** (chip Apple và Intel dùng chung) | **[AI-Switch-0.7.4-universal.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-universal.zip)** (khoảng 6 MB) |
-| **Ubuntu 22.04, Debian 12 trở lên** | **[AI-Switch-0.7.4-linux-x64.deb](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-x64.deb)** (khoảng 5 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-arm64.deb) |
-| **Linux khác** (Fedora, Arch…) | **[AI-Switch-0.7.4-linux-x64.AppImage](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-x64.AppImage)** (khoảng 79 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/AI-Switch-0.7.4-linux-arm64.AppImage) |
+| **Windows 10/11 (64-bit)** | **[AI-Switch-Setup-0.8.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-Setup-0.8.1-x64.exe)** (khoảng 2,6 MB) |
+| **macOS 11 trở lên** (chip Apple và Intel dùng chung) | **[AI-Switch-0.8.1-universal.zip](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-0.8.1-universal.zip)** (khoảng 8 MB) |
+| **Ubuntu 22.04, Debian 12 trở lên** | **[AI-Switch-0.8.1-linux-x64.deb](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-0.8.1-linux-x64.deb)** (khoảng 5 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-0.8.1-linux-arm64.deb) |
+| **Linux khác** (Fedora, Arch…) | **[AI-Switch-0.8.1-linux-x64.AppImage](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-0.8.1-linux-x64.AppImage)** (khoảng 79 MB) · [bản ARM64](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-0.8.1-linux-arm64.AppImage) |
 
 **Windows:**
 1. Chạy file `.exe` vừa tải.
@@ -29,12 +29,12 @@
 
 **Ubuntu, Debian:** mở terminal ở thư mục vừa tải rồi chạy dòng dưới. Gói này kèm sẵn lệnh `aisw`.
 ```
-sudo apt install ./AI-Switch-0.7.4-linux-x64.deb
+sudo apt install ./AI-Switch-0.8.1-linux-x64.deb
 ```
 
 **Linux khác:** cho phép chạy rồi mở. Nếu báo thiếu FUSE thì cài gói `fuse2` (hoặc `libfuse2`).
 ```
-chmod +x AI-Switch-0.7.4-linux-x64.AppImage && ./AI-Switch-0.7.4-linux-x64.AppImage
+chmod +x AI-Switch-0.8.1-linux-x64.AppImage && ./AI-Switch-0.8.1-linux-x64.AppImage
 ```
 
 **Mở lên lần đầu:** cần cài sẵn Claude Code, Codex hoặc Gemini CLI. Bấm **Thêm tài khoản mới**, đăng nhập trên trình duyệt là tài khoản được lưu. Hướng dẫn dùng hằng ngày, gỡ cài đặt và xử lý sự cố: **[docs/GUIDE.md](docs/GUIDE.md)**.
@@ -46,6 +46,7 @@ chmod +x AI-Switch-0.7.4-linux-x64.AppImage && ./AI-Switch-0.7.4-linux-x64.AppIm
 - Cho biết tài khoản nào hết hạn đăng nhập hoặc sắp hết hạn, kiểm tra thật bằng một prompt ngắn, nhắc trước khi hết hạn.
 - Đăng nhập tài khoản mới hoặc đăng nhập lại chỉ một lần bấm, không đụng tài khoản đang dùng.
 - Nhãn, ghi chú, ghim, sắp xếp; xoá có thể hoàn tác (30 phút); khay hệ thống; sáng/tối/theo thiết bị; tiếng Việt và tiếng Anh.
+- **[Auto Switch cho Codex](docs/GUIDE.md#auto-switch-cho-codex-và-gemini):** hết hạn mức thì tự chuyển sang tài khoản dự phòng bạn đã chọn (mặc định tắt).
 - **Mức đã dùng từng tài khoản** (Claude, Codex) kèm giờ reset; bảng thao tác nhanh ở khay cập nhật trực tiếp, chuyển tài khoản bằng một lần bấm; dự báo lúc hết limit và báo trước; gợi ý tài khoản nên dùng trước.
 - Đồng bộ giao diện Claude Code giữa hai máy; báo cáo chẩn đoán đã che dữ liệu nhạy cảm; quy tắc công ty tuỳ chọn.
 
@@ -53,14 +54,14 @@ chmod +x AI-Switch-0.7.4-linux-x64.AppImage && ./AI-Switch-0.7.4-linux-x64.AppIm
 
 Dùng cho người thích terminal, máy chủ không có giao diện, script và hook. Là một file duy nhất, không cần Node:
 
-- **Windows:** tải [aisw-0.7.4-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/aisw-0.7.4-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
+- **Windows:** tải [aisw-0.8.1-x64.exe](https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/aisw-0.8.1-x64.exe), đổi tên thành `aisw.exe`, đặt vào một thư mục có trong `PATH`.
 - **macOS (cả hai loại chip):**
   ```
-  sudo curl -fL -o /usr/local/bin/aisw --create-dirs https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/aisw-0.7.4-macos-universal && sudo chmod +x /usr/local/bin/aisw
+  sudo curl -fL -o /usr/local/bin/aisw --create-dirs https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/aisw-0.8.1-macos-universal && sudo chmod +x /usr/local/bin/aisw
   ```
 - **Linux** (đã có sẵn nếu cài bằng `.deb`; máy ARM thay `x64` bằng `arm64`):
   ```
-  sudo curl -fL -o /usr/local/bin/aisw https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.7.4/aisw-0.7.4-linux-x64 && sudo chmod +x /usr/local/bin/aisw
+  sudo curl -fL -o /usr/local/bin/aisw https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/aisw-0.8.1-linux-x64 && sudo chmod +x /usr/local/bin/aisw
   ```
 
 | Lệnh | Việc |
@@ -72,7 +73,7 @@ Dùng cho người thích terminal, máy chủ không có giao diện, script v�
 | `aisw save/sync/rename/rm/trash/restore` | Lưu, cập nhật phiên (dùng được trong hook, `--quiet`), đổi tên, xoá có hoàn tác 30 phút |
 | `aisw claude [tên] [-- đối số]` | Chạy Claude Code **có giám sát**: hết limit thì tự chuyển sang tài khoản kế tiếp và nối lại cuộc trò chuyện (`--continue`). |
 | `aisw hook install\|uninstall\|status` | Gắn/gỡ hook vào `settings.json` của Claude Code: tự lưu token khi mở/đóng phiên và báo hết limit. Giữ nguyên hook khác, lưu bản cũ `settings.json.aisw.bak` |
-| `aisw usage [tên] [--refresh]` | Mức đã dùng và giờ reset của từng tài khoản. `--refresh` hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản); Codex tự đọc từ file phiên trên máy |
+| `aisw usage [tên] [--refresh]` | Mức đã dùng và giờ reset của từng tài khoản. `--refresh` hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản); Codex đọc phiên cục bộ và hỗ trợ `aisw usage -p codex --refresh` qua App Server, không gửi prompt |
 | `aisw live install\|uninstall\|status` | Theo dõi trực tiếp Claude Code: đọc mức đã dùng qua status line sau mỗi lượt trả lời, không tốn prompt. Status line đang có vẫn chạy và được trả lại nguyên vẹn khi gỡ |
 | `aisw limits [--clear [tên]]` | Tài khoản đang trong thời gian chờ sau khi hết limit (tới giờ reset thật nếu biết, không thì 60 phút, đổi bằng `AISW_COOLDOWN_MIN`) |
 | `aisw prune [--days N] [--yes]` | Liệt kê profile quá N ngày (mặc định 30) chưa đồng bộ, hỏi từng cái trước khi xoá (vào thùng rác 30 phút) |

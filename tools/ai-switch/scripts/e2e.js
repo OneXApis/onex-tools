@@ -48,7 +48,7 @@ const SCEN = {
   remote: { env: { AI_SWITCH_REMOTE_FAKE: path.join(root, 'test', 'fake-claude-remote.js') } },
   chrome: { env: {} },
   unsaved: { env: {}, seed: { noActiveProfile: true } },
-  providers: { env: {}, seed: { codexGemini: true } },
+  providers: { env: { AI_SWITCH_CODEX_BIN: nodeBin }, seed: { codexGemini: true, codexZero: true } },
   native: {
     env: h => ({ AI_SWITCH_TEST_DIALOGS: JSON.stringify({ folder: path.join(h, 'thu-muc-lam-viec'), exportTo: path.join(h, 'xuat.json'), importFrom: path.join(h, 'xuat.json'), saveText: path.join(h, 'chan-doan.txt') }), AI_SWITCH_TEST_OPENED: path.join(h, 'opened.txt'), AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) }),
     post: h => {
@@ -109,6 +109,7 @@ function seed(home, opt = {}) {
   }
   if (opt.releases) w(path.join(home, 'releases.json'), opt.releases);
   if (opt.codexGemini) {
+    if(opt.codexZero) w(path.join(home,'.codex-profiles','cx-1','.usage.json'),{source:'app-server',windows:['five_hour','seven_day'].map(key=>({key,pct:0,resetsAt:now+3600,at:now}))});
     const cx = (email, tok) => ({ tokens: { id_token: jwt(email), refresh_token: tok, account_id: email } });
     w(path.join(home, '.codex', 'auth.json'), cx('cx-live@x.vn', 'r0'));                       // đang dùng, chưa lưu
     w(path.join(home, '.codex-profiles', 'cx-1', 'auth.json'), cx('cx1@x.vn', 'r1')); w(path.join(home, '.codex-profiles', 'cx-1', 'account.json'), { id: 'cx1@x.vn', email: 'cx1@x.vn', plan: 'plus' });
@@ -128,7 +129,7 @@ for (const [name, sc] of Object.entries(SCEN)) {
   try {
     seed(home, sc.seed || {});
     const shot = path.join(home, 'out.png');
-    const src = '(function(){' + flowsSrc.replace("'__FLOW__'", JSON.stringify(name)) + '})()';
+    const src = '(function(){window.__fixtureDir='+JSON.stringify(home)+';' + flowsSrc.replace("'__FLOW__'", JSON.stringify(name)) + '})()';
     const env = { ...process.env, AI_SWITCH_MANAGED: '0', AI_SWITCH_ALLOW_TEST_HOOKS: '1', AI_SWITCH_HOME: home, AI_SWITCH_SHOT: shot, AI_SWITCH_NO_TERMINAL: '1', AI_SWITCH_W: '1000', AI_SWITCH_H: '760', AI_SWITCH_EVAL: src, ...(typeof sc.env === 'function' ? sc.env(home) : sc.env) };
     delete env.ELECTRON_RUN_AS_NODE;
     for (const k of Object.keys(env)) if (/^(ANTHROPIC_|CLAUDE_CODE_OAUTH)/.test(k)) delete env[k];

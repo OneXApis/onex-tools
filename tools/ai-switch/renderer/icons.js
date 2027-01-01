@@ -1,6 +1,9 @@
 'use strict';
 // Bộ icon 24x24 dạng nét (stroke), vẽ bằng SVG, dựng bằng DOM (không innerHTML).
 const ICONS = {
+  sort:'M3 5h12M3 10h8M3 15h4M17 9v11m-4-4 4 4 4-4',
+  chart: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
+  close: 'M6 6l12 12M6 18L18 6',
   switch: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
   play: 'M8 5v14l11-7z',
   parallel: 'M3 5h8v14H3zM13 5h8v14h-8z',

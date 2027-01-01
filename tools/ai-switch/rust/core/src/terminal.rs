@@ -6,6 +6,18 @@ use std::process::{Command, Stdio};
 
 fn safe_arg(a: &str) -> bool { !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "_@.+:=\\/-".contains(c)) }
 
+/// Chương trình (đối số đầu) có thể là đường dẫn đầy đủ: cho phép dấu cách, ngoặc và chữ có dấu vì sẽ được đặt trong ngoặc kép/đơn.
+fn safe_prog(a: &str) -> bool { !a.is_empty() && a.chars().all(|c| c.is_alphanumeric() || " _@.+:=\\/-()".contains(c)) }
+/// Lệnh có an toàn để ghép vào dòng lệnh của terminal không (bản kiểm thử giao diện cũng gọi để không bỏ sót lỗi).
+pub fn check_args(argv: &[String]) -> R<()> {
+    if argv.first().is_some_and(|p| safe_prog(p)) && argv[1..].iter().all(|a| safe_arg(a)) { Ok(()) } else { Err(fail("unsafeArg", "Tham số lệnh không an toàn")) }
+}
+/// Ghép thành một dòng; chương trình có ký tự ngoài nhóm an toàn thì đặt trong ngoặc.
+fn join_line(argv: &[String], quote: char) -> String {
+    let prog = if safe_arg(&argv[0]) { argv[0].clone() } else { format!("{quote}{}{quote}", argv[0]) };
+    std::iter::once(prog).chain(argv[1..].iter().cloned()).collect::<Vec<_>>().join(" ")
+}
+
 /// Terminal thường gặp trên Linux và cách truyền lệnh (các đối số rời, không ghép chuỗi).
 #[allow(dead_code)]
 const LINUX_TERMS: [(&str, &[&str]); 13] = [("x-terminal-emulator", &["-e"]), ("gnome-terminal", &["--"]), ("ptyxis", &["--"]), ("kgx", &["--"]), ("konsole", &["-e"]), ("xfce4-terminal", &["-x"]), ("mate-terminal", &["-x"]), ("tilix", &["-e"]), ("kitty", &[]), ("alacritty", &["-e"]), ("wezterm", &["start", "--"]), ("foot", &[]), ("xterm", &["-e"])];
@@ -25,9 +37,9 @@ fn linux_args(argv: &[String], extra_env: &HashMap<String, String>, path: &str, 
 
 /// Mở terminal (Windows: cmd.exe start; macOS: Terminal qua osascript; Linux: $TERMINAL rồi các terminal thường gặp).
 pub fn open_terminal(label: &str, argv: &[String], extra_env: &HashMap<String, String>, cwd: &Path) -> R<()> {
-    if !argv.iter().all(|a| safe_arg(a)) { return Err(fail("unsafeArg", "Tham số lệnh không an toàn")); }
+    check_args(argv)?;
     #[allow(unused_variables)]   // Linux truyền đối số rời, không dùng dòng ghép
-    let line = argv.join(" ");
+    let line = join_line(argv, if cfg!(windows) { '"' } else { '\'' });
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -79,6 +91,30 @@ mod tests {
         let env = HashMap::from([("CLAUDE_CONFIG_DIR".to_string(), "/h/a b/$(x)".to_string()), ("KHAC".to_string(), "bo".to_string())]);
         let a = linux_args(&v(&["claude", "--continue"]), &env, "/bin", Path::new("/du an/'x"));
         assert_eq!(&a[3..], &v(&["aisw", "/du an/'x", "PATH=/bin", "CLAUDE_CONFIG_DIR=/h/a b/$(x)", "claude", "--continue"])[..]);
+    }
+    #[test]
+    fn program_path_may_contain_spaces_arguments_may_not() {
+        let app = r"C:\Users\Nguyễn An\AppData\Local\AI Switch\aisw.exe";
+        assert!(check_args(&v(&[app, "work", "du-an"])).is_ok());
+        assert_eq!(join_line(&v(&[app, "work", "du-an"]), '"'), format!("\"{app}\" work du-an"));
+        assert_eq!(join_line(&v(&["claude", "--continue"]), '"'), "claude --continue");
+        for bad in [&["a\"b"][..], &["a&b"], &["a'b"], &["a%b"], &["aisw", "x y"], &["aisw", "x&y"], &[]] { assert!(check_args(&v(bad)).is_err(), "{bad:?}"); }
+    }
+    // Mở cửa sổ thật, chương trình nằm trong thư mục có dấu cách: cargo test -p aisw-core -- --ignored windows_real
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn windows_real_terminal() {
+        let d = std::env::temp_dir().join(format!("aisw term {}", std::process::id())).join("AI Switch");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("ghi.cmd"), "@echo %1^|%CODEX_HOME%> ket-qua.txt\r\n").unwrap();
+        let env = HashMap::from([("CODEX_HOME".to_string(), "C:\\a b".to_string())]);
+        open_terminal("Codex", &v(&[&d.join("ghi.cmd").to_string_lossy(), "du-an"]), &env, &d).unwrap();
+        let f = d.join("ket-qua.txt");
+        for _ in 0..100 { if f.is_file() { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert_eq!(std::fs::read_to_string(&f).unwrap().trim(), "du-an|C:\\a b");
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
     }
     // Mở terminal thật (cần màn hình): chạy trong CI bằng TERMINAL=xterm xvfb-run cargo test -- --ignored linux_real
     #[cfg(target_os = "linux")]
