@@ -27,11 +27,11 @@ function buildNotes({ version, changelog }) {
     '',
     '## Cài đặt',
     '- **Windows:** tải `AI-Switch-Setup-*.exe`, chạy. Nếu hiện "Windows đã bảo vệ PC của bạn": **Thông tin thêm → Vẫn chạy**.',
-    '- **macOS (chip Apple và Intel):** tải file `universal.zip`, mở ra, kéo **AI Switch** vào Applications rồi mở. Bản `.zip` đã ký và notarize; bản `.dmg` cũ thì chưa.',
+    '- **macOS (chip Apple và Intel):** tải file `universal.zip`, mở ra, kéo **AI Switch** vào Applications rồi mở.',
     '- **Linux:** Ubuntu/Debian tải `.deb` rồi `sudo apt install ./<file>.deb`; bản khác tải `.AppImage`, `chmod +x` rồi mở.',
     '- Hướng dẫn dùng: `tools/ai-switch/docs/GUIDE.md`.',
     '',
-    '> Bản dựng sẵn **chưa ký số**. Chỉ tải từ trang này. SHA256 của từng file nằm ở `SHA256SUMS-windows.txt` / `SHA256SUMS-macos.txt` (mỗi hệ điều hành một file, không ghi đè nhau).',
+    '> Bản macOS đã ký và được Apple xác nhận; bản Windows **chưa ký số**. Chỉ tải từ trang này. SHA256 của từng file nằm ở `SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt` và `SHA256SUMS-linux.txt`.',
   ].join('\n');
 }
 

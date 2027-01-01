@@ -6,8 +6,6 @@ Dành cho người dùng cuối. Ứng dụng giúp bạn **lưu nhiều tài kh
 
 ## Auto Switch cho Codex và Gemini
 
-> Có từ bản 0.8.1 (chưa phát hành).
-
 Mở tab Codex, bấm **Auto Switch**, chọn ít nhất một tài khoản dự phòng rồi bấm **Bật theo dõi**. Khi tài khoản đang dùng hết hạn mức, AI Switch đổi tài khoản mặc định trên máy sang tài khoản nên dùng tiếp theo và báo cho bạn.
 
 **Chọn tài khoản nào:** tài khoản đã ghim trước, rồi tài khoản có limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Danh sách chính và khay cũng theo thứ tự này. Trước khi chuyển, AI Switch hỏi lại Codex để chắc tài khoản đó còn hạn mức.
