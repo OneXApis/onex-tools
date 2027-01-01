@@ -48,6 +48,13 @@ pub fn hook_exe(env: &HashMap<String, String>) -> String {
     self_exe()
 }
 
+/// Lệnh `aisw` để ứng dụng mở phiên trong terminal: bản đi kèm nằm cạnh ứng dụng (Windows, macOS, .deb); AppImage thì dùng bản đã cài.
+pub fn cli_exe(env: &HashMap<String, String>, home: &Path) -> Option<PathBuf> {
+    let name = if cfg!(windows) { "aisw.exe" } else { "aisw" };
+    let beside = std::env::current_exe().ok().map(|p| p.with_file_name(name)).filter(|p| p.is_file() && std::env::var_os("APPIMAGE").is_none());
+    beside.or_else(|| Some(home.join(".local/bin").join(name)).filter(|p| p.is_file())).or_else(|| resolve_bin("aisw", name, env).map(|r| r.file))
+}
+
 /// Tìm file chạy: ghi đè bằng AI_SWITCH_<P>_BIN (+ _BASEARGS dạng JSON, chỉ để kiểm thử); nếu không thì tìm trong PATH.
 pub fn resolve_bin(provider: &str, default_name: &str, env: &HashMap<String, String>) -> Option<Resolved> {
     let ov = env.get(&format!("{}BIN", env_key(provider))).cloned();

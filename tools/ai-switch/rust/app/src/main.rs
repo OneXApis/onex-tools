@@ -70,6 +70,8 @@ fn user_data_dir(home: &Path) -> PathBuf {
     home.join(".config").join("ai-switch")
 }
 
+/// Chỉ gặp ở bản AppImage: các bản khác mang theo aisw.
+fn no_cli() -> aisw_core::err::Fail { fail("missing", "Chưa có lệnh aisw trên máy. Cài theo mục \"Dòng lệnh aisw\" trong README rồi thử lại. / The aisw command is missing. Install it as described in the README, then retry.") }
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
@@ -199,9 +201,7 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
             let v=c.workspace_view(&st.enabled)?;
             let p=v["data"]["workspaces"][&key]["provider"].as_str().ok_or_else(||fail("workspace","Workspace?"))?;
             st.check_p(p)?;
-            let bin=std::env::current_exe()?.with_file_name(if cfg!(windows){"aisw.exe"}else{"aisw"});
-            let cli=if bin.is_file(){bin}else{st.home.join(".local/bin").join(if cfg!(windows){"aisw.exe"}else{"aisw"})};
-            if !cli.is_file(){return Err(fail("workspace","Cần aisw trong ~/.local/bin"))}
+            let cli=aisw_core::exec::cli_exe(&c.env,&st.home).ok_or_else(no_cli)?;
             terminal(st,p,&[cli.to_string_lossy().into_owned(),"work".into(),key],&HashMap::new(),&st.home)?;
             Ok(Value::Null)
         }

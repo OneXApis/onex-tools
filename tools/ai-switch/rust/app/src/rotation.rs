@@ -137,17 +137,11 @@ pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
         ));
     }
     let cwd = launch_dir(st, &p, pool.active(), &sa(a, 3))?;
-    let bin = if cfg!(windows) { "aisw.exe" } else { "aisw" };
-    let beside = std::env::current_exe()?.with_file_name(bin);
-    let file = if beside.is_file() {
-        beside
-    } else {
-        st.home.join(".local/bin").join(bin)
-    };
-    if !file.is_file() || resolve_bin(&p, &p, &st.core.env).is_none() {
+    let file = aisw_core::exec::cli_exe(&st.core.env, &st.home).ok_or_else(no_cli)?;
+    if resolve_bin(&p, &p, &st.core.env).is_none() {
         return Err(fail(
             "missing",
-            format!("Cần aisw và {p} CLI / CLI missing"),
+            format!("Chưa cài {p} CLI trên máy. / {p} CLI is not installed."),
         ));
     }
     let mut argv = vec![

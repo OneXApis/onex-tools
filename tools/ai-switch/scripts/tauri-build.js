@@ -38,8 +38,17 @@ if (platform === 'darwin') {
   put(path.join(rust, 'target', 'release', 'aisw.exe'), `aisw-${V}-x64.exe`);
 }
 
+// Ứng dụng mang theo aisw để mở phiên trong terminal (Hub, Auto Switch). Tauri cần một file cho mỗi kiến trúc; .deb đã kèm aisw riêng, AppImage dùng bản cài ngoài.
+const side = path.join(rust, 'target', 'side'), extra = [];
+if (platform !== 'linux') {
+  fs.mkdirSync(side, { recursive: true });
+  const put1 = (src, triple) => fs.copyFileSync(src, path.join(side, 'aisw-' + triple + (platform === 'win32' ? '.exe' : '')));
+  if (platform === 'win32') put1(path.join(rust, 'target', 'release', 'aisw.exe'), (arch === 'arm64' ? 'aarch64' : 'x86_64') + '-pc-windows-msvc');
+  else { for (const t of MAC) put1(path.join(rust, 'target', t, 'release', 'aisw'), t); put1(path.join(rust, 'target', 'aisw-universal'), 'universal-apple-darwin'); }
+  extra.push('--config', 'sidecar.conf.json');
+}
 const args = platform === 'win32' ? ['--bundles', 'nsis'] : platform === 'darwin' ? ['--bundles', 'app,dmg', '--target', 'universal-apple-darwin'] : ['--bundles', 'appimage,deb'];
-run('npx', ['--yes', '@tauri-apps/cli@2', 'build', ...args], app, platform === 'win32');   // npx là .cmd trên Windows
+run('npx', ['--yes', '@tauri-apps/cli@2', 'build', ...args, ...extra], app, platform === 'win32');   // npx là .cmd trên Windows
 const bdir = path.join(rust, 'target', ...(platform === 'darwin' ? ['universal-apple-darwin'] : []), 'release', 'bundle');
 const pick = (sub, ext) => {   // chỉ lấy đúng phiên bản vừa dựng, không lấy bản cũ còn sót
   const d = path.join(bdir, sub), f = (fs.existsSync(d) ? fs.readdirSync(d) : []).find(f => f.endsWith(ext) && f.includes('_' + V + '_'));

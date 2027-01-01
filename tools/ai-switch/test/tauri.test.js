@@ -51,3 +51,10 @@ test('khoá quyền Tauri: chỉ core:default, không cấp quyền plugin cho t
   const conf = JSON.parse(read('rust/app/tauri.conf.json'));
   assert.strictEqual(conf.app.windows.length, 0, 'cửa sổ tạo bằng mã (đặt kích thước/chủ đề theo môi trường)');
 });
+
+test('bộ cài Windows và macOS mang theo aisw (Hub và Auto Switch mở phiên bằng lệnh này)', () => {
+  assert.deepStrictEqual(JSON.parse(read('rust/app/sidecar.conf.json')).bundle.externalBin, ['../target/side/aisw']);
+  const b = read('scripts/tauri-build.js');
+  assert.ok(b.includes("'--config', 'sidecar.conf.json'") && /x86_64'\) \+ '-pc-windows-msvc'/.test(b) && b.includes("'universal-apple-darwin'"));
+  assert.ok(JSON.parse(read('rust/app/tauri.linux.conf.json')).bundle.linux.deb.files['/usr/bin/aisw']);
+});

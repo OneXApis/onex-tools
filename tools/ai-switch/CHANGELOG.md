@@ -7,6 +7,7 @@
 - **Phiên CLI tự đổi tài khoản** cho Codex và Gemini: `aisw auto`, thử trước bằng `aisw auto-preview`. Gemini không có theo dõi nền vì điều khoản của Google.
 - **Hub:** xem hạn mức mọi tài khoản, mở phiên riêng, lưu workspace theo dự án (thư mục, tài khoản hoặc `@best`, model, OneX Standard, MCP HTTPS, API tương thích Claude), nhập chi phí và báo cáo nhóm thủ công. Xem [hướng dẫn](docs/WORKSPACE.md).
 - **Hạn mức Codex** 5 giờ và 7 ngày đọc qua Codex App Server, kể cả tài khoản chưa mở phiên. `aisw desktop-status` cho biết Codex đang mở dùng email nào.
+- Bản Windows và macOS mang theo `aisw`, nên mở phiên từ Hub và Auto Switch không cần cài thêm gì. Bản AppImage vẫn cần cài `aisw` riêng.
 - Kiểm tra chữ ký trước khi mở bộ cài Windows (cần khoá công khai lúc build).
 
 **Sửa**

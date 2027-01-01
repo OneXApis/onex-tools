@@ -1,6 +1,6 @@
 # Hub thử nghiệm trên Tauri và aisw
 
-Bấm **Hub** ở thanh bên. Dùng bản desktop và CLI cùng nhánh. Đặt aisw cạnh ứng dụng hoặc trong ~/.local/bin. Bản Electron cũ không có Hub. Chưa kiểm chứng trên macOS, Linux hay tài khoản thật.
+Bấm **Hub** ở thanh bên. Mở phiên từ Hub dùng lệnh `aisw` đi kèm ứng dụng (Windows, macOS, `.deb`). Bản AppImage cần [cài `aisw`](../README.md#dòng-lệnh-aisw-cùng-lõi-cùng-kho-profile-với-ứng-dụng) cùng phiên bản. Bản Electron cũ không có Hub. Chưa kiểm chứng trên macOS, Linux hay tài khoản thật.
 
 ## Hạn mức
 
