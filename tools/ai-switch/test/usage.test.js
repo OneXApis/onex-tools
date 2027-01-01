@@ -54,7 +54,14 @@ test('aisw usage --refresh: lưu mức đã dùng từng tài khoản; hết lim
   assert.ok(!/SECRET/.test(x.out + fs.readFileSync(path.join(home, '.claude-profiles', 'a', '.usage.json'), 'utf8')));
   assert.match(aisw(home, ['usage']).out, /tuần: 49% \(reset \d\d:\d\d \d\d\/\d\d/); assert.match(aisw(home, ['list']).out, /tuần 49%/);
   assert.match(aisw(home, ['limits']).out, /reset lúc/);
-  assert.strictEqual(aisw(home, ['usage', 'khong-co']).code, 3); assert.strictEqual(aisw(home, ['usage', '--refresh', '-p', 'codex']).code, 2);
+  assert.strictEqual(aisw(home, ['usage', 'khong-co']).code, 3); const codex = aisw(home, ['usage', '--refresh', '-p', 'codex', '--json']);
+  if (process.env.AISW_NATIVE) {
+    assert.strictEqual(codex.code, 0);
+    assert.deepStrictEqual(codex.json.accounts, []);
+    assert.deepStrictEqual(codex.json.refreshErrors, {});
+  } else {
+    assert.strictEqual(codex.code, 2);
+  }
 });
 
 test('khung đã qua giờ reset thành 0% (đã reset); dấu hết limit hết đúng lúc reset; định dạng .limits cũ vẫn đọc được', () => {

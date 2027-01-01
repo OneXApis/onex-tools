@@ -1,6 +1,8 @@
 # Nhật ký thay đổi
 
-## 0.8.1 (bản cục bộ, chưa phát hành)
+## 0.8.1 (chưa phát hành)
+
+- Claude chỉ ghi thời gian chờ cho toàn tài khoản khi lỗi kiểm tra không giới hạn riêng một model. Bỏ qua cờ hết hạn mức từ phiên đã ghim vào tài khoản khác.
 
 - Tự chọn dự phòng trong nhóm tài khoản người dùng cho phép. Codex có thể chuyển khi còn 5%, quay lại sau reset, ghi nhớ cấu hình và đối chiếu email với tiến trình đang chạy. Gemini CLI 0.74.1 trên Windows có bộ theo dõi thử nghiệm.
 - Thêm bảng tổng hợp hạn mức, dự báo, lịch sử tự chuyển và lệnh `aisw auto`, `aisw auto-preview`, `aisw desktop-status`. Phiên Desktop đang mở có thể phải đăng nhập lại.
