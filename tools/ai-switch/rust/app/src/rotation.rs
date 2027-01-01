@@ -1,5 +1,5 @@
 use super::*;
-use aisw_core::Rotation;
+use aisw_core::{err::Fail, Rotation};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
@@ -21,15 +21,11 @@ impl Monitor {
         json!({"options":opts,"names":self.current.as_ref().map(|x|x.0.names()).unwrap_or_default(),"status":self.status})
     }
 }
-fn monitor_for<'a>(st: &'a St, p: &str) -> &'a Mutex<Monitor> {
-    if p == "gemini" {
-        &st.gemini_monitor
-    } else {
-        &st.monitor
-    }
+fn saved(st: &St) -> PathBuf {
+    st.user_data.join("codex-monitor.json")
 }
-fn persist(st: &St, p: &str, pool: Option<&Rotation>) -> R<()> {
-    let path = st.user_data.join(format!("{p}-monitor.json"));
+fn persist(st: &St, pool: Option<&Rotation>) -> R<()> {
+    let path = saved(st);
     if let Some(v) = pool.filter(|p| p.remember) {
         std::fs::create_dir_all(&st.user_data)?;
         let tmp = path.with_extension("tmp");
@@ -41,36 +37,37 @@ fn persist(st: &St, p: &str, pool: Option<&Rotation>) -> R<()> {
     Ok(())
 }
 pub(super) fn restore(app: &AppHandle, st: &St) {
-    for p in ["codex", "gemini"] {
-        restore_one(app, st, p)
-    }
-}
-fn restore_one(app: &AppHandle, st: &St, p: &str) {
+    // Bản thử trước từng theo dõi Gemini nền; đã bỏ vì điều khoản của Google.
+    let _ = std::fs::remove_file(st.user_data.join("gemini-monitor.json"));
     if env_flag("AI_SWITCH_SHOT").is_some()
-        || st.check_p(p).is_err()
+        || st.check_p("codex").is_err()
         || st.policy.disable_health_check
     {
         return;
     }
-    if let Some(pool) = std::fs::read(st.user_data.join(format!("{p}-monitor.json")))
+    let Some(mut pool) = std::fs::read(saved(st))
         .ok()
         .and_then(|b| serde_json::from_slice::<Rotation>(&b).ok())
-    {
-        if pool.provider() == p && pool.valid(&st.core) {
-            let _ = start(app, st, pool);
+    else {
+        return;
+    };
+    if pool.revive(&st.core) {
+        let _ = start(app, st, pool);
+    } else {
+        let _ = persist(st, None);
+        st.monitor.lock().unwrap().status = if st.lang() == "en" {
+            "Auto Switch is off: the saved group no longer has two accounts. Set it up again."
         } else {
-            let _ = persist(st, &p, None);
-            monitor_for(st, &p).lock().unwrap().status =
-                "Auto Switch · Kiểm tra lại tài khoản / Review accounts".into();
+            "Auto Switch đã tắt: nhóm đã lưu không còn đủ hai tài khoản. Hãy bật lại và chọn tài khoản."
         }
+        .into();
     }
 }
 fn start(app: &AppHandle, st: &St, pool: Rotation) -> R<Value> {
-    let p = pool.provider().to_owned();
     let cancel = Arc::new(AtomicBool::new(false));
     {
-        let mut m = monitor_for(st, &p).lock().unwrap();
-        persist(st, &p, Some(&pool))?;
+        let mut m = st.monitor.lock().unwrap();
+        persist(st, Some(&pool))?;
         m.stop();
         m.current = Some((pool.clone(), cancel.clone()));
     }
@@ -78,7 +75,7 @@ fn start(app: &AppHandle, st: &St, pool: Rotation) -> R<Value> {
         let (app, st) = (app.clone(), st.clone());
         std::thread::spawn(move || watch(&app, &st, pool, cancel));
     }
-    return Ok(json!(true));
+    Ok(json!(true))
 }
 
 pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
@@ -89,16 +86,22 @@ pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
         return Err(fail("badProvider", "Codex / Gemini"));
     }
     if mode == "status" {
-        let mut v = monitor_for(st, &p).lock().unwrap().view();
+        let mut v = if p == "codex" {
+            st.monitor.lock().unwrap().view()
+        } else {
+            Monitor::default().view()
+        };
         v["history"] = json!(Rotation::history(&st.core, &p));
         return Ok(v);
     } else if mode == "desktop" && p == "codex" {
         return Ok(json!(st.core.desktop_status()));
     }
     if mode == "off" {
-        let mut m = monitor_for(st, &p).lock().unwrap();
-        persist(st, &p, None)?;
-        m.stop();
+        if p == "codex" {
+            let mut m = st.monitor.lock().unwrap();
+            persist(st, None)?;
+            m.stop();
+        }
         return Ok(json!(true));
     }
     let names: Vec<String> = serde_json::from_value(a.get(2).cloned().unwrap_or_default())?;
@@ -108,14 +111,18 @@ pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
             return Err(fail("badName", "Rename profile starting with '-'"));
         }
     }
-    let mut pool = Rotation::new(&st.core, &p, &names)?;
+    let cross = a.get(5).is_some_and(|o| o["cross"] == true);
+    let mut pool = Rotation::new(&st.core, &p, &names, cross)?;
     if mode == "watch" {
+        if p != "codex" {
+            return Err(fail("badProvider", "Codex"));
+        }
         if st.policy.disable_health_check {
             return Err(fail("policyOff", "Monitoring disabled"));
         }
         if let Some(opts) = a.get(5) {
-            pool.early = p == "codex" && opts["early"] == true;
-            pool.return_home = p == "codex" && opts["returnHome"] == true;
+            pool.early = opts["early"] == true;
+            pool.return_home = opts["returnHome"] == true;
             pool.remember = opts["remember"] == true;
         }
         return start(app, st, pool);
@@ -123,7 +130,7 @@ pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
     if mode != "chat" {
         return Err(fail("badArg", "Unknown mode"));
     }
-    if monitor_for(st, &p).lock().unwrap().current.is_some() {
+    if p == "codex" && st.monitor.lock().unwrap().current.is_some() {
         return Err(fail(
             "busy",
             "Tắt theo dõi trước. / Turn off monitoring first.",
@@ -149,6 +156,9 @@ pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
         "-p".into(),
         p.clone(),
     ];
+    if cross {
+        argv.push("--cross-workspace".into());
+    }
     argv.extend(names);
     let id = sa(a, 4);
     if !id.is_empty() {
@@ -168,115 +178,155 @@ pub(super) fn route(app: &AppHandle, st: &St, a: &[Value]) -> R<Value> {
     terminal(st, &p, &argv, &HashMap::new(), &cwd)?;
     Ok(json!(true))
 }
-fn watch(app: &AppHandle, st: &St, mut pool: Rotation, cancel: Arc<AtomicBool>) {
-    let p = pool.provider().to_owned();
-    let mut failures = 0;
-    loop {
-        if cancel.load(Ordering::SeqCst) {
-            return;
+/// Một lượt theo dõi lỗi thì làm gì: (câu báo, chờ bao lâu, có cần báo cho người dùng không).
+/// Không lỗi nào làm Auto Switch tự tắt, trừ khi công ty tắt bằng chính sách.
+fn hiccup(e: &Fail, failures: u32, active: &str, vi: bool) -> (String, u64, bool) {
+    let say = |v: String, en: String| if vi { v } else { en };
+    match e.code.as_str() {
+        "outside" => (
+            say(
+                "Auto Switch tạm nghỉ: bạn đang dùng tài khoản ngoài nhóm đã chọn. Quay lại tài khoản trong nhóm thì tự chạy tiếp.".into(),
+                "Auto Switch is paused: the current account is outside your group. It resumes when you switch back.".into(),
+            ),
+            60,
+            false,
+        ),
+        "noBackup" => (
+            say(
+                format!("Chưa có tài khoản dự phòng còn hạn mức. Vẫn dùng {active} và kiểm tra lại mỗi 5 phút."),
+                format!("No backup has quota left. Staying on {active}, checking every 5 minutes."),
+            ),
+            300,
+            true,
+        ),
+        "signin" | "mismatch" => (
+            say(
+                format!("Chưa đọc được hạn mức của {active}: cần đăng nhập lại Codex. Auto Switch vẫn bật."),
+                format!("Cannot read {active}'s usage: sign in to Codex again. Auto Switch stays on."),
+            ),
+            300,
+            true,
+        ),
+        _ => {
+            let wait = (60u64 << failures.min(4)).min(900);
+            (
+                say(
+                    "Chưa kiểm tra được hạn mức Codex. Auto Switch vẫn bật và sẽ tự thử lại.".into(),
+                    "Could not check Codex usage. Auto Switch stays on and will retry.".into(),
+                ),
+                wait,
+                false,
+            )
         }
+    }
+}
+fn switched(st: &St, old: &str, next: &str, vi: bool) -> String {
+    let v = st.core.desktop_status();
+    let same = v.as_ref().and_then(|v| v["emailMatches"].as_bool());
+    let unclear = v.as_ref().is_some_and(|v| v["workspaceUnclear"] == true);
+    let detail = match (same, unclear, vi) {
+        (Some(false), _, true) => "Codex đang mở vẫn dùng email khác: hãy mở lại hoặc đăng nhập lại.",
+        (Some(false), _, false) => "The open Codex still uses another email: reopen it or sign in again.",
+        (Some(true), false, true) => "Codex đang mở đã dùng đúng email.",
+        (Some(true), false, false) => "The open Codex uses the right email.",
+        (Some(true), true, true) => "Email này có ở nhiều workspace: hãy kiểm tra workspace trong Codex trước khi gửi tiếp.",
+        (Some(true), true, false) => "This email is in several workspaces: check the workspace in Codex before continuing.",
+        (None, _, true) => "Chưa xác minh được phiên đang mở: hãy kiểm tra trước khi gửi tiếp.",
+        (None, _, false) => "The running session is unverified: check it before continuing.",
+    };
+    format!("Codex · {old} → {next}. {detail}")
+}
+fn watch(app: &AppHandle, st: &St, mut pool: Rotation, cancel: Arc<AtomicBool>) {
+    let stopped = || cancel.load(Ordering::SeqCst);
+    let mut failures = 0;
+    let mut trouble = false;
+    while !stopped() {
         let old = pool.active().to_string();
-        let result = pool.monitor(&st.core, || !cancel.load(Ordering::SeqCst));
+        let result = pool.monitor(&st.core, || !stopped());
         let vi = st.lang() != "en";
-        let (message, stop) = match result {
+        let (mut wait, mut notify, mut off) = (60, false, false);
+        // None: giữ nguyên câu trạng thái đang hiện.
+        let message = match result {
             Ok(None) => {
                 failures = 0;
-                (String::new(), false)
+                std::mem::take(&mut trouble).then(String::new)
             }
             Ok(Some(next)) => {
                 failures = 0;
-                let daemon = if p == "codex" {
-                    st.core.desktop_status()
-                } else {
-                    None
-                };
-                let detail = match (
-                    p.as_str(),
-                    daemon.as_ref().and_then(|v| v["emailMatches"].as_bool()),
-                    vi,
-                ) {
-                    ("codex", Some(false), true) => {
-                        "Codex vẫn dùng email khác. Mở lại hoặc đăng nhập lại."
-                    }
-                    ("codex", Some(false), false) => {
-                        "Codex still uses another email. Reopen or sign in again."
-                    }
-                    ("codex", Some(true), true) => "Email trên tiến trình Codex khớp.",
-                    ("codex", Some(true), false) => "Codex daemon email matches.",
-                    (_, _, true) => {
-                        "Chưa xác minh được phiên đang mở. Kiểm tra trước khi gửi tiếp."
-                    }
-                    _ => "Running session unverified. Check it before continuing.",
-                };
-                (format!("{p} · {old} → {next}. {detail}"), false)
+                trouble = false;
+                notify = true;
+                Some(switched(st, &old, &next, vi))
+            }
+            Err(e) if e.code == "policyOff" => {
+                off = true;
+                notify = true;
+                Some(if vi { "Auto Switch đã tắt theo chính sách của công ty.".into() } else { "Auto Switch was turned off by company policy.".into() })
             }
             Err(e) => {
+                let (text, pause, tell) = hiccup(&e, failures, pool.active(), vi);
                 failures += 1;
-                let stop = !(pool.return_home && e.code == "noBackup")
-                    && (failures >= 3
-                        || matches!(
-                            e.code.as_str(),
-                            "changed" | "noBackup" | "policyOff" | "mismatch" | "signin"
-                        ));
-                (
-                    if vi {
-                        format!(
-                            "{} · {}",
-                            if stop {
-                                "Đã dừng"
-                            } else {
-                                "Sẽ thử lại"
-                            },
-                            e.message
-                        )
-                    } else {
-                        format!(
-                            "{} · {}",
-                            if stop { "Stopped" } else { "Retrying" },
-                            e.message
-                        )
-                    },
-                    stop,
-                )
+                trouble = true;
+                wait = pause;
+                notify = tell;
+                Some(text)
             }
         };
-        if !message.is_empty() {
-            let mut m = monitor_for(st, &p).lock().unwrap();
-            if cancel.load(Ordering::SeqCst) {
+        let moved = old != pool.active();
+        if message.is_some() || moved {
+            let mut m = st.monitor.lock().unwrap();
+            if stopped() {
                 return;
             }
-            if stop {
-                let _ = persist(st, &p, None);
+            if off {
                 m.stop();
-            } else if old != pool.active() {
-                if let Err(_) = persist(st, &p, Some(&pool)) {
-                    let _ = persist(st, &p, None);
-                }
+            } else if moved {
+                let _ = persist(st, Some(&pool));
                 m.current = Some((pool.clone(), cancel.clone()));
             }
-            let notify = message != m.status;
-            m.status = message.clone();
+            let text = message.unwrap_or_default();
+            let fresh = text != m.status;
+            m.status = text.clone();
             drop(m);
-            if notify && st.settings.lock().unwrap().notify {
+            if fresh && notify && st.settings.lock().unwrap().notify {
                 let _ = app
                     .notification()
                     .builder()
                     .title("AI Switch · Auto Switch")
-                    .body(&message)
+                    .body(&text)
                     .show();
             }
-            let _ = app.emit("rotation-status", message);
-            let _ = app.emit("refresh", ());
-            rebuild_tray(app, st);
+            if fresh || moved {
+                if notify {
+                    let _ = app.emit("rotation-status", text);
+                }
+                let _ = app.emit("refresh", ());
+                rebuild_tray(app, st);
+            }
         }
-        if stop {
+        if off {
             return;
         }
-        for _ in 0..60 {
-            if cancel.load(Ordering::SeqCst) {
+        for _ in 0..wait {
+            if stopped() {
                 return;
             }
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn hiccups_never_stop_and_back_off() {
+        let mut last = 0;
+        for n in 0..40 {
+            let (text, wait, tell) = hiccup(&fail("timeout", ""), n, "a", true);
+            assert!(text.contains("vẫn bật") && wait >= last && wait <= 900 && !tell);
+            last = wait;
+        }
+        assert_eq!(last, 900);
+        assert!(hiccup(&fail("noBackup", ""), 0, "a", true).0.contains("Vẫn dùng a"));
+        assert_eq!(hiccup(&fail("outside", ""), 9, "a", false).1, 60);
     }
 }

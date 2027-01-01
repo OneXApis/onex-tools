@@ -4,13 +4,13 @@ Bấm **Hub** ở thanh bên. Dùng bản desktop và CLI cùng nhánh. Đặt a
 
 ## Hạn mức
 
-Mở **Hub** bằng biểu tượng bốn ô trên thanh bên. Nếu có tài khoản Codex, Hub ưu tiên hiển thị Codex. Chọn nhà cung cấp, tìm theo tên profile và sắp xếp theo điểm, tên hoặc giờ reset gần nhất. Hai thanh trên mỗi hàng thể hiện phần **còn lại** của 5 giờ và 7 ngày. Thanh xám là mẫu cũ. Mở **Lịch sử** để xem phần **đã dùng** cao nhất mỗi ngày. **Đọc lại dữ liệu** chỉ tải lại dữ liệu cục bộ.
+Mở **Hub** bằng biểu tượng bốn ô trên thanh bên. Nếu có tài khoản Codex, Hub ưu tiên hiển thị Codex. Chọn nhà cung cấp, tìm theo tên profile và sắp xếp theo thứ tự nên dùng, tên hoặc giờ reset gần nhất. Hai thanh trên mỗi hàng là phần **đã dùng** của 5 giờ và 7 ngày, giống danh sách chính. Thanh xám là số liệu cũ hơn 2 giờ. Mở **Lịch sử** để xem mức đã dùng cao nhất mỗi ngày. **Đọc lại dữ liệu** chỉ tải lại dữ liệu cục bộ.
 
 Với Claude và Codex, bấm **Mở riêng** để chạy CLI bằng tài khoản đã chọn mà không đổi phiên chính. Biểu tượng thư mục cạnh nút này tạo cấu hình Workspace với tài khoản đã chọn sẵn. Bấm **Chọn thư mục** để điền đường dẫn và gợi ý tên workspace.
 
-Mỗi lần lõi Rust ghi được số liệu mới, nó lưu đỉnh phần trăm theo từng cửa sổ 5 giờ và 7 ngày vào .daily.json của profile. Biểu đồ 7 hoặc 30 ngày tính theo UTC. Khoảng trống nghĩa là chưa đo. Không quy đổi phần trăm giữa các gói thành token. Tỷ lệ còn lại là trung bình đơn giản của các cửa sổ còn hiệu lực, có mẫu trong 2 giờ.
+Mỗi lần lõi Rust ghi được số liệu mới, nó lưu đỉnh phần trăm theo từng cửa sổ 5 giờ và 7 ngày vào .daily.json của profile. Biểu đồ 7 hoặc 30 ngày tính theo UTC. Khoảng trống nghĩa là chưa đo. Không quy đổi phần trăm giữa các gói thành token. Tỷ lệ đã dùng là trung bình đơn giản của các cửa sổ còn hiệu lực, có mẫu trong 2 giờ.
 
-Điểm lấy theo cửa sổ chật nhất. Lấy phần trăm còn lại trừ 1 điểm mỗi 6 phút từ lần đo cuối, trừ tối đa 35 điểm theo phần thời gian có nguy cơ hết sớm, cộng 5 điểm nếu còn tối đa 1 giờ đến reset. Bỏ qua tài khoản cần đăng nhập lại, bị giới hạn hay có số liệu quá 2 giờ. Chọn @best khi muốn tính lại lúc mở. Nếu không có điểm dương, lệnh dừng. Phiên đã mở không tự đổi tài khoản.
+**Đề xuất** là tài khoản nên dùng lúc này: đã ghim trước, rồi limit tuần sắp reset, rồi đã dùng ít nhất; bỏ qua tài khoản hết hạn mức hoặc cần đăng nhập lại. Auto Switch và gợi ý khi hết limit cũng theo thứ tự này. Chọn `@best` để mở tài khoản được đề xuất lúc đó; không còn tài khoản nào dùng được thì lệnh dừng. Phiên đã mở không tự đổi tài khoản.
 
 ## Workspace và OneX Standard
 
@@ -44,4 +44,4 @@ Mục Nhóm chỉ nhận báo cáo do thành viên đồng ý chia sẻ thủ c�
 
 Quản trị viên cần đặt biến AISW_UPDATE_ED25519 lúc biên dịch bằng khoá công khai Ed25519 dạng 64 ký tự hex. Giữ khoá riêng trong hệ thống phát hành. Chạy `node scripts/sign-update.js <file-setup.exe> <file-PEM-bên-ngoài-repo>` với cùng biến công khai rồi đính kèm file .exe.sig cạnh .exe trên GitHub Release. Chữ ký bao gồm tên repo, tên file chứa phiên bản và SHA-256 của file. Đây là chữ ký rời, không thay cho Authenticode.
 
-Hub chỉ tải khi người dùng xác nhận. Dùng gh.exe tại C:\Program Files\GitHub CLI đã đăng nhập, chọn tag ai-switch-vX.Y.Z mới nhất trong 100 release gần nhất, kể cả pre-release. Kiểm tra chữ ký rồi mở trình cài và thoát. Quay lại sẽ tải lại phiên bản trước đã ghi lúc bắt đầu cập nhật, cũng yêu cầu chữ ký hợp lệ. Nếu huỷ trình cài, phiên bản đang chạy vẫn giữ nguyên. Không tự cập nhật CLI rời. Bản 0.7.3 chưa có chữ ký rời nên không thể dùng nó làm đích rollback qua Hub. Bản build thiếu khoá sẽ từ chối cài đặt.
+Hub chỉ tải khi người dùng xác nhận. Dùng gh.exe tại C:\Program Files\GitHub CLI đã đăng nhập, chọn tag ai-switch-vX.Y.Z mới nhất trong 100 release gần nhất, kể cả pre-release. Kiểm tra chữ ký rồi mở trình cài và thoát. Quay lại sẽ tải lại phiên bản trước đã ghi lúc bắt đầu cập nhật, cũng yêu cầu chữ ký hợp lệ. Nếu huỷ trình cài, phiên bản đang chạy vẫn giữ nguyên. Không tự cập nhật CLI rời. Các bản tới 0.7.4 chưa có chữ ký rời nên không thể dùng làm đích rollback qua Hub. Bản build thiếu khoá sẽ từ chối cài đặt.

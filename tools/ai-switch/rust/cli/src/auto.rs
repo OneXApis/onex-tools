@@ -154,11 +154,14 @@ fn run_turn(
     }
     result
 }
-pub(super) fn start(c: &Ctx, p: &str, names: &[String], rest: &[String]) {
+pub(super) fn start(c: &Ctx, p: &str, names: &[String], rest: &[String], cross: bool) {
     if rest.len() > 1 || rest.first().is_some_and(|id| !uuid(id)) {
         c.usage("Sau -- chỉ nhận UUID của phiên đã lưu.")
     }
-    let mut pool = c.ok(Rotation::new(&c.core, p, names));
+    let mut pool = match Rotation::new(&c.core, p, names, cross) {
+        Err(e) if e.code == "crossWorkspace" => c.usage("Các tài khoản thuộc workspace khác nhau. Nếu được phép dùng chung nội dung hội thoại, thêm --cross-workspace."),
+        r => c.ok(r),
+    };
     let r = resolve(c, p);
     let mut session = rest.first().cloned();
     let mut pending = false;

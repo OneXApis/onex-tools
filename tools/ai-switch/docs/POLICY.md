@@ -10,7 +10,9 @@
 
 ## Cách dùng đúng
 - Chỉ dùng cho **tài khoản của chính bạn, trên máy của bạn**. Không chia sẻ thư mục profile, file xuất hay token cho ai.
-- AI Switch **không gọi API của nhà cung cấp**. Đăng nhập, kiểm tra thật ("hi") và mở công cụ đều do chính CLI chính thức làm.
+- AI Switch **không gọi API của nhà cung cấp**. Đăng nhập, kiểm tra thật ("hi"), đọc hạn mức Codex (qua `codex app-server`) và mở công cụ đều do chính CLI chính thức làm.
+- **Không thêm theo dõi hạn mức Gemini nền.** Gemini CLI không có lệnh trả hạn mức, nên muốn đọc phải dùng OAuth của nó để gọi thẳng dịch vụ của Google, đúng điều Google cấm. Bản thử 0.8.0 từng làm vậy và đã bỏ trước khi phát hành. Chỉ đổi tài khoản khi chính `gemini` báo hết hạn mức trong phiên `aisw auto`.
+- Auto Switch dùng chung nội dung hội thoại giữa các tài khoản được chọn. Khác workspace thì người dùng phải xác nhận được phép.
 - Mỗi tài khoản phải do chính người dùng đăng nhập bằng gói hợp lệ của họ; công cụ không tạo, mua, thuê hay chia sẻ tài khoản.
 
 ## Quyết định đã chốt (30/12/2026, chủ dự án)

@@ -90,6 +90,13 @@ pub struct Entry {
     /// Đang dùng: xem mark_use_first.
     pub in_use: bool,
 }
+impl Entry {
+    /// Mã workspace Codex của gói công ty/nhóm; None với gói cá nhân hoặc nhà cung cấp khác.
+    pub fn workspace(&self) -> Option<String> {
+        if matches!(self.plan.to_lowercase().as_str(), "free" | "go" | "plus" | "pro" | "api") { return None; }
+        serde_json::from_str::<[String; 2]>(self.id.as_deref()?).ok().map(|[w, _]| w).filter(|w| !w.is_empty())
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct TrashItem {
@@ -933,7 +940,8 @@ impl Core {
             if !exists(&d0) { return Err(fail_p("noProfile", format!("Không có profile '{name}'"), json!({"name": name}))); }
             let old = self.read_identity(&d0).unwrap_or(json!({}));
             let oe = s(&old, "email");
-            if !oe.is_empty() && claude_key(&oe.to_lowercase(),&old) != key { return Err(fail_p("wrongAccount", format!("Bạn đã đăng nhập tài khoản khác ({email}). Hãy đăng nhập đúng tài khoản {oe}."), json!({"got": email, "want": oe}))); }
+            let same = if s(&old, "orgId").is_empty() { oe.eq_ignore_ascii_case(&email) } else { claude_key(&oe.to_lowercase(),&old) == key };   // bản lưu cũ chưa có mã tổ chức: so email
+            if !oe.is_empty() && !same { return Err(fail_p("wrongAccount", format!("Bạn đã đăng nhập tài khoản khác ({email}). Hãy đăng nhập đúng tài khoản {oe}."), json!({"got": email, "want": oe}))); }
             let mut am = self.read_app_meta(&d0);
             let old_cfg = am.get("cfg").and_then(|x| x.as_str()).map(String::from);
             am.insert("cfg".into(), json!(id));
@@ -1125,8 +1133,7 @@ impl Core {
         let all = self.list(p)?;
         let spent: HashSet<String> = all.iter().filter(|x| tried.contains(&x.name) || x.limited.is_some()).filter_map(|x| x.id.clone()).collect();
         let mut c: Vec<Entry> = all.into_iter().filter(|x| !tried.contains(&x.name) && x.limited.is_none() && !x.id.as_ref().map(|i| spent.contains(i)).unwrap_or(false) && x.health.state != "relogin").collect();
-        // Ghim trước, rồi sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
-        c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(usage::first_hour(a).cmp(&usage::first_hour(b))).then(usage::used_of(a).total_cmp(&usage::used_of(b))).then(name_cmp(&a.name, &b.name)));
+        c.sort_by(usage::order);
         Ok(c.into_iter().next().map(|e| e.name))
     }
     /// Profile lâu chưa đồng bộ (mặc định 30 ngày): (tên, email, số ngày).
@@ -1312,19 +1319,26 @@ mod tests {
         let _=fs::remove_dir_all(h);
     }
     #[test]
-    fn daily_peak_and_stale_score(){
+    fn daily_peak_and_one_recommendation(){
         let h=tmp("daily");let c=core(&h);
         seed(&h,"demo","fake","demo@example.invalid",10);
         let t=now();
         let make=|pct:i64|claude_usage(&json!({"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"seven_day":{"utilization":pct as f64/100.0,"resetsAt":t+20000}}}}).to_string()).0;
         let p=vec!["claude".to_string()];
         c.record_usage("claude","demo",&make(75),"test",t-9000).unwrap();
-        assert!(c.workspace_view(&p).unwrap()["rows"][0]["score"].is_null());
         for n in [60,30] {c.record_usage("claude","demo",&make(n),"test",t).unwrap();}
         c.workspace_edit("workspaces","best",json!({"dir":h,"profile":"@best","provider":"claude"})).unwrap();
         assert_eq!(c.workspace_launch("best").unwrap().0.profile,"demo");
         let row=c.workspace_view(&p).unwrap()["rows"][0].clone();
-        assert!(row["score"].as_i64().unwrap()>0);
+        assert_eq!(row["best"],true);
+        // Hub, @best và gợi ý khi hết limit phải chỉ cùng một tài khoản.
+        seed(&h,"other","fake2","other@example.invalid",10);
+        c.record_usage("claude","other",&make(5),"test",t).unwrap();
+        let next=c.next_account("claude",&[]).unwrap().unwrap();
+        let rows=c.workspace_view(&p).unwrap()["rows"].as_array().unwrap().clone();
+        assert_eq!(rows.iter().filter(|r|r["best"]==true).map(|r|r["name"].as_str().unwrap()).collect::<Vec<_>>(),vec![next.as_str()]);
+        assert_eq!(rows[0]["name"],next.as_str());
+        assert_eq!(c.workspace_launch("best").unwrap().0.profile,next);
         assert!(row["days"][(t/86400).to_string()]["seven_day"].as_f64().unwrap()>=60.);
         let _=fs::remove_dir_all(h);
     }

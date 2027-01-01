@@ -405,6 +405,7 @@ F.providers = async () => {
     ok('Auto Switch: backups opt-in',backup&&!backup.checked&&q('#autoDialog .dfoot .pri').disabled);
     ok('Quota overview',q('#quotaOverview .quotaCards')?.children.length===4);
     const prefs=[...document.querySelectorAll('#autoDialog .autoPrefs input')];
+    ok('Auto Switch: thấy email và workspace từng tài khoản',qa('#autoDialog .autoWho small').length>1&&qa('#autoDialog .autoWho small').every(x=>/@/.test(x.textContent)));
     ok('Auto preferences opt-in',prefs.length===3&&prefs.every(x=>!x.checked));
     prefs.forEach(x=>x.click());
     backup.click();q('#autoDialog .dfoot .pri').click();
@@ -427,6 +428,14 @@ F.providers = async () => {
   q('#newName').value = 'g-live'; clickBtn('#banners', T('Lưu', 'Save'));
   ok('Gemini: lưu tài khoản đang dùng', !!(await until(() => row('g-live') && row('g-live').classList.contains('active'))), toastText());
   ok('Gemini: chuyển sang gem-1', clickBtn('.acct[data-name="gem-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('gem-1') && row('gem-1').classList.contains('active'))));
+  if(window.__TAURI__){
+    q('#autoOpen').click();await until(()=>q('#autoDialog').open);
+    ok('Gemini: không có theo dõi nền, vẫn có phiên CLI',!q('#autoDialog .autoPrefs')&&!qa('#autoDialog button').some(b=>T('Bật theo dõi','Enable monitoring').test(b.textContent))&&qa('#autoDialog button').some(b=>T('Mở phiên CLI','Start CLI').test(b.textContent)));
+    const other=q('#autoDialog .autoProfile input:not(:disabled)'), start=qa('#autoDialog button').find(b=>T('Mở phiên CLI','Start CLI').test(b.textContent));
+    if(other&&!other.checked)other.click();
+    ok('Auto Switch: chọn đủ tài khoản thì mở được, khác nơi thì phải xác nhận',q('#autoDialog .autoMix').hidden?!start.disabled:start.disabled&&(q('#autoMix').click(),!start.disabled));
+    q('#autoDialog .dfoot .btn').click();await until(()=>!q('#autoDialog').open);
+  }
   ok('Gemini: menu không có Mở song song', (await openMenu('g-live')) && !qa('.menu button').some(b => T('song song', 'parallel').test(b.textContent)));
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await S(200);
   q('#btnAdd').click();

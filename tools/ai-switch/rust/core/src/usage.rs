@@ -162,6 +162,8 @@ impl Core {
         if windows.is_empty() || !exists(&self.pdir(p, name)?) { return Ok(false); }
         let mut m = self.raw_usage(p, name).map(|x| x.1).unwrap_or_default();
         m.retain(|w| w.resets_at > now() - 7 * 86400);
+        // App Server trả đủ mọi khung đang chạy: khung cũ không còn trong câu trả lời thì đã hết hiệu lực.
+        if source == "app-server" { m.retain(|o| o.at > at || windows.iter().any(|w| w.key == o.key)); }
         let mut changed = false;
         for w in windows.iter().filter(|w| w.resets_at > now()) {
             let old = m.iter().find(|o| o.key == w.key);
@@ -375,6 +377,12 @@ pub(super) fn mark_use_first(rows: &mut [Entry], managed: bool) {
     }
 }
 pub(super) fn first_hour(x: &Entry) -> i64 { if x.use_first { window(x, "seven_day").map(|w| w.resets_at.div_euclid(3600)).unwrap_or(i64::MAX) } else { i64::MAX } }
+
+/// Thứ tự nên dùng, chung cho gợi ý khi hết limit, Auto Switch, Hub và @best:
+/// ghim trước, rồi limit tuần sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
+pub(super) fn order(a: &Entry, b: &Entry) -> std::cmp::Ordering {
+    b.pinned.cmp(&a.pinned).then(first_hour(a).cmp(&first_hour(b))).then(used_of(a).total_cmp(&used_of(b))).then(name_cmp(&a.name, &b.name))
+}
 
 #[cfg(test)]
 mod tests {

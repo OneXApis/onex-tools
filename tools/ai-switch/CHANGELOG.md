@@ -2,19 +2,18 @@
 
 ## 0.8.1 (chưa phát hành)
 
-- Claude chỉ ghi thời gian chờ cho toàn tài khoản khi lỗi kiểm tra không giới hạn riêng một model. Bỏ qua cờ hết hạn mức từ phiên đã ghim vào tài khoản khác.
+**Mới**
+- **Auto Switch cho Codex:** tự chuyển sang tài khoản dự phòng bạn chọn khi hết hạn mức. Có thể chuyển sớm khi còn 5%, quay lại tài khoản ban đầu sau khi reset và tiếp tục khi mở lại ứng dụng. Mất mạng hay chưa có dự phòng thì vẫn bật và tự thử lại. Khác workspace thì phải xác nhận được phép dùng chung nội dung.
+- **Phiên CLI tự đổi tài khoản** cho Codex và Gemini: `aisw auto`, thử trước bằng `aisw auto-preview`. Gemini không có theo dõi nền vì điều khoản của Google.
+- **Hub:** xem hạn mức mọi tài khoản, mở phiên riêng, lưu workspace theo dự án (thư mục, tài khoản hoặc `@best`, model, OneX Standard, MCP HTTPS, API tương thích Claude), nhập chi phí và báo cáo nhóm thủ công. Xem [hướng dẫn](docs/WORKSPACE.md).
+- **Hạn mức Codex** 5 giờ và 7 ngày đọc qua Codex App Server, kể cả tài khoản chưa mở phiên. `aisw desktop-status` cho biết Codex đang mở dùng email nào.
+- Kiểm tra chữ ký trước khi mở bộ cài Windows (cần khoá công khai lúc build).
 
-- Tự chọn dự phòng trong nhóm tài khoản người dùng cho phép. Codex có thể chuyển khi còn 5%, quay lại sau reset, ghi nhớ cấu hình và đối chiếu email với tiến trình đang chạy. Gemini CLI 0.74.1 trên Windows có bộ theo dõi thử nghiệm.
-- Thêm bảng tổng hợp hạn mức, dự báo, lịch sử tự chuyển và lệnh `aisw auto`, `aisw auto-preview`, `aisw desktop-status`. Phiên Desktop đang mở có thể phải đăng nhập lại.
-- Workspace hiển thị trạng thái hook, số agent và cảnh báo tên repo gần giống trong OneX Standard.
-
-- Đọc hạn mức 5 giờ và 7 ngày bằng Codex App Server kể cả profile chưa mở phiên. Tách cập nhật hạn mức khỏi làm mới đăng nhập. Thêm tạo workspace từ menu tài khoản, nút mở phiên riêng và xác nhận khi xoá hoặc thay dữ liệu trong Hub.
-
-- Hub có biểu tượng trên thanh bên, lọc theo CLI, tìm và sắp xếp tài khoản, so sánh hạn mức còn lại, mở phiên riêng và tạo workspace từ profile. Thêm chọn thư mục, dự toán khi nhập và sao chép báo cáo tổng hợp.
-
-- Sửa báo trùng Codex cho nhiều thành viên cùng Team hoặc cùng email khác workspace. Claude dùng thêm mã tổ chức khi có. Không cần chuyển đổi metadata cũ.
-- Hub thử nghiệm trên Tauri và CLI với lịch sử hạn mức, chọn @best, preset theo thư mục, OneX Standard, MCP HTTPS và API tương thích Claude.
-- Báo cáo nhóm tự nguyện, ước tính chi phí nhập thủ công và kiểm tra chữ ký trước khi mở bộ cài Windows. Xem [hướng dẫn](docs/WORKSPACE.md).
+**Sửa**
+- Một thứ tự gợi ý duy nhất cho danh sách chính, khay, Hub, `@best` và Auto Switch.
+- Claude: hết limit riêng một model không khoá cả tài khoản khi kiểm tra; bỏ qua báo hết limit từ phiên đang gắn với tài khoản khác.
+- Codex: không còn báo trùng khi nhiều thành viên cùng Team hoặc cùng email khác workspace. Claude phân biệt thêm theo tổ chức.
+- macOS: tài khoản lưu từ bản cũ đăng nhập lại không còn bị báo nhầm là "tài khoản khác".
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 

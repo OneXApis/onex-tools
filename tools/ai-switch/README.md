@@ -1,8 +1,6 @@
 # AI Switch
 
-**0.8.1 cục bộ** · [Cấu hình Auto Switch](docs/GUIDE.md#auto-switch-cho-codex-và-gemini). Codex Desktop có thể cần mở lại khi chuyển tài khoản. Theo dõi Gemini đang thử nghiệm trên Windows với Gemini CLI 0.74.1. Bản này chưa phát hành. Khi phát hành, người phụ trách cần kiểm tra chữ ký của bộ cài Windows tại địa chỉ dự kiến `https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.1/AI-Switch-Setup-0.8.1-x64.exe` trước khi cập nhật bảng tải xuống.
-
-**Nhánh thử nghiệm** · [Hub, Workspace và OneX Standard](docs/WORKSPACE.md) trên Tauri và CLI cùng nhánh. Các bản tải 0.7.3 bên dưới chưa có Hub. Báo cáo nhóm nhập thủ công và chi phí dựa trên đơn giá tự nhập. Cập nhật Windows cần khoá công khai lúc build và release có chữ ký.
+> **Sắp có trong 0.8.1 (chưa phát hành, bản tải bên dưới là 0.7.4):** [Auto Switch cho Codex](docs/GUIDE.md#auto-switch-cho-codex-và-gemini) tự chuyển khi hết hạn mức, và [Hub, Workspace, OneX Standard](docs/WORKSPACE.md).
 
 Ứng dụng cho Windows, macOS và Linux (Tauri, lõi Rust) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **xem mức đã dùng và giờ reset từng tài khoản**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
 

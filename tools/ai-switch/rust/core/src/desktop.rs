@@ -77,6 +77,15 @@ impl Core {
             return None;
         }
         let email = self.current("codex")?.email;
+        // Codex chỉ cho biết email. Email này có ở nhiều workspace thì không thể khẳng định đúng tài khoản.
+        let unclear = self.list("codex").ok().is_some_and(|l| {
+            l.iter()
+                .filter(|x| x.email.eq_ignore_ascii_case(&email))
+                .filter_map(|x| x.id.as_ref())
+                .collect::<HashSet<_>>()
+                .len()
+                > 1
+        });
         let bin = resolve_bin("codex", "codex", &self.env)?;
         let mut cmd = build_command(&bin, &["app-server".into(), "proxy".into()]).ok()?;
         hide_window(&mut cmd);
@@ -95,6 +104,9 @@ impl Core {
         let result = rx.recv_timeout(Duration::from_secs(4)).ok().flatten();
         let _ = child.kill();
         let _ = child.wait();
-        result
+        result.map(|mut v| {
+            v["workspaceUnclear"] = json!(unclear);
+            v
+        })
     }
 }

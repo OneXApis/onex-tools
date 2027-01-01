@@ -5,6 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const tmp = require('./tmp');
+// Có test đếm thư mục aisw-* trong thư mục tạm: dùng thư mục tạm riêng để không lẫn với file test khác chạy song song.
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp.mk('aisw-health-');
 const { makeCore } = require('../core');
 const H = require('../health');
 

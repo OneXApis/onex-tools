@@ -25,7 +25,7 @@
   el(launch,'span','Hub');
   launch.setAttribute('aria-label','Hub');
   launch.hidden=false;
-  let provider='', query='', sort='score', version;
+  let provider='', query='', sort='first', version;
   const label=p=>({codex:'Codex',claude:'Claude Code',gemini:'Gemini'}[p]||p);
   function action(parent,icon,text,fn,primary=false){
     const b=button(parent,text,fn,primary);
@@ -108,20 +108,21 @@
       const b=action(tools,p,label(p),()=>{provider=p;query='';render();},provider===p);
       b.setAttribute('aria-pressed',provider===p);
     }
-    const items=state.rows.filter(x=>x.provider===provider).sort((a,b)=>(b.score??-1)-(a.score??-1));
-    const best=items.find(x=>x.score>0&&x.usage?.windows.some(fresh));
+    const items=state.rows.filter(x=>x.provider===provider);   // lõi đã xếp theo thứ tự nên dùng
+    const best=items.find(x=>x.best);
+    const tightest=x=>Math.max(...(x.usage?.windows||[]).filter(w=>valid(w)&&!w.key.startsWith('seven_day_')).map(w=>w.pct));
     const avg=key=>{
       const live=items.map(x=>getWindow(x,key)).filter(fresh);
-      return [key==='five_hour'?t('Còn lại · 5 giờ','Remaining · 5h'):t('Còn lại · 7 ngày','Remaining · 7d'),
-        live.length?Math.round(live.reduce((n,w)=>n+100-w.pct,0)/live.length)+'%':'—',
+      return [key==='five_hour'?t('Đã dùng · 5 giờ','Used · 5h'):t('Đã dùng · 7 ngày','Used · 7d'),
+        live.length?Math.round(live.reduce((n,w)=>n+w.pct,0)/live.length)+'%':'—',
         live.length?t('Trung bình ','Mean of ')+live.length+'/'+items.length+t(' tài khoản',' accounts'):t('Chưa có mẫu mới','No fresh data')];
     };
-    stats([[t('Đề xuất','Recommended'),best?.name||'—',best?t('Điểm ','Score ')+best.score+'/100':t('Chưa đủ dữ liệu','Insufficient data')],avg('five_hour'),avg('seven_day')]);
+    stats([[t('Đề xuất','Recommended'),best?.name||'—',!best?t('Không còn tài khoản dùng được','No usable account'):isFinite(tightest(best))?t('Đã dùng ','Used ')+Math.round(tightest(best))+'%':t('Chưa có số liệu','No usage data')],avg('five_hour'),avg('seven_day')]);
     const filters=row();
     const search=el(filters,'input');search.type='search';search.value=query;
     search.placeholder=t('Tìm tài khoản…','Find account…');search.setAttribute('aria-label',search.placeholder);
     const by=el(filters,'select');by.setAttribute('aria-label',t('Sắp xếp','Sort'));
-    for(const [k,s] of [['score',t('Điểm cao nhất','Highest score')],['name',t('Tên A–Z','Name A–Z')],['reset',t('Sắp reset','Next reset')]])el(by,'option',s).value=k;
+    for(const [k,s] of [['first',t('Nên dùng trước','Use first')],['name',t('Tên A–Z','Name A–Z')],['reset',t('Sắp reset','Next reset')]])el(by,'option',s).value=k;
     by.value=sort;
     const area=el(body,'div',null,'hubaccounts');
     const reset=x=>Math.min(...(x.usage?.windows.filter(valid).map(w=>w.resetsAt)||[]));
@@ -138,17 +139,17 @@
         el(who,'strong',x.name);
         const status=x.relogin?t('Đăng nhập lại','Sign in again'):x.limited?t('Hết hạn mức','Limited'):x.active?t('Đang dùng','Active'):x===best?t('Đề xuất','Best choice'):'';
         if(status)el(who,'span',status,x.relogin||x.limited?'hubchip warn':'hubchip');
-        el(who,'small',[x.plan,x.score!=null?t('Điểm ','Score ')+x.score:''].filter(Boolean).join(' · '),'muted');
+        el(who,'small',x.plan||'','muted');
         for(const key of ['five_hour','seven_day']){
           const w=getWindow(x,key);
           const cell=el(line,'div',null,'hubmeter');
           const head=el(cell,'div');
           el(head,'b',key==='five_hour'?'5h':'7d');
-          el(head,'span',valid(w)?t('Còn ','')+Math.round(100-w.pct)+t('%','% left'):'—');
+          el(head,'span',valid(w)?t('Đã dùng ','')+Math.round(w.pct)+t('%','% used'):'—');
           const track=el(cell,'div',null,'hubtrack');
           if(valid(w)){
-            const fill=el(track,'span',null,!fresh(w)?'old':w.pct>=90?'low':w.pct>=70?'mid':'');
-            fill.style.width=Math.max(0,Math.min(100,100-w.pct))+'%';
+            const fill=el(track,'span',null,!fresh(w)?'old':w.pct>=95?'low':w.pct>=80?'mid':'');
+            fill.style.width=Math.max(w.pct>0?2:0,Math.min(100,w.pct))+'%';
           }
           el(cell,'small',!w?t('Chưa đo','No sample'):!valid(w)?t('Chờ mẫu sau reset','Awaiting new sample'):(!fresh(w)?t('Cũ · ','Stale · '):'')+'Reset '+time(w.resetsAt),'muted');
         }
@@ -165,7 +166,7 @@
         }
         const details=el(box,'details',null,'hubhistory');
         const last=x.usage?.at;
-        el(details,'summary',t('Lịch sử','History')+(last?'  ·  '+t('Mẫu cuối ','Last sample ')+time(last):''));
+        el(details,'summary',t('Lịch sử','History')+(last?'  ·  '+t('Số liệu lúc ','Updated ')+time(last):''));
         const controls=el(details,'div',null,'deskrow');
         const graph=el(details,'div');
         function draw(){
@@ -188,7 +189,7 @@
       }
     }
     search.oninput=()=>{query=search.value;show();};by.onchange=()=>{sort=by.value;show();};show();
-    note(t('Điểm ưu tiên hạn mức còn nhiều và ít nguy cơ hết sớm. Mẫu quá 2 giờ không được tính. Đọc lại chỉ lấy dữ liệu trên máy.','Scores favour remaining quota and low exhaustion risk. Samples older than 2h are excluded. Reload reads local data.'));
+    note(t('Thứ tự đề xuất: tài khoản đã ghim, rồi limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Auto Switch và gợi ý khi hết limit cũng theo thứ tự này. Đọc lại chỉ lấy dữ liệu trên máy.','Suggested order: pinned, then weekly limit resetting soon, then least used. Auto Switch and limit suggestions follow the same order. Reload reads local data.'));
   }
   function workspace(id='',w={}) {
     body.replaceChildren();body.scrollTop=0;
@@ -225,7 +226,7 @@
     const provider=field(g,'CLI',w.provider||state.providers.find(p=>p!=='gemini'),state.providers.filter(p=>p!=='gemini'));
     const profile=field(g,t('Tài khoản','Profile'),'', ['']);
     const model=field(g,'Model',w.model);
-    note(t('@best tự chọn tài khoản điểm cao nhất khi mở, dừng nếu không có mẫu mới trong 2 giờ.','@best picks the highest score on launch and stops if there is no fresh sample within 2h.'));
+    note(t('@best chọn tài khoản được đề xuất lúc mở, dừng nếu không còn tài khoản nào dùng được.','@best opens the suggested account and stops if none is usable.'));
     const setProfiles=()=>{
       profile.replaceChildren();
       for(const s of ['','@best',...state.rows.filter(x=>x.provider===provider.value).map(x=>x.name)]) el(profile,'option',s).value=s;

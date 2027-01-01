@@ -7,6 +7,7 @@ Lệnh
   desktop-status          Đối chiếu email trên daemon Codex đang chạy
   auto-preview -p codex <đang-dùng> <dự-phòng>…  Thử chọn dự phòng, giữ đăng nhập
   auto -p codex|gemini <đang-dùng> <dự-phòng>… [-- UUID]  Nối phiên, đổi tài khoản chính khi hết hạn mức
+                          Thêm --cross-workspace nếu các tài khoản thuộc workspace khác nhau
   dashboard            Tổng quan, điểm tài khoản, chi phí và nhóm (JSON)
   edit <nhóm> <id> <file.json|null>   Lưu hoặc xoá workspaces, costs, team
   work <id>            Mở workspace đã lưu

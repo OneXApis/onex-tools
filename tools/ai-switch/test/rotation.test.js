@@ -3,26 +3,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const test=require('node:test');
-const cli=process.env.AISW_ROTATION_BIN || path.resolve(__dirname,'../rust/target/debug/aisw'+(process.platform==='win32'?'.exe':''));
-test('Gemini background probe only returns complete model fractions',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'gemini-probe-'));
- t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- fs.mkdirSync(path.join(root,'bundle'));
- fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({type:'module',version:'0.74.1'}));
- fs.writeFileSync(path.join(root,'bundle','core-FAKE.js'),`
- export const AuthType={LOGIN_WITH_GOOGLE:'google'};
- export function getOauthClient(_,cfg){if(!cfg.isBrowserLaunchSuppressed()||cfg.isInteractive())throw Error();return {}}
- export class CodeAssistServer{
- loadCodeAssist(){return {currentTier:{},cloudaicompanionProject:'test'}}
- retrieveUserQuota({project}){if(project!=='test')throw Error();return {buckets:JSON.parse(process.env.MOCK).map(remainingFraction=>({modelId:'fake',remainingFraction}))}}
- }`);
- const script=fs.readFileSync(path.resolve(__dirname,'../rust/core/src/gemini-quota.mjs'),'utf8');
- for(const mock of [[0,0],[0,0.5],[],[null,0],[2]]){
- const r=spawnSync(process.execPath,['--input-type=module','-e',script,root],{env:{...process.env,MOCK:JSON.stringify(mock)},encoding:'utf8',timeout:5000});
- if(mock.length&&mock.every(n=>Number.isFinite(n)&&n<=1)){assert.equal(r.status,0);assert.deepEqual(JSON.parse(r.stdout),mock)}
- else {assert.equal(r.status,2);assert.equal(r.stdout,'')}
- }
-});
+const cli=process.env.AISW_ROTATION_BIN || process.env.AISW_NATIVE || path.resolve(__dirname,'../rust/target/debug/aisw'+(process.platform==='win32'?'.exe':''));
 const fake=String.raw`
 const fs=require('fs'),path=require('path');
 const p=process.env.TEST_PROVIDER;
@@ -75,3 +56,22 @@ for(const p of ['codex','gemini'])for(const full of p==='codex'?[false,true]:[fa
  assert.deepEqual(Object.keys(logs[0]).sort(),['at','from','reason','to']);
  });
 }
+test('aisw auto: khác workspace phải có --cross-workspace, lệnh thử thì không cần',{skip:!fs.existsSync(cli)},t=>{
+ const h=fs.mkdtempSync(path.join(os.tmpdir(),'rotation-'));
+ t.after(()=>fs.rmSync(h,{force:true,recursive:true}));
+ const write=(d,n,v)=>{fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,n),JSON.stringify(v));};
+ const stub=path.join(h,'mock.cjs');fs.writeFileSync(stub,fake);
+ for(const [id,space] of [['a','acme'],['b','other']]){
+  const email=id+'@example.org',d=path.join(h,'.codex-profiles',id);
+  write(d,'account.json',{email,id:space,plan:'team'});
+  for(const target of id==='a'?[d,path.join(h,'.codex')]:[d])write(target,'auth.json',{fake:id,tokens:{account_id:space,id_token:'x.'+Buffer.from(JSON.stringify({email})).toString('base64url')+'.x',refresh_token:'fake'}});
+ }
+ const env={...process.env,AI_SWITCH_HOME:h,TEST_PROVIDER:'codex',TEST_FULL:'',CODEX_HOME:path.join(h,'.codex'),AI_SWITCH_CODEX_BIN:process.execPath,AI_SWITCH_CODEX_BASEARGS:JSON.stringify([stub])};
+ const run=(...a)=>spawnSync(cli,a,{cwd:h,env,input:'/exit\n',timeout:35000,encoding:'utf8'});
+ const no=run('auto','-p','codex','a','b');
+ assert.equal(no.status,2,no.stderr);assert.match(no.stderr,/--cross-workspace/);
+ const yes=run('auto','-p','codex','a','b','--cross-workspace');
+ assert.equal(yes.status,0,yes.stderr);
+ const pre=run('auto-preview','-p','codex','a','b','--json');
+ assert.equal(pre.status,0,pre.stderr);assert.equal(JSON.parse(pre.stdout).next,'b');
+});

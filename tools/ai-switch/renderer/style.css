@@ -348,7 +348,11 @@ dialog .dhead h2,.dbody{overflow-wrap:anywhere}
 }
 #autoOpen.autoOn{color:var(--ok);border-color:var(--ok)}
 #autoDialog .autoProfile{display:flex;align-items:center;gap:10px;padding:10px;background:var(--s1);margin:6px 0;border-radius:9px}
-.autoProfile small{margin-left:auto}
+#autoDialog .autoWho{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.autoProfile .autoState{margin-left:auto;text-align:right;flex:none;max-width:40%}
+#autoDialog .autoMix{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;margin:10px 0;border-left:4px solid var(--warn);background:var(--s1);border-radius:var(--r);cursor:pointer}
+#autoDialog .autoMix[hidden]{display:none}
+.autoMix input{flex:none;margin-top:2px}
 #autoDialog input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 #autoDialog details{padding:12px 0}
 #autoDialog summary{cursor:pointer;font-weight:600}

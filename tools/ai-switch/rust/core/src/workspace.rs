@@ -222,7 +222,14 @@ impl Core {
             usd: 0.,
         };
         for p in providers {
-            for e in self.list(p)? {
+            // Cùng một cách gợi ý với danh sách chính, khay và Auto Switch.
+            let best = self.next_account(p, &[])?;
+            let mut list = self.list(p)?;
+            list.sort_by(|a, b| {
+                let off = |e: &Entry| e.limited.is_some() || e.health.state == "relogin";
+                off(a).cmp(&off(b)).then(usage::order(a, b))
+            });
+            for e in list {
                 report.accounts += 1;
                 if e.limited.is_some() {
                     report.limited += 1
@@ -232,8 +239,7 @@ impl Core {
                     .ok()
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or_default();
-                let score = rank(&e, now());
-                rows.push(json!({"provider":p,"name":e.name,"score":score,"active":e.active,"limited":e.limited.is_some(),"relogin":e.health.state=="relogin","plan":e.plan,"days":days,"usage":e.usage.map(|u|u.json())}));
+                rows.push(json!({"provider":p,"name":e.name,"best":best.as_deref()==Some(e.name.as_str()),"active":e.active,"limited":e.limited.is_some(),"relogin":e.health.state=="relogin","plan":e.plan,"days":days,"usage":e.usage.map(|u|u.json())}));
             }
         }
         d.workspaces.retain(|_, w| providers.contains(&w.provider));
@@ -273,19 +279,12 @@ impl Core {
         let mut w = self.data()?.workspaces.remove(key).ok_or_else(invalid)?;
         w.check()?;
         if w.profile == "@best" {
-            let t = now();
-            w.profile = self
-                .list(&w.provider)?
-                .into_iter()
-                .filter_map(|e| rank(&e, t).filter(|s| *s > 0).map(|s| (s, e.name)))
-                .max()
-                .map(|(_, name)| name)
-                .ok_or_else(|| {
-                    fail(
-                        "noFreshQuota",
-                        "Không có tài khoản đủ dữ liệu mới. / No fresh quota.",
-                    )
-                })?;
+            w.profile = self.next_account(&w.provider, &[])?.ok_or_else(|| {
+                fail(
+                    "noAccount",
+                    "Không còn tài khoản nào dùng được lúc này. / No usable account right now.",
+                )
+            })?;
         }
         let mut args = vec![];
         let mut env = self.env.clone();
@@ -351,30 +350,4 @@ impl Core {
         }
         Ok((w, args, env))
     }
-}
-// Score the tightest quota window. Ignore stale measurements and penalise early exhaustion.
-pub(super) fn rank(e: &Entry, t: i64) -> Option<i64> {
-    if e.limited.is_some() || e.health.state == "relogin" {
-        return None;
-    }
-    let mut score = 100.0_f64;
-    let mut seen = false;
-    for w in &e.usage.as_ref()?.windows {
-        if w.reset || w.resets_at <= t {
-            continue;
-        }
-        if w.pct >= 100. || w.at > t || t - w.at > 7200 {
-            return None;
-        }
-        seen = true;
-        let hit = w
-            .forecast
-            .as_ref()
-            .and_then(|f| f.hit_at)
-            .unwrap_or(w.resets_at);
-        let penalty = ((w.resets_at - hit).max(0) as f64 / (w.resets_at - t) as f64).min(1.) * 35.;
-        let bonus = if w.resets_at - t <= 3600 { 5. } else { 0. };
-        score = score.min(100. - w.pct - penalty - (t - w.at) as f64 / 360. + bonus);
-    }
-    seen.then_some(score.max(0.).round() as i64)
 }

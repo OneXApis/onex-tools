@@ -71,6 +71,7 @@ struct Opts {
     yes: bool,
     clear: bool,
     refresh: bool,
+    cross: bool,
 }
 
 fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
@@ -95,6 +96,7 @@ fn parse(args: &[String]) -> Result<(Opts, Vec<String>), String> {
                 "yes" => o.yes = true,
                 "clear" => o.clear = true,
                 "refresh" => o.refresh = true,
+                "cross-workspace" => o.cross = true,
                 "json" => o.json = true,
                 "help" => o.help = true,
                 "version" => o.version = true,
@@ -476,9 +478,9 @@ fn main() {
             if std::process::Command::new(exe).spawn().is_err(){c.die(E_ERROR,"Không mở được bộ cài","installer");}
             c.out(json!({"ok":true}),Some("OK".into()));
         }
-        "auto-preview" => {let pool=c.ok(aisw_core::Rotation::new(&c.core,&p,args));let next=c.ok(pool.preview(&c.core)); c.out(json!({"active":pool.active(),"next":next}),Some(next));}
+        "auto-preview" => {let pool=c.ok(aisw_core::Rotation::new(&c.core,&p,args,true));let next=c.ok(pool.preview(&c.core)); c.out(json!({"active":pool.active(),"next":next}),Some(next));}
         "desktop-status" => {let v=json!(c.core.desktop_status());c.out(v.clone(),Some(v.to_string()));}
-        "auto" => auto::start(&c,&p,args,&rest),
+        "auto" => auto::start(&c,&p,args,&rest,o.cross),
         "dashboard" => {
             let v=c.ok(c.core.workspace_view(&PROVIDERS.map(String::from)));
             c.out(v.clone(),Some(v.to_string()));

@@ -255,12 +255,14 @@ function quotaBars(profile) {
   return box;
 }
 let quotaBusy=false;
+// Mỗi lần hỏi phải mở một tiến trình Codex: tài khoản đang dùng 5 phút một lần, tài khoản khác 15 phút.
+const quotaEvery = x => x.active ? 300 : 900;
 async function fetchCodexUsage(profiles,auto=false) {
   if(!quotaAvailable()||quotaBusy)return;
   const now=Date.now()/1000;
   const todo=profiles.filter(x=>x.plan!=='api'&&(!auto||(
-    now-(quotaChecks.get(x.name)?.at||0)>60 &&
-    (!x.usage?.windows?.length||x.usage.windows.some(w=>w.reset||now-w.at>=60)))));
+    now-(quotaChecks.get(x.name)?.at||0)>=quotaEvery(x) &&
+    (!x.usage?.windows?.length||x.usage.windows.some(w=>w.reset||now-w.at>=quotaEvery(x))))));
   if(!todo.length)return;
   quotaBusy=true;
   const update=()=>{
@@ -313,7 +315,7 @@ async function tick() {
   window.refreshSummary?.();
 }
 setInterval(tick, 5000);
-setInterval(()=>{if(!document.hidden&&quotaAvailable()&&lastOverview)void fetchCodexUsage(lastOverview.profiles,true);},15000);
+setInterval(()=>{if(!document.hidden&&quotaAvailable()&&lastOverview)void fetchCodexUsage(lastOverview.profiles,true);},60000);
 
 // Gom các profile cùng một tài khoản thành một dòng: giữ bản đang dùng, nếu không thì bản lưu mới nhất.
 function groupProfiles(profiles) {

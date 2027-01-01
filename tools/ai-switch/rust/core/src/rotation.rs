@@ -8,23 +8,34 @@ pub struct Rotation {
     provider: String,
     members: HashMap<String, String>,
     active: String,
-    tried: HashSet<String>,
     original: String,
     pub early: bool,
     pub return_home: bool,
     pub remember: bool,
+    /// Người dùng đã đồng ý dùng chung ngữ cảnh giữa nhiều workspace.
+    #[serde(default)]
+    pub cross: bool,
+    #[serde(skip)]
+    checked_at: i64,
+    #[serde(skip)]
+    home_at: i64,
 }
+/// Còn từ mức này trở lên thì coi là sắp hết (chuyển sớm khi còn 5%).
+const NEAR: f64 = 95.;
+/// Hỏi lại Codex mỗi 5 phút; từ 80% trở lên thì hỏi mỗi lượt theo dõi.
+const CHECK_EVERY: i64 = 300;
+const BUSY_PCT: f64 = 80.;
 fn changed() -> Fail {
     fail("changed", "Tài khoản đã thay đổi. / Account changed.")
 }
-fn fresh_capacity(x: &Entry, t: i64) -> bool {
+fn fresh_capacity(x: &Entry, t: i64, max: f64) -> bool {
     x.usage.as_ref().is_some_and(|u| {
         let mut known = false;
         for w in &u.windows {
             if w.reset || w.resets_at <= t {
                 continue;
             }
-            if !(0..=120).contains(&(t - w.at)) || w.pct >= 100. {
+            if !(0..=120).contains(&(t - w.at)) || w.pct >= max {
                 return false;
             }
             known |= matches!(w.key.as_str(), "five_hour" | "seven_day");
@@ -32,8 +43,15 @@ fn fresh_capacity(x: &Entry, t: i64) -> bool {
         known
     })
 }
+/// Nơi chứa dữ liệu của tài khoản: workspace (Codex), tên miền email (Gemini). Các gói cá nhân Codex tính chung một nơi.
+fn space(p: &str, x: &Entry) -> String {
+    if p == "codex" {
+        return x.workspace().unwrap_or_default();
+    }
+    x.email.rsplit('@').next().unwrap_or("").to_lowercase()
+}
 impl Rotation {
-    pub fn new(c: &Core, p: &str, names: &[String]) -> R<Self> {
+    pub fn new(c: &Core, p: &str, names: &[String], cross: bool) -> R<Self> {
         let policy = crate::policy::load_policy(crate::policy::policy_path(&c.env)).policy;
         if !matches!(p, "codex" | "gemini")
             || policy.disable_providers.iter().any(|s| s == p)
@@ -43,9 +61,12 @@ impl Rotation {
         }
         let active = c.active_profile(p).ok_or_else(changed)?;
         let mut members = HashMap::new();
+        let mut spaces = HashSet::new();
         for x in c.list(p)? {
             if names.contains(&x.name) && x.plan != "api" && x.health.state != "relogin" {
+                let place = space(p, &x);
                 if let Some(id) = x.id.filter(|id| !id.is_empty()) {
+                    spaces.insert(place);
                     members.insert(x.name, id);
                 }
             }
@@ -57,6 +78,9 @@ impl Rotation {
         {
             return Err(fail("pool","Chọn tài khoản đang dùng và ít nhất một tài khoản khác còn đăng nhập. / Select the current and at least one other signed-in account."));
         }
+        if spaces.len() > 1 && !cross {
+            return Err(fail("crossWorkspace","Các tài khoản thuộc workspace khác nhau. Hãy xác nhận được phép dùng chung nội dung. / Accounts belong to different workspaces. Confirm that sharing context is allowed."));
+        }
         Ok(Self {
             provider: p.into(),
             members,
@@ -64,15 +88,26 @@ impl Rotation {
             early: false,
             return_home: false,
             remember: false,
+            cross,
+            checked_at: 0,
+            home_at: 0,
             active,
-            tried: HashSet::new(),
         })
     }
-    pub fn valid(&self, c: &Core) -> bool {
-        self.remember
-            && self.members.contains_key(&self.original)
-            && Self::new(c, &self.provider, &self.names())
-                .is_ok_and(|v| v.members == self.members && v.active == self.active)
+    /// Mở lại cấu hình đã lưu: bỏ tài khoản không còn hoặc đã đổi chủ. Cần đăng nhập lại chỉ là tạm thời nên vẫn giữ.
+    pub fn revive(&mut self, c: &Core) -> bool {
+        if !self.remember || self.provider != "codex" {
+            return false;
+        }
+        let Ok(rows) = c.list(&self.provider) else {
+            return true;
+        };
+        self.members
+            .retain(|n, id| rows.iter().any(|x| &x.name == n && x.id.as_ref() == Some(id)));
+        if !self.members.contains_key(&self.original) {
+            self.original = self.active.clone();
+        }
+        self.members.len() >= 2
     }
     pub fn history(c: &Core, p: &str) -> Vec<Value> {
         read_json(&c.home.join(".ai-switch").join(format!("{p}-history.json")))
@@ -94,6 +129,35 @@ impl Rotation {
             return Err(changed());
         }
         Ok(())
+    }
+    /// Người dùng tự đổi sang tài khoản khác trong nhóm thì theo luôn và coi đó là tài khoản gốc mới.
+    fn follow(&mut self, c: &Core) -> R<()> {
+        let p = &self.provider;
+        let id = c.current(p).map(|a| a.id);
+        match c.active_profile(p) {
+            Some(n) if n == self.active && self.members.get(&n) == id.as_ref() => Ok(()),
+            Some(n) if id.is_some() && self.members.get(&n) == id.as_ref() => {
+                self.original = n.clone();
+                self.active = n;
+                self.checked_at = 0;
+                Ok(())
+            }
+            _ => Err(fail(
+                "outside",
+                "Đang dùng tài khoản ngoài nhóm. / The current account is outside the group.",
+            )),
+        }
+    }
+    /// Số liệu trong file phiên đọc miễn phí mỗi lượt; chỉ gọi Codex khi đã lâu chưa hỏi hoặc sắp hết.
+    fn due(&self, c: &Core) -> bool {
+        if now() - self.checked_at >= CHECK_EVERY {
+            return true;
+        }
+        c.pull_codex_usage(&self.active, true);
+        c.limited_age("codex", &self.active).is_some()
+            || c.read_usage("codex", &self.active)
+                .and_then(|u| u.max_pct())
+                .is_none_or(|n| n >= BUSY_PCT)
     }
     /// Only a server-confirmed full window can trigger a background switch.
     pub fn exhausted(&self, c: &Core) -> R<bool> {
@@ -120,7 +184,6 @@ impl Rotation {
             && x.name != self.active
             && self.members.contains_key(&x.name)
             && self.members.get(&x.name) == x.id.as_ref()
-            && !self.tried.contains(&x.name)
             && x.health.state != "relogin"
             && x.limited.is_none()
     }
@@ -129,118 +192,73 @@ impl Rotation {
     }
     pub fn advance_while(&mut self, c: &Core, running: impl Fn() -> bool) -> R<String> {
         self.check(c)?;
-        let next = self.pick(c, None)?;
+        let next = self.pick(c, None, 100.)?;
         self.apply(c, &next, "quota", running)
     }
     pub fn preview(&self, c: &Core) -> R<String> {
-        Ok(self.pick(c, None)?.name)
+        Ok(self.pick(c, None, 100.)?.name)
     }
     pub fn provider(&self) -> &str {
         &self.provider
     }
-    fn gemini_exhausted(&self, c: &Core) -> R<bool> {
-        self.check(c)?;
-        let unavailable = || {
-            fail(
-                "geminiQuota",
-                "Không xác minh được hạn mức Gemini CLI 0.74.1. / Gemini quota unavailable.",
-            )
-        };
-        if c.env.contains_key("AI_SWITCH_HOME")
-            || crate::policy::load_policy(crate::policy::policy_path(&c.env))
-                .policy
-                .disable_health_check
-        {
-            return Err(unavailable());
-        }
-        let node = resolve_bin("node", "node", &c.env).ok_or_else(unavailable)?;
-        let root = c
-            .home
-            .join("AppData/Roaming/npm/node_modules/@google/gemini-cli");
-        if !root.join("package.json").is_file() {
-            return Err(unavailable());
-        }
-        let mut env = c.env.clone();
-        env.retain(|k, _| {
-            !matches!(
-                k.to_ascii_uppercase().as_str(),
-                "NODE_OPTIONS"
-                    | "GOOGLE_APPLICATION_CREDENTIALS"
-                    | "GOOGLE_API_KEY"
-                    | "GEMINI_API_KEY"
-                    | "GOOGLE_GENAI_USE_VERTEXAI"
-                    | "GOOGLE_GENAI_USE_GCA"
-                    | "GOOGLE_GENAI_USE_GCE"
-                    | "GEMINI_CLI_HOME"
-            )
-        });
-        let result = run_cli(
-            &node,
-            &[
-                "--input-type=module".into(),
-                "-e".into(),
-                include_str!("gemini-quota.mjs").into(),
-                root.to_string_lossy().into_owned(),
-            ],
-            &env,
-            &root,
-            20000,
-        );
-        self.check(c)?;
-        if result.code != Some(0) {
-            return Err(unavailable());
-        }
-        let fractions: Vec<f64> =
-            serde_json::from_str(&result.stdout).map_err(|_| unavailable())?;
-        if fractions.is_empty() || fractions.iter().any(|n| !(0.0..=1.0).contains(n)) {
-            return Err(unavailable());
-        }
-        Ok(fractions.iter().all(|&n| n == 0.))
-    }
+    /// Một lượt theo dõi nền, chỉ cho Codex: hạn mức Gemini không đọc được nếu không gọi thẳng dịch vụ của Google, mà điều khoản của họ cấm.
     pub fn monitor(&mut self, c: &Core, running: impl Fn() -> bool) -> R<Option<String>> {
-        if self.provider == "gemini" {
-            return if self.gemini_exhausted(c)? {
-                self.advance_while(c, running).map(Some)
-            } else {
-                Ok(None)
-            };
+        if self.provider != "codex" {
+            return Err(fail("badProvider", "Codex"));
         }
-        let full = self.exhausted(c)?;
-        let near = self.early
-            && c.read_usage("codex", &self.active).is_some_and(|u| {
-                u.windows
-                    .iter()
-                    .any(|w| !w.reset && w.resets_at > now() && w.at >= now() - 60 && w.pct >= 95.)
-            });
-        if self.return_home {
-            self.tried.retain(|n| c.limited_age("codex", n).is_some());
+        self.follow(c)?;
+        if self.due(c) {
+            let full = self.exhausted(c)?;
+            self.checked_at = now();
+            let near = self.early
+                && c.read_usage("codex", &self.active)
+                    .and_then(|u| u.max_pct())
+                    .is_some_and(|n| n >= NEAR);
+            if full || near {
+                // Đã hết hẳn thì nhận cả tài khoản chỉ còn chút ít; chuyển sớm thì nơi đến phải còn trên 5%.
+                let next = self.pick(c, None, if full { 100. } else { NEAR })?;
+                return self
+                    .apply(c, &next, if full { "quota" } else { "early" }, running)
+                    .map(Some);
+            }
         }
-        if full || near {
-            let next = self.pick(c, None)?;
-            return self
-                .apply(c, &next, if full { "quota" } else { "early" }, running)
-                .map(Some);
-        }
-        if self.return_home && self.original != self.active && !self.tried.contains(&self.original)
-        {
-            if let Ok(next) = self.pick(c, Some(&self.original)) {
+        if self.return_home && self.original != self.active && self.home_ready(c) {
+            self.home_at = now();
+            let max = if self.early { NEAR } else { 100. };
+            if let Ok(next) = self.pick(c, Some(&self.original), max) {
                 return self.apply(c, &next, "reset", running).map(Some);
             }
         }
         Ok(None)
     }
-    fn pick(&self, c: &Core, target: Option<&str>) -> R<Entry> {
+    /// Tài khoản gốc còn khung chưa tới giờ reset mà đã gần hết thì khỏi hỏi lại.
+    fn home_ready(&self, c: &Core) -> bool {
+        now() - self.home_at >= CHECK_EVERY
+            && c.limited_age("codex", &self.original).is_none()
+            && !c
+                .read_usage("codex", &self.original)
+                .and_then(|u| u.max_pct())
+                .is_some_and(|n| n >= if self.early { NEAR } else { 100. })
+    }
+    /// max: tài khoản nhận phải đang dùng dưới mức này (%). Thứ tự chọn giống mọi nơi khác trong ứng dụng.
+    fn pick(&self, c: &Core, target: Option<&str>, max: f64) -> R<Entry> {
         self.check(c)?;
         let p = &self.provider;
         let mut confirmed = HashSet::new();
+        let mut trouble = None;
         if p == "codex" {
             for x in c
                 .list(p)?
                 .iter()
                 .filter(|x| self.eligible(x) && target.is_none_or(|n| n == x.name))
             {
-                if matches!(c.codex_permission(&x.name), Ok(None | Some(true))) {
-                    confirmed.insert(x.name.clone());
+                match c.codex_permission(&x.name) {
+                    Ok(None | Some(true)) => {
+                        confirmed.insert(x.name.clone());
+                    }
+                    Ok(Some(false)) => {}
+                    Err(e) if matches!(e.code.as_str(), "signin" | "mismatch" | "unsupported") => {}
+                    Err(e) => trouble = Some(e),
                 }
             }
         }
@@ -251,28 +269,17 @@ impl Rotation {
             .into_iter()
             .filter(|x| {
                 self.eligible(x)
-                    && (p != "codex"
-                        || confirmed.contains(&x.name)
-                            && fresh_capacity(x, t)
-                            && (!self.early
-                                || x.usage.as_ref().is_some_and(|u| {
-                                    u.windows
-                                        .iter()
-                                        .all(|w| w.reset || w.resets_at <= t || w.pct < 95.)
-                                })))
+                    && (p != "codex" || confirmed.contains(&x.name) && fresh_capacity(x, t, max))
             })
             .collect();
-        rows.sort_by(|a, b| {
-            workspace::rank(b, t)
-                .cmp(&workspace::rank(a, t))
-                .then(b.pinned.cmp(&a.pinned))
-                .then(a.name.cmp(&b.name))
-        });
+        rows.sort_by(usage::order);
         rows.into_iter().next().ok_or_else(|| {
-            fail(
-                "noBackup",
-                "Không còn tài khoản dự phòng phù hợp. / No eligible backup.",
-            )
+            trouble.unwrap_or_else(|| {
+                fail(
+                    "noBackup",
+                    "Không còn tài khoản dự phòng phù hợp. / No eligible backup.",
+                )
+            })
         })
     }
     fn apply(
@@ -302,9 +309,9 @@ impl Rotation {
         if selected.as_ref().map(|x| &x.id) != next.id.as_ref() {
             return Err(changed());
         }
-        if reason != "reset" {
+        // Chuyển sớm hay quay về thì tài khoản cũ vẫn còn dùng được: không ghi là hết hạn mức.
+        if reason == "quota" {
             let _ = c.mark_limited(p, &self.active);
-            self.tried.insert(self.active.clone());
         }
         let mut log = Self::history(c, p);
         log.insert(
@@ -317,6 +324,7 @@ impl Rotation {
             json!(log).to_string().as_bytes(),
         );
         self.active = next.name.clone();
+        self.checked_at = 0;
         Ok(self.active.clone())
     }
 }

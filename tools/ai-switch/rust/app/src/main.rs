@@ -49,7 +49,6 @@ struct AppState {
     run_cache: Mutex<(Option<Instant>, bool)>,
     tray: Mutex<Option<TrayIcon>>,
     monitor: Mutex<rotation::Monitor>,
-    gemini_monitor: Mutex<rotation::Monitor>,
     quitting: Mutex<bool>,
     /// Bảng ở khay: điểm bấm (px vật lý) để đặt vị trí, và lúc đóng gần nhất (bấm lại vào biểu tượng thì đóng, không mở lại ngay).
     panel: Mutex<(f64, f64, Option<Instant>)>,
@@ -74,7 +73,7 @@ fn user_data_dir(home: &Path) -> PathBuf {
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
-           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first, "inUse": e.in_use})
+           "check": e.check, "id": e.id, "email": e.email, "workspace": e.workspace(), "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first, "inUse": e.in_use})
 }
 fn account_json(a: &Option<aisw_core::Account>) -> Value {
     a.as_ref().map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null)
@@ -663,7 +662,7 @@ fn main() {
     let state: St = Arc::new(AppState {
         ui: UiSync::new(&home), home, user_data, core, log, policy: loaded.policy, policy_problems: loaded.problems.len(), enabled, settings: Mutex::new(settings),
         remote: Remote::new(env_flag("AI_SWITCH_REMOTE_FAKE")), pending_import: Mutex::new(None), cli_cache: Mutex::new(HashMap::new()), run_cache: Mutex::new((None, false)),
-        gemini_monitor:Mutex::default(), monitor: Mutex::default(), tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), panel_busy: Mutex::new(false), td,
+        monitor: Mutex::default(), tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), panel_busy: Mutex::new(false), td,
     });
     let st_run = state.clone();
     let shot_mode = env_flag("AI_SWITCH_SHOT").is_some();
