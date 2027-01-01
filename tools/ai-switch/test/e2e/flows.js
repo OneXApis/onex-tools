@@ -123,6 +123,15 @@ F.addnew = async () => {
 };
 
 // ---- Đăng nhập lại đúng tài khoản ----
+// Nút Đăng nhập lại ở khay: gọi sang cửa sổ chính, tới đúng tài khoản và bắt đầu đăng nhập luôn.
+F.reloginTray = async () => {
+  await waitList(); q('#tab-codex').click(); await S(600);
+  await window.api.openMain('claude', 'het-han');
+  ok('đăng nhập lại từ khay: tự về tab Claude và lưu đúng tài khoản', !!(await until(() => T('Đã đăng nhập lại', 'Signed in again').test(toastText()) && /het-han/.test(toastText()), 15000)), toastText());
+  ok('tài khoản hết cảnh báo cần đăng nhập lại', !!(await until(() => row('het-han') && !T('Cần đăng nhập lại', 'Sign-in needed').test(row('het-han').textContent))), row('het-han') && row('het-han').textContent);
+  return steps;
+};
+
 F.reloginOk = async () => {
   await waitList();
   ok('bấm Đăng nhập lại trên het-han', clickBtn('.acct[data-name="het-han"]', T('Đăng nhập lại', 'Sign in again')));
