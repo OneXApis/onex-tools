@@ -110,3 +110,27 @@ test('hook: đường dẫn Windows có dấu \\ được đổi thành / (Claud
   const s2 = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
   assert.deepStrictEqual(s2.hooks.SessionStart.map(g => g.hooks[0].command), ['"C:/Program Files/AI Switch/aisw.exe" hook sync']);
 });
+
+test('failover: bản lưu trùng của chính tài khoản vừa hết limit bị bỏ qua', () => {
+  const home = mk('aisw-f8-'); seed(home, 'a', 'u1', 'a-limit@x.vn'); seed(home, 'a-cu', 'u1', 'a-limit@x.vn'); seed(home, 'b', 'u2', 'b@x.vn');
+  const log = path.join(home, 'fake.log');
+  const r = aisw(home, ['claude', 'a'], fake(log)); assert.strictEqual(r.code, 0, r.err);
+  assert.deepStrictEqual(lines(log).map(x => x.email), ['a-limit@x.vn', 'b@x.vn']);
+});
+
+test('thư mục riêng từng tài khoản (macOS): hook của ứng dụng theo vào thư mục đó, đánh dấu đúng tài khoản, hook riêng của người dùng còn nguyên', () => {
+  const home = mk('aisw-f9-'), env = { AI_SWITCH_MANAGED: '1', AI_SWITCH_CLAUDE_BIN: process.execPath, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(__dirname, 'fake-claude-managed.js')]) };
+  const put = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o)); }, get = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const cfg = path.join(home, '.claude-profiles', '.cfg', 'aaaaaaaaaaaa'), f = path.join(cfg, 'settings.json'), mine = { hooks: [{ type: 'command', command: 'echo mine' }] };
+  put(path.join(home, '.claude-profiles', 'an', '.meta.json'), { cfg: 'aaaaaaaaaaaa' }); put(path.join(cfg, '.fake-keychain.json'), { email: 'an@x.vn', exp: Date.now() + 20 * 864e5 });
+  put(path.join(home, '.claude', 'settings.json'), { theme: 'dark' }); put(f, { model: 'opus', hooks: { SessionStart: [mine] } });
+  const open = () => aisw(home, ['claude', 'an', '--', '-p', 'hi'], env);
+  open(); assert.deepStrictEqual(get(f), { model: 'opus', hooks: { SessionStart: [mine] } });   // chưa gắn hook: không đụng
+  aisw(home, ['hook', 'install', '--exe', '/x/aisw'], env); open(); const a = get(f);
+  assert.deepStrictEqual(a.hooks.SessionStart.map(g => g.hooks[0].command), ['echo mine', '/x/aisw hook sync']); assert.strictEqual(a.hooks.StopFailure[0].hooks[0].command, '/x/aisw hook flag'); assert.strictEqual(a.model, 'opus');
+  open(); assert.deepStrictEqual(get(f), a);   // chạy lại không nhân đôi
+  aisw(home, ['hook', 'flag'], { ...env, CLAUDE_CONFIG_DIR: cfg }, JSON.stringify({ error: 'rate_limit' }));
+  assert.deepStrictEqual(aisw(home, ['limits', '--json'], env).json.limited.map(x => x.name), ['an']);
+  aisw(home, ['hook', 'uninstall'], env); open(); assert.deepStrictEqual(get(f), { model: 'opus', hooks: { SessionStart: [mine] } });
+  fs.writeFileSync(f, '{hỏng'); aisw(home, ['hook', 'install', '--exe', '/x/aisw'], env); open(); assert.strictEqual(fs.readFileSync(f, 'utf8'), '{hỏng');   // file hỏng: không ghi đè
+});

@@ -59,13 +59,13 @@ Kết quả: *dùng được*; *đăng nhập tốt nhưng đang hết hạn m�
 
 ## Xem mức đã dùng
 - **Trong danh sách:** mỗi tài khoản có thanh % đã dùng và giờ reset. Bấm **Kiểm tra** (hoặc **Kiểm tra tất cả**) để lấy số mới của Claude, tốn một prompt "hi" rất ngắn mỗi tài khoản. Trên Tauri, khi mở danh sách Codex, ứng dụng hỏi Codex App Server cho tài khoản thiếu dữ liệu hoặc mẫu cũ từ 15 phút, tối đa một lần mỗi 15 phút cho mỗi profile trong phiên ứng dụng. Dùng **Cập nhật hạn mức** cho tất cả hoặc menu ⋯ của từng tài khoản. Không gửi prompt hay đổi tài khoản chính. Nếu truy vấn lỗi, app giữ số cũ và hiển thị cảnh báo.
-- **Ở khay hệ thống:** bật khay trong Cài đặt, bấm trái vào biểu tượng để mở bảng thao tác nhanh: mức đã dùng của mọi tài khoản, nút **Chuyển sang**, nút **Cập nhật**. Bấm phải để mở menu như trước. Rê chuột vào biểu tượng để xem nhanh tài khoản đang dùng.
+- **Ở khay hệ thống:** bật khay trong Cài đặt, bấm trái vào biểu tượng để mở bảng thao tác nhanh: mức đã dùng của mọi tài khoản, nút **Chuyển sang**, nút **Cập nhật** (gửi một tin nhắn "hi" tới mỗi tài khoản Claude). Khi tài khoản đang dùng hết limit, bảng có nút chuyển sang tài khoản nên dùng. Bấm phải để mở menu như trước. Rê chuột vào biểu tượng để xem nhanh tài khoản đang dùng.
 - **Theo dõi trực tiếp:** **Cài đặt → Theo dõi mức đã dùng trực tiếp → Bật** (hoặc nút Bật trong bảng ở khay). Số của tài khoản đang chạy tự cập nhật sau mỗi lượt trả lời mà không tốn prompt. Status line của bạn vẫn như cũ; tắt đi thì trả lại nguyên vẹn. Phiên Claude Code đang mở cần mở lại.
-- **Dự báo:** với tài khoản đang chạy, app ước lượng "nhịp này thì hết khoảng mấy giờ" sau khoảng 30 phút có số liệu. Đây là ước lượng theo nhịp gần đây: chạy nhiều phiên hơn thì hết sớm hơn.
-- **Nên dùng trước:** tài khoản có limit tuần sắp reset (trong 24 giờ) mà còn dư được gắn nhãn này, vì phần còn lại sẽ mất khi reset.
+- **Dự báo:** với tài khoản đang chạy, app ước lượng "nhịp này thì hết khoảng 23:00 hôm nay" sau khoảng 30 phút có số liệu. Đây là ước lượng theo nhịp gần đây: chạy nhiều phiên hơn thì hết sớm hơn.
+- **Nên dùng trước:** tài khoản có limit tuần sắp reset (trong 24 giờ) mà còn dư được gắn nhãn này, vì phần còn lại sẽ mất khi reset. Nhãn không hiện khi khung 5 giờ đã dùng từ 80% hoặc số liệu cũ hơn 24 giờ; bấm **Kiểm tra** để lấy số mới.
 - **Cảnh báo** (khi bật thông báo và app đang chạy): tài khoản đang dùng chạm 90%, hoặc dự báo hết trong 6 giờ tới; và khi tài khoản từng hết limit dùng lại được.
 - **Tự mở cùng máy tính:** bật trong Cài đặt để app chạy ẩn ở khay ngay khi đăng nhập máy, không bỏ lỡ cảnh báo.
-- Tài khoản không đang chạy chỉ có số của lần kiểm tra gần nhất (xem dòng "Số liệu … trước"). Nếu đổi tài khoản khi phiên Claude cũ còn mở, phiên cũ không được tính nữa để khỏi gán nhầm. Gemini chưa có số liệu.
+- Tài khoản không đang chạy chỉ có số của lần kiểm tra gần nhất (xem dòng "Số liệu … trước"). Nếu đổi tài khoản khi phiên Claude cũ còn mở, phiên cũ không được tính nữa để khỏi gán nhầm; mở lại phiên đó bằng `--continue` hoặc `--resume` thì được tính cho tài khoản mới (cần gắn hook). Gemini chưa có số liệu.
 
 ## Hết limit thì làm gì?
 - **Báo hết limit:** vào **Cài đặt → Gắn hook** (Claude Code). Từ đó khi một lượt chạy báo hết limit, tài khoản đang dùng được gắn nhãn **Hết limit** (tới giờ reset thật nếu biết, không thì khoảng 60 phút) và ứng dụng gợi ý nút **Chuyển sang <tài khoản kế tiếp>**. Hook cũng tự lưu phiên mới nhất khi mở và đóng Claude Code. Gỡ bằng nút **Gỡ hook** ở đúng chỗ đó; hook khác của bạn không bị đụng.

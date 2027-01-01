@@ -165,8 +165,8 @@ handle('auto-hook', on => on ? core.hookInstall(hookExe()) : core.hookUninstall(
 handle('quick', () => ({ live: core.liveStatus().installed, noCheck: !!policy.disableHealthCheck, providers: ENABLED.map(id => ({ id, label: core.providers[id].label, managed: !!core.providers[id].managed, profiles: core.list(id) })) }));
 handle('live-status', () => core.liveStatus());
 handle('live-set', on => on ? core.liveInstall(hookExe()) : core.liveUninstall());
-handle('open-main', () => { showWindow(); return true; });
-handle('panel-close', () => true); handle('panel-size', () => true);   // bảng ở khay chỉ có ở bản Tauri
+handle('open-main', (p, name) => { showWindow(); if (p && name && win) win.webContents.send('relogin', [String(p), String(name)]); return true; });
+handle('panel-close', () => true); handle('panel-size', () => true); handle('panel-busy', () => true);   // bảng ở khay chỉ có ở bản Tauri
 handle('policy', () => ({ ...policy, problems: policyInfo.problems.length }));
 handle('settings-get', () => settings);
 handle('settings-set', patch => {

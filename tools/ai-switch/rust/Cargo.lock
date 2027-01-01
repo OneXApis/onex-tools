@@ -25,7 +25,7 @@ dependencies = [
 
 [[package]]
 name = "ai-switch"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "aisw-core",
  "serde_json",
@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "aisw"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "aisw-core",
  "chrono",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "aisw-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "regex",
  "ring",

@@ -241,7 +241,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       if (ckOk && ck.state === 'relogin' && health.state !== 'relogin') health = { state: 'relogin', reason: 'rejected' };
       out.push({ name: e.name, label: am.label || '', note: am.note || '', pinned: !!am.pinned, dir: am.dir || '', lastUsed: am.lastUsed || null, health, check: ck ? { state: ck.state, reason: ck.reason, at: ck.at } : null, id: ident.email ? claudeKey(String(ident.email).toLowerCase(),ident) : null, email: ident.email || '', plan: ident.plan || '', active: false, syncedAt: ident.at || 0, hasSide: true, limited: limitedAge('claude', e.name), usage: readUsage('claude', e.name) });
     }
-    return markUseFirst(out.sort((a, b) => a.name.localeCompare(b.name)));
+    return markUseFirst(out.sort((a, b) => a.name.localeCompare(b.name)), true);
   }
   const noSwap = () => fail('macManaged', 'Chế độ thư mục riêng không đổi tài khoản chính của máy. Hãy dùng "Mở tài khoản này" (aisw run).', {});
   // Xoá thư mục cấu hình: đăng xuất bằng CLI (xoá mục Keychain nếu có) rồi xoá thư mục. Cố gắng hết sức, không chặn.
@@ -628,10 +628,15 @@ function makeCore(home = os.homedir(), env = process.env) {
     if (!body) { try { fs.unlinkSync(limitsFile(p)); } catch { /* không có */ } return; }
     writeFileAtomic(limitsFile(p), body + '\n');
   }
+  // Khung tính cho cả tài khoản. Khung riêng một model (seven_day_opus…) đầy thì model khác vẫn dùng được nên không khoá tài khoản.
+  const acctWins = u => (u ? u.windows : []).filter(w => w.key === 'five_hour' || w.key === 'seven_day' || w.key.startsWith('min_'));
   // until: giờ reset nếu biết; không thì suy từ khung đang gần đầy (>= 95%) trong số liệu đã lưu.
   function markLimited(p, name, until) {
     checkName(name); const o = readLimits(p), u = readUsage(p, name);
-    if (!until && u) { const full = u.windows.filter(w => !w.reset && w.pct >= 95).sort((a, b) => b.resetsAt - a.resetsAt)[0]; if (full) until = full.resetsAt; }
+    if (!until && u) {   // khung đã đầy 100%: chờ khung reset muộn nhất. Mới gần đầy thì chưa chắc khung nào chặn: lấy khung reset sớm nhất để không khoá nhầm nhiều ngày.
+      const near = acctWins(u).filter(w => !w.reset && w.pct >= 95).map(w => [w.pct >= 100, w.resetsAt]), full = near.filter(x => x[0]);
+      if (near.length) until = full.length ? Math.max(...full.map(x => x[1])) : Math.min(...near.map(x => x[1]));
+    }
     o[name] = { at: now(), until: until && until > now() ? until : null };
     fs.mkdirSync(P(p).store, { recursive: true }); writeLimits(p, o);
   }
@@ -644,14 +649,21 @@ function makeCore(home = os.homedir(), env = process.env) {
     return rows.sort((a, b) => a.name.localeCompare(b.name));
   }
   function limitsClear(p, name) { const o = readLimits(p); if (name) delete o[name]; else for (const k of Object.keys(o)) delete o[k]; writeLimits(p, o); }
-  // "Nên dùng trước": limit tuần sắp reset (trong 24 giờ) mà còn trên 10%, không dùng thì mất.
-  const weekReset = u => { const w = u && u.windows.find(x => x.key === 'seven_day' && !x.reset); return w ? w.resetsAt : 0; };
-  function useFirst(x) { const r = weekReset(x.usage); return !x.active && x.limited == null && !(x.health && x.health.state === 'relogin') && r > now() && r - now() <= 86400 && usedOf(x) < 90; }
-  const markUseFirst = rows => { for (const x of rows) x.useFirst = useFirst(x); return rows; };
+  // "Nên dùng trước": limit tuần sắp reset (trong 24 giờ) mà còn trên 10%, không dùng thì mất. Chỉ tin số liệu trong 24 giờ, và khung 5 giờ phải còn chỗ.
+  const weekWin = u => u && u.windows.find(x => x.key === 'seven_day' && !x.reset), weekReset = u => { const w = weekWin(u); return w ? w.resetsAt : 0; };
+  // Đang dùng: tài khoản chính của máy; ở chế độ thư mục riêng (macOS) là tài khoản có phiên vừa báo số trực tiếp trong 1 giờ.
+  const inUse = (x, isManaged) => !!x.active || (isManaged && !!x.usage && x.usage.source === 'live' && now() - x.usage.at < 3600);
+  function useFirst(x) {
+    const w = weekWin(x.usage), five = x.usage && x.usage.windows.find(y => y.key === 'five_hour');
+    return !x.inUse && x.limited == null && !(x.health && x.health.state === 'relogin') && !!w && w.resetsAt > now() && w.resetsAt - now() <= 86400 && now() - w.at <= 86400 && w.pct < 90 && !(five && five.pct >= 80);
+  }
+  const markUseFirst = (rows, isManaged) => { for (const x of rows) { x.inUse = inUse(x, isManaged); x.useFirst = useFirst(x); } return rows; };
   // Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
-  const usedOf = x => x.usage && x.usage.windows.length ? Math.max(...x.usage.windows.map(w => w.pct)) : 50;
+  // Nhiều profile có thể là cùng một tài khoản: một bản hết limit thì bỏ qua cả nhóm.
+  const usedOf = x => { const w = acctWins(x.usage); return w.length ? Math.max(...w.map(y => y.pct)) : 50; };
   function nextAccount(p, tried = []) {
-    const c = list(p).filter(x => !tried.includes(x.name) && x.limited == null && !(x.health && x.health.state === 'relogin'));
+    const all = list(p), spent = new Set(all.filter(x => x.id && (tried.includes(x.name) || x.limited != null)).map(x => x.id));
+    const c = all.filter(x => !tried.includes(x.name) && !spent.has(x.id) && x.limited == null && !(x.health && x.health.state === 'relogin'));
     const hr = x => x.useFirst ? Math.floor(weekReset(x.usage) / 3600) : Infinity, cmp = (a, b) => a === b ? 0 : a - b;
     c.sort((a, b) => (b.pinned - a.pinned) || cmp(hr(a), hr(b)) || (usedOf(a) - usedOf(b)) || a.name.localeCompare(b.name));
     return c.length ? c[0].name : null;
@@ -664,6 +676,7 @@ function makeCore(home = os.homedir(), env = process.env) {
   function readUsage(p, name) {
     const u = rawUsage(p, name); if (!u) return null; const t = now();
     const windows = u.windows.filter(w => w && w.resetsAt > t - 7 * 86400).map(w => { const gone = w.resetsAt <= t; return { key: w.key, pct: gone ? 0 : w.pct, resetsAt: w.resetsAt, at: w.at || 0, reset: gone, forecast: gone ? null : H.forecast(w.key, w.hist, w.pct, w.resetsAt, w.at || 0, t) }; });
+    if (acctWins({ windows }).some(w => w.pct >= 100)) for (const w of windows) w.forecast = null;   // đang hết limit: dự báo của khung khác không còn ý nghĩa
     return windows.length ? { at: Math.max(...windows.map(w => w.at)), source: u.source || 'check', windows } : null;
   }
   // Gộp theo từng khung; số liệu cũ hơn bản đã lưu bị bỏ. Khung báo đầy (100%) thì đánh dấu hết limit tới giờ reset.
@@ -678,8 +691,11 @@ function makeCore(home = os.homedir(), env = process.env) {
     }
     if (!changed) return false;
     writeFileAtomic(usageFile(p, name), JSON.stringify({ source, windows: [...m.values()].sort((a, b) => (a.key < b.key ? -1 : 1)) }));
-    const full = windows.filter(w => w.pct >= 100 && w.resetsAt > now()).sort((a, b) => b.resetsAt - a.resetsAt)[0];
-    if (full && limitedAge(p, name) == null) markLimited(p, name, full.resetsAt);
+    const full = acctWins({ windows }).filter(w => w.pct >= 100 && w.resetsAt > now()).sort((a, b) => b.resetsAt - a.resetsAt)[0];
+    if (full) {   // đã có dấu tạm (60 phút) hoặc giờ reset sớm hơn: kéo tới giờ reset thật, giữ nguyên lúc bắt đầu
+      const o = readLimits(p), c = o[name];
+      if (!c || limitLeft(c) <= 0) markLimited(p, name, full.resetsAt); else if ((c.until || 0) < full.resetsAt) { c.until = full.resetsAt; writeLimits(p, o); }
+    }
     return true;
   }
   // Codex tự ghi hạn mức vào file phiên (sessions/năm/tháng/ngày/rollout-*.jsonl). Tài khoản đang dùng: chỉ nhận phiên bắt đầu SAU lần chuyển gần nhất, để không gán nhầm số của tài khoản trước.
@@ -738,15 +754,18 @@ function makeCore(home = os.homedir(), env = process.env) {
     writeFileAtomic(f, JSON.stringify(st, null, 2));
     return liveStatus();
   }
-  // Thư mục cấu hình riêng có settings.json riêng: giữ dòng status line theo bản chính khi một trong hai bên là của ứng dụng.
+  // Thư mục cấu hình riêng có settings.json riêng: giữ status line (khi một trong hai bên là của ứng dụng) và hook của ứng dụng theo bản chính. Hook và cài đặt khác của người dùng giữ nguyên.
   function mirrorLive(dir) {
     try {
       const f = j(dir, 'settings.json'); let main = {}, own = {};
       try { main = readJson(j(claudeDir, 'settings.json')); } catch { /* chưa có */ }
-      try { own = readJson(f); } catch { /* chưa có */ }
-      if (!(liveKind(main) || liveKind(own)) || JSON.stringify(main.statusLine) === JSON.stringify(own.statusLine)) return;
-      if (main.statusLine) own.statusLine = main.statusLine; else delete own.statusLine;
-      writeFileAtomic(f, JSON.stringify(own, null, 2));
+      if (exists(f)) own = readJson(f);   // file hỏng: để nguyên, không ghi đè
+      const before = JSON.stringify(own);
+      if (liveKind(main) || liveKind(own)) { if (main.statusLine) own.statusLine = main.statusLine; else delete own.statusLine; }
+      const ours = st => Object.keys(HOOK_EVENTS).flatMap(ev => ((st.hooks && st.hooks[ev]) || []).flatMap(g => (g.hooks || []).filter(isOurHook).map(h => [ev, h])));
+      const want = ours(main);
+      if (JSON.stringify(want) !== JSON.stringify(ours(own))) { stripHooks(own); for (const [ev, h] of want) { own.hooks = own.hooks || {}; (own.hooks[ev] = own.hooks[ev] || []).push({ hooks: [h] }); } }
+      if (JSON.stringify(own) !== before) writeFileAtomic(f, JSON.stringify(own, null, 2));
     } catch { /* không chặn việc mở CLI */ }
   }
   // Tài khoản của phiên đang chạy (theo thư mục cấu hình của phiên đó).
@@ -768,6 +787,18 @@ function makeCore(home = os.homedir(), env = process.env) {
     if (m[sid].name !== name) return null;
     recordUsage('claude', name, H.statuslineUsage(input), 'live');
     return { name, usage: readUsage('claude', name) };
+  }
+  // Claude Code gọi hook. sync: lưu token; phiên mở lại (--continue, --resume) chạy bằng tài khoản hiện tại nên bỏ ghim cũ.
+  // flag: lượt chạy lỗi vì hết limit. Có giám sát (aisw claude đặt flagFile) thì ghi cờ để nó tự chuyển, không thì đánh dấu tài khoản của phiên đó.
+  function hookEvent(mode, raw, flagFile) {
+    let e = {}; try { e = JSON.parse(String(raw || '').replace(/^\uFEFF/, '')) || {}; } catch { /* không phải JSON */ }
+    if (mode === 'sync') {
+      try { sync('claude'); } catch { /* chưa đăng nhập */ }
+      if (e.hook_event_name === 'SessionStart' && e.source === 'resume') { const f = j(P('claude').store, '.live.json'); try { const m = readJson(f); if (m[e.session_id]) { delete m[e.session_id]; writeFileAtomic(f, JSON.stringify(m)); } } catch { /* chưa có */ } }
+    } else if (e.error === 'rate_limit') {
+      if (flagFile) fs.writeFileSync(flagFile, 'rate_limit ' + new Date().toISOString() + '\n');
+      else { const a = liveAccount(); if (a) markLimited('claude', a); }
+    }
   }
   // Profile lâu chưa đồng bộ (mặc định 30 ngày).
   function staleProfiles(p, days = 30) {
@@ -802,19 +833,21 @@ function makeCore(home = os.homedir(), env = process.env) {
     writeFileAtomic(f, JSON.stringify(st, null, 2));
     return hookStatus();
   }
-  function hookUninstall() {
-    const f = settingsFile(); if (!exists(f)) return hookStatus();
-    const st = readJson(f); fs.copyFileSync(f, f + '.aisw.bak');
+  function stripHooks(st) {
     for (const ev of Object.keys(st.hooks || {})) {
       st.hooks[ev] = st.hooks[ev].map(g => ({ ...g, hooks: (g.hooks || []).filter(h => !isOurHook(h)) })).filter(g => g.hooks.length);
       if (!st.hooks[ev].length) delete st.hooks[ev];
     }
     if (!Object.keys(st.hooks || {}).length) delete st.hooks;
+  }
+  function hookUninstall() {
+    const f = settingsFile(); if (!exists(f)) return hookStatus();
+    const st = readJson(f); fs.copyFileSync(f, f + '.aisw.bak'); stripHooks(st);
     writeFileAtomic(f, JSON.stringify(st, null, 2));
     return hookStatus();
   }
 
-  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep, markLimited, limitedAge, limitsList, limitsClear, nextAccount, staleProfiles, cooldownMin, hookStatus, hookInstall, hookUninstall, recordUsage, readUsage, liveStatus, liveInstall, liveUninstall, liveRecord };
+  return { providers, refreshAll, refreshIdentity, current, list, syncFromSide, setAppMeta, trashList, trashRestore, TRASH_KEEP_SEC, healthCheck, loginCommand, nameFor, dupPlan, dedupe, save, use, sync, rename, remove, side, activeProfile, checkName, NAME_RE, pendingStart, pendingStatus, pendingSave, pendingCancel, pendingSweep, markLimited, limitedAge, limitsList, limitsClear, nextAccount, staleProfiles, cooldownMin, hookStatus, hookInstall, hookUninstall, recordUsage, readUsage, liveStatus, liveInstall, liveUninstall, liveRecord, hookEvent };
 }
 
 module.exports = { makeCore, NAME_RE };

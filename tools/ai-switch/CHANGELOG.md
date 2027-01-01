@@ -1,6 +1,6 @@
 # Nhật ký thay đổi
 
-## 0.8.0 (bản cục bộ, chưa phát hành)
+## 0.8.1 (bản cục bộ, chưa phát hành)
 
 - Tự chọn dự phòng trong nhóm tài khoản người dùng cho phép. Codex có thể chuyển khi còn 5%, quay lại sau reset, ghi nhớ cấu hình và đối chiếu email với tiến trình đang chạy. Gemini CLI 0.74.1 trên Windows có bộ theo dõi thử nghiệm.
 - Thêm bảng tổng hợp hạn mức, dự báo, lịch sử tự chuyển và lệnh `aisw auto`, `aisw auto-preview`, `aisw desktop-status`. Phiên Desktop đang mở có thể phải đăng nhập lại.
@@ -17,6 +17,23 @@
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
 ## Chưa phát hành
+
+## 0.7.4 - 2027-01-01
+
+### Sửa
+- **macOS: tự chuyển khi hết limit và các cảnh báo không chạy.** Hook nay được đưa vào thư mục riêng của từng tài khoản mỗi lần mở Claude từ ứng dụng hoặc `aisw claude`. Cảnh báo 90%, dự báo và gợi ý chuyển tính theo tài khoản có phiên vừa báo số trong 1 giờ.
+- **Khoá nhầm tài khoản nhiều ngày:** khung 5 giờ đầy mà limit tuần ở mức 95% trở lên thì trước đây bị chờ tới lúc reset tuần. Nay chờ đúng khung đang đầy.
+- **Dấu "Hết limit" tạm 60 phút** được kéo tới giờ reset thật ngay khi có số liệu.
+- Failover và gợi ý chuyển không còn chọn bản lưu trùng của chính tài khoản vừa hết limit.
+- Khung riêng của một model đầy thì không coi cả tài khoản là hết limit.
+- **Nên dùng trước** không hiện khi khung 5 giờ đã dùng từ 80% hoặc số liệu cũ hơn 24 giờ.
+- Mở lại phiên cũ bằng `--continue` hoặc `--resume` sau khi đổi tài khoản: mức đã dùng lại được cập nhật (cần gắn hook).
+- Dòng lý do hiện chữ kỹ thuật `health.reason.loggedOut` khi tài khoản bị đăng xuất (macOS).
+
+### Thay đổi
+- **Bảng ở khay:** tài khoản nên chuyển sang nằm ngay dưới tài khoản đang dùng, tài khoản cần đăng nhập lại ở cuối; hết limit thì có nút chuyển ngay; nút Đăng nhập lại mở thẳng bước đăng nhập; ghi rõ Cập nhật gửi tin nhắn tới mấy tài khoản; bấm ra ngoài khi đang cập nhật thì lượt cập nhật vẫn chạy hết.
+- **Dự báo** ghi giờ dạng "khoảng 23:00 hôm nay"; còn dưới một giờ thì ghi "trong chưa tới 1 giờ nữa"; đang hết limit thì không dự báo.
+- Mục thông báo trong Cài đặt nói rõ gồm cả cảnh báo limit.
 
 ## 0.7.3 - 2026-12-31
 

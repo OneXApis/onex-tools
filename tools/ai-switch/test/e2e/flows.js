@@ -173,6 +173,15 @@ F.addnew = async () => {
 };
 
 // ---- Đăng nhập lại đúng tài khoản ----
+// Nút Đăng nhập lại ở khay: gọi sang cửa sổ chính, tới đúng tài khoản và bắt đầu đăng nhập luôn.
+F.reloginTray = async () => {
+  await waitList(); q('#tab-codex').click(); await S(600);
+  await window.api.openMain('claude', 'het-han');
+  ok('đăng nhập lại từ khay: tự về tab Claude và lưu đúng tài khoản', !!(await until(() => T('Đã đăng nhập lại', 'Signed in again').test(toastText()) && /het-han/.test(toastText()), 15000)), toastText());
+  ok('tài khoản hết cảnh báo cần đăng nhập lại', !!(await until(() => row('het-han') && !T('Cần đăng nhập lại', 'Sign-in needed').test(row('het-han').textContent))), row('het-han') && row('het-han').textContent);
+  return steps;
+};
+
 F.reloginOk = async () => {
   await waitList();
   ok('bấm Đăng nhập lại trên het-han', clickBtn('.acct[data-name="het-han"]', T('Đăng nhập lại', 'Sign in again')));
@@ -323,7 +332,7 @@ F.usage = async () => {
   ok('hiện 49% và giờ reset', /49%/.test(u('cong-ty').textContent) && T('reset sau', 'resets in').test(u('cong-ty').textContent), u('cong-ty').textContent);
   ok('trên 95% có màu cảnh báo đỏ', !!u('ca-nhan').querySelector('.ubar.bad'));
   ok('thanh có vai trò meter và giá trị cho trình đọc màn hình', u('cong-ty').querySelector('[role=meter][aria-valuenow="49"]') && /cong-ty/.test(u('cong-ty').querySelector('[role=meter]').getAttribute('aria-label')));
-  ok('dự báo lúc hết limit của tài khoản đang dùng', T('Nhịp này thì hết khoảng \\d+ giờ', 'At this pace it runs out around').test(u('cong-ty').textContent), u('cong-ty').textContent);
+  ok('dự báo lúc hết limit của tài khoản đang dùng', T('Nhịp này thì hết khoảng \\d\\d:00', 'At this pace it runs out around').test(u('cong-ty').textContent), u('cong-ty').textContent);
   ok('khung đã reset hiện 0%', /0%/.test(u('them-1').textContent) && T('đã reset lúc', 'reset at').test(u('them-1').textContent), u('them-1').textContent);
   ok('limit tuần sắp reset mà còn dư: nhãn Nên dùng trước', T('Nên dùng trước', 'Use first').test(row('them-1').textContent) && !T('Nên dùng trước', 'Use first').test(row('ca-nhan').textContent));
   ok('tài khoản chưa có số liệu thì không hiện gì', !u('sap-het').textContent);
@@ -354,6 +363,12 @@ F.tray = async () => {
   ok('tài khoản đang dùng không có nút Chuyển', acc('claude', 'cong-ty').classList.contains('active') && !acc('claude', 'cong-ty').querySelector('button'));
   ok('tài khoản hết hạn có nút đăng nhập lại', T('Đăng nhập lại', 'Sign in again').test(acc('claude', 'het-han').textContent));
   ok('báo chưa trực tiếp và có nút bật', !q('#tpLiveRow').hidden);
+  { const o = qa('.tpacct[data-provider=claude]').map(n => n.dataset.name); ok('đang dùng ở trên, nên dùng trước ngay dưới, cần đăng nhập lại ở cuối', o[0] === 'cong-ty' && o[1] === 'them-1' && ['het-han', 'khong-refresh'].includes(o[o.length - 1]), o.join(',')); }
+  ok('nói rõ Cập nhật gửi tin nhắn tới mấy tài khoản', T('gửi tin nhắn "hi" tới 4 tài khoản', 'to 4 Claude').test(q('#tpCost').textContent), q('#tpCost').textContent);
+  ok('chưa hết limit thì không có gợi ý chuyển', q('#tpAdvice').hidden);
+  await window.api.limitSet('claude', 'cong-ty', true);
+  ok('hết limit: khay gợi ý chuyển sang tài khoản nên dùng', !!(await until(() => !q('#tpAdvice').hidden && T('Chuyển sang them-1', 'Switch to them-1').test(q('#tpAdvice button').textContent))), q('#tpAdvice').textContent);
+  await window.api.limitSet('claude', 'cong-ty', false); ok('hết cảnh báo khi bỏ dấu', !!(await until(() => q('#tpAdvice').hidden)));
   acc('claude', 'ca-nhan').querySelector('button').click();
   ok('chuyển bằng một lần bấm', !!(await until(() => acc('claude', 'ca-nhan').classList.contains('active'))), q('#tpMsg').textContent);
   const ov = await window.api.overview('claude'); ok('tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'ca.nhan@gmail.com');

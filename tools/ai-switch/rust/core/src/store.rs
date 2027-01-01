@@ -87,6 +87,8 @@ pub struct Entry {
     pub usage: Option<Usage>,
     /// Limit tuần sắp reset mà còn dư: nên dùng trước.
     pub use_first: bool,
+    /// Đang dùng: xem mark_use_first.
+    pub in_use: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -497,12 +499,12 @@ impl Core {
                     pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                     last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                     check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
-                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n), usage: self.read_usage(p, &n), use_first: false,
+                    id, email, plan, active: Some(&n) == act.as_ref(), synced_at: self.synced_at(&d), has_side: pr.side_env.is_some(), limited: self.limited_age(p, &n), usage: self.read_usage(p, &n), use_first: false, in_use: false,
                 });
             }
         }
         out.sort_by(|a, b| name_cmp(&a.name, &b.name));
-        usage::mark_use_first(&mut out);
+        usage::mark_use_first(&mut out, false);
         Ok(out)
     }
 
@@ -815,11 +817,11 @@ impl Core {
                 last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                 check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
                 id: if email.is_empty() { None } else { Some(claude_key(&email.to_lowercase(),ident.as_ref().unwrap_or(&Value::Null))) }, email,
-                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage, use_first: false,
+                plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage, use_first: false, in_use: false,
             });
         }
         out.sort_by(|a, b| name_cmp(&a.name, &b.name));
-        usage::mark_use_first(&mut out);
+        usage::mark_use_first(&mut out, true);
         Ok(out)
     }
     /// Đăng xuất bằng CLI (xoá mục Keychain nếu có) rồi xoá thư mục cấu hình. Cố gắng hết sức, không chặn.
@@ -1076,11 +1078,19 @@ impl Core {
     /// until: giờ reset nếu biết; không thì suy từ khung đang gần đầy (>= 95%) trong số liệu đã lưu.
     pub fn mark_limited_until(&self, p: &str, name: &str, until: Option<i64>) -> R<()> {
         self.check_name(name)?;
-        let until = until.or_else(|| self.read_usage(p, name)?.windows.iter().filter(|w| !w.reset && w.pct >= 95.0).map(|w| w.resets_at).max()).filter(|t| *t > now());
+        let until = until.or_else(|| self.read_usage(p, name)?.limit_until()).filter(|t| *t > now());
         let mut o = self.read_limits(p);
         o.retain(|(k, _, _)| k != name);
         o.push((name.to_string(), now(), until));
         fs::create_dir_all(&self.provider(p)?.store)?;
+        self.write_limits(p, &o)
+    }
+    /// Biết giờ reset thật: chưa có dấu thì đánh dấu; đã có dấu tạm (60 phút) hoặc giờ sớm hơn thì kéo tới đó, giữ nguyên lúc bắt đầu.
+    fn extend_limit(&self, p: &str, name: &str, until: i64) -> R<()> {
+        if self.limited_age(p, name).is_none() { return self.mark_limited_until(p, name, Some(until)); }
+        let mut o = self.read_limits(p);
+        let Some(r) = o.iter_mut().find(|(k, _, u)| k == name && u.unwrap_or(0) < until) else { return Ok(()) };
+        r.2 = Some(until);
         self.write_limits(p, &o)
     }
     fn limit_left(&self, at: i64, until: Option<i64>) -> i64 { match until { Some(u) => (u - now() + 59).div_euclid(60), None => self.cooldown_min() - (now() - at).div_euclid(60) } }
@@ -1109,9 +1119,12 @@ impl Core {
         match name { Some(n) if !n.is_empty() => o.retain(|(k, _, _)| k != n), _ => o.clear() }
         self.write_limits(p, &o)
     }
-    /// Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại. Ghim trước, rồi theo tên.
+    /// Tài khoản kế tiếp khi hết limit: bỏ qua đã thử, đang trong thời gian chờ, cần đăng nhập lại.
+    /// Nhiều profile có thể là cùng một tài khoản: một bản hết limit thì bỏ qua cả nhóm.
     pub fn next_account(&self, p: &str, tried: &[String]) -> R<Option<String>> {
-        let mut c: Vec<Entry> = self.list(p)?.into_iter().filter(|x| !tried.contains(&x.name) && self.limited_age(p, &x.name).is_none() && x.health.state != "relogin").collect();
+        let all = self.list(p)?;
+        let spent: HashSet<String> = all.iter().filter(|x| tried.contains(&x.name) || x.limited.is_some()).filter_map(|x| x.id.clone()).collect();
+        let mut c: Vec<Entry> = all.into_iter().filter(|x| !tried.contains(&x.name) && x.limited.is_none() && !x.id.as_ref().map(|i| spent.contains(i)).unwrap_or(false) && x.health.state != "relogin").collect();
         // Ghim trước, rồi sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
         c.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(usage::first_hour(a).cmp(&usage::first_hour(b))).then(usage::used_of(a).total_cmp(&usage::used_of(b))).then(name_cmp(&a.name, &b.name)));
         Ok(c.into_iter().next().map(|e| e.name))
@@ -1168,23 +1181,37 @@ impl Core {
         if !exists(&f) { return Ok(self.hook_status()); }
         let mut st = read_json(&f)?;
         fs::copy(&f, format!("{}.aisw.bak", f.display()))?;
-        if let Some(hooks) = st.get_mut("hooks").and_then(|h| h.as_object_mut()) {
-            let keys: Vec<String> = hooks.keys().cloned().collect();
-            for ev in keys {
-                let mut arr: Vec<Value> = hooks[&ev].as_array().cloned().unwrap_or_default();
-                for g in arr.iter_mut() {
-                    let kept: Vec<Value> = g.get("hooks").and_then(|a| a.as_array()).cloned().unwrap_or_default().into_iter().filter(|h| !is_our_hook(h)).collect();
-                    g["hooks"] = Value::Array(kept);
-                }
-                arr.retain(|g| g.get("hooks").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false));
-                if arr.is_empty() { hooks.remove(&ev); } else { hooks.insert(ev, Value::Array(arr)); }
-            }
-            if hooks.is_empty() { st.as_object_mut().unwrap().remove("hooks"); }
-        }
+        strip_hooks(&mut st);
         write_atomic(&f, serde_json::to_string_pretty(&st)?.as_bytes())?;
         Ok(self.hook_status())
     }
     pub fn all_ids() -> HashSet<&'static str> { ["claude", "codex", "gemini"].into_iter().collect() }
+}
+
+/// Hook của ứng dụng trong settings.json: (sự kiện, mục hook).
+fn our_hooks(st: &Value) -> Vec<(&'static str, Value)> {
+    let mut out = vec![];
+    for (ev, _) in HOOK_EVENTS {
+        for g in st.get("hooks").and_then(|h| h.get(ev)).and_then(|a| a.as_array()).into_iter().flatten() {
+            for h in g.get("hooks").and_then(|a| a.as_array()).into_iter().flatten().filter(|h| is_our_hook(h)) { out.push((ev, h.clone())); }
+        }
+    }
+    out
+}
+/// Gỡ hook của ứng dụng, giữ nguyên hook khác; mục rỗng thì bỏ.
+fn strip_hooks(st: &mut Value) {
+    let Some(hooks) = st.get_mut("hooks").and_then(|h| h.as_object_mut()) else { return };
+    let keys: Vec<String> = hooks.keys().cloned().collect();
+    for ev in keys {
+        let mut arr: Vec<Value> = hooks[&ev].as_array().cloned().unwrap_or_default();
+        for g in arr.iter_mut() {
+            let kept: Vec<Value> = g.get("hooks").and_then(|a| a.as_array()).cloned().unwrap_or_default().into_iter().filter(|h| !is_our_hook(h)).collect();
+            g["hooks"] = Value::Array(kept);
+        }
+        arr.retain(|g| g.get("hooks").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false));
+        if arr.is_empty() { hooks.shift_remove(&ev); } else { hooks.insert(ev, Value::Array(arr)); }
+    }
+    if hooks.is_empty() { st.as_object_mut().unwrap().shift_remove("hooks"); }
 }
 
 #[derive(Debug, Clone)]

@@ -44,6 +44,7 @@ const SCEN = {
   } },
   addnew: { env: { AI_SWITCH_FAKE_LOGIN: 'moi@congty.vn', AI_SWITCH_FAKE_UUID: 'new-1' } },
   reloginOk: { env: { AI_SWITCH_FAKE_LOGIN: 'het.han@congty.vn', AI_SWITCH_FAKE_UUID: 'u3' } },
+  reloginTray: { env: { AI_SWITCH_FAKE_LOGIN: 'het.han@congty.vn', AI_SWITCH_FAKE_UUID: 'u3' } },
   reloginWrong: { env: { AI_SWITCH_FAKE_LOGIN: 'nguoi.la@x.vn', AI_SWITCH_FAKE_UUID: 'zzz' } },
   remote: { env: { AI_SWITCH_REMOTE_FAKE: path.join(root, 'test', 'fake-claude-remote.js') } },
   chrome: { env: {} },

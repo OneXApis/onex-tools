@@ -27,7 +27,7 @@ const pre = fs.readFileSync(path.join(root, 'preload.js'), 'utf8').split('\n').f
 const shim = `'use strict';
 // Sinh tự động bởi scripts/prepare-tauri-ui.js từ preload.js. Đừng sửa tay.
 const contextBridge = { exposeInMainWorld: (n, o) => { window[n] = o; } };
-const ipcRenderer = { on: (ch, fn) => { window.__TAURI__.event.listen(ch, () => fn()); } };
+const ipcRenderer = { on: (ch, fn) => { window.__TAURI__.event.listen(ch, e => fn(e, e.payload)); } };
 const call = (ch, ...a) => window.__TAURI__.core.invoke('ipc', { channel: ch, args: a });
 `;
 fs.writeFileSync(path.join(out, 'tauri-api.js'), shim + pre);
