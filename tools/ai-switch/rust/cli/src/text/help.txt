@@ -3,6 +3,13 @@ aisw {VERSION}: chuyển nhanh tài khoản Claude Code, Codex, Gemini CLI
 Cách dùng: aisw <lệnh> [tham số] [tuỳ chọn]
 
 Lệnh
+  signed-update install|rollback     Cập nhật desktop có chữ ký (Windows x64)
+  desktop-status          Đối chiếu email trên daemon Codex đang chạy
+  auto-preview -p codex <đang-dùng> <dự-phòng>…  Thử chọn dự phòng, giữ đăng nhập
+  auto -p codex|gemini <đang-dùng> <dự-phòng>… [-- UUID]  Nối phiên, đổi tài khoản chính khi hết hạn mức
+  dashboard            Tổng quan, điểm tài khoản, chi phí và nhóm (JSON)
+  edit <nhóm> <id> <file.json|null>   Lưu hoặc xoá workspaces, costs, team
+  work <id>            Mở workspace đã lưu
   list                 Danh sách tài khoản đã lưu (--names chỉ in tên, để gợi ý lệnh)
   current              Tài khoản đang dùng của máy
   use <tên>            Đổi tài khoản CHÍNH của máy sang <tên>
@@ -15,7 +22,7 @@ Lệnh
   trash                Liệt kê bản đã xoá;  restore <mã>  khôi phục
   claude [tên] [-- ...]  Chạy Claude Code có giám sát: hết limit thì tự chuyển tài khoản kế tiếp và nối lại (--continue)
   limits [--clear [tên]] Tài khoản đang trong thời gian chờ sau khi hết limit
-  usage [tên] [--refresh] Mức đã dùng và giờ reset của từng tài khoản; --refresh hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản)
+  usage [tên] [--refresh] Mức đã dùng và giờ reset của từng tài khoản; --refresh hỏi máy chủ (Codex: chỉ hạn mức, Claude: một prompt "hi" mỗi tài khoản)
   live install|uninstall|status   Theo dõi trực tiếp Claude Code qua status line (không tốn prompt, giữ nguyên status line đang có)
   hook install|uninstall|status   Gắn/gỡ hook Claude Code (tự lưu token, báo hết limit); hook sync|flag do Claude Code gọi
   prune [--days N] [--yes]  Liệt kê profile lâu chưa đồng bộ, hỏi từng cái trước khi xoá

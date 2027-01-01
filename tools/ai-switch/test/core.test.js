@@ -90,6 +90,21 @@ test('claude side: tạo thư mục config riêng', () => {
   assert.strictEqual(r(path.join(s, '.claude.json')).oauthAccount.accountUuid, 'u1');
 });
 
+test('codex: shared team, distinct members and workspaces', () => {
+  const { home, core } = setup();
+  const login = (email, account_id) => w(path.join(home, '.codex', 'auth.json'), { tokens: { id_token: jwt(email), refresh_token: 'fake', account_id } });
+  login('a@x.com','team'); core.save('codex','first');
+  login('b@x.com','team'); core.save('codex','second');
+  login('a@x.com','personal'); core.save('codex','third');
+  assert.deepEqual(core.dupPlan('codex'),[]);
+  assert.equal(core.activeProfile('codex'),'third');
+  login('A@x.com','team');
+  assert.equal(core.activeProfile('codex'),'first');
+  assert.throws(()=>core.save('codex','fourth'),e=>e.code==='alreadySaved');
+  core.use('codex','second');
+  assert.equal(core.current('codex').email,'b@x.com');
+});
+
 test('codex: đọc email từ id_token, lưu và chuyển', () => {
   const { home, core } = setup();
   const login = (email, rt) => w(path.join(home, '.codex', 'auth.json'), { OPENAI_API_KEY: null, tokens: { id_token: jwt(email), refresh_token: rt, account_id: email } });

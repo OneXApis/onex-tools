@@ -12,6 +12,7 @@ pub mod remote;
 pub mod terminal;
 pub mod uisync;
 pub mod update;
+pub mod signed;
 pub mod watch;
 mod store;
 pub use store::*;

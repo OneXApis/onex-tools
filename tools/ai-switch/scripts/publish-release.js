@@ -58,7 +58,7 @@ async function publish({ repo, tag, token, files, notes, prerelease = true, fetc
 }
 
 function collectFiles(dir) {
-  const want = /^(AI-Switch-.*\.(exe|dmg|zip|AppImage|deb)|aisw-\d+\.\d+\.\d+-(x64\.exe|macos-(universal|arm64|x64)|linux-(x64|arm64)))$/;
+  const want = /^(AI-Switch-Setup-\d+\.\d+\.\d+-x64\.exe\.sig|AI-Switch-.*\.(exe|dmg|zip|AppImage|deb)|aisw-\d+\.\d+\.\d+-(x64\.exe|macos-(universal|arm64|x64)|linux-(x64|arm64)))$/;
   return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => want.test(f)).map(name => {
     const data = fs.readFileSync(path.join(dir, name));
     return { name, data, sha256: crypto.createHash('sha256').update(data).digest('hex') };

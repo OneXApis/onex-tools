@@ -1,5 +1,19 @@
 # Nhật ký thay đổi
 
+## 0.8.0 (bản cục bộ, chưa phát hành)
+
+- Tự chọn dự phòng trong nhóm tài khoản người dùng cho phép. Codex có thể chuyển khi còn 5%, quay lại sau reset, ghi nhớ cấu hình và đối chiếu email với tiến trình đang chạy. Gemini CLI 0.74.1 trên Windows có bộ theo dõi thử nghiệm.
+- Thêm bảng tổng hợp hạn mức, dự báo, lịch sử tự chuyển và lệnh `aisw auto`, `aisw auto-preview`, `aisw desktop-status`. Phiên Desktop đang mở có thể phải đăng nhập lại.
+- Workspace hiển thị trạng thái hook, số agent và cảnh báo tên repo gần giống trong OneX Standard.
+
+- Đọc hạn mức 5 giờ và 7 ngày bằng Codex App Server kể cả profile chưa mở phiên. Tách cập nhật hạn mức khỏi làm mới đăng nhập. Thêm tạo workspace từ menu tài khoản, nút mở phiên riêng và xác nhận khi xoá hoặc thay dữ liệu trong Hub.
+
+- Hub có biểu tượng trên thanh bên, lọc theo CLI, tìm và sắp xếp tài khoản, so sánh hạn mức còn lại, mở phiên riêng và tạo workspace từ profile. Thêm chọn thư mục, dự toán khi nhập và sao chép báo cáo tổng hợp.
+
+- Sửa báo trùng Codex cho nhiều thành viên cùng Team hoặc cùng email khác workspace. Claude dùng thêm mã tổ chức khi có. Không cần chuyển đổi metadata cũ.
+- Hub thử nghiệm trên Tauri và CLI với lịch sử hạn mức, chọn @best, preset theo thư mục, OneX Standard, MCP HTTPS và API tương thích Claude.
+- Báo cáo nhóm tự nguyện, ước tính chi phí nhập thủ công và kiểm tra chữ ký trước khi mở bộ cài Windows. Xem [hướng dẫn](docs/WORKSPACE.md).
+
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/); phiên bản theo [SemVer](https://semver.org/lang/vi/). Mỗi bản phát hành bắt buộc có một mục ở đây (`npm run release:check` kiểm tra).
 
 ## Chưa phát hành

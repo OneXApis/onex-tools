@@ -1,5 +1,9 @@
 # AI Switch
 
+**0.8.0 cục bộ** · [Cấu hình Auto Switch](docs/GUIDE.md#auto-switch-cho-codex-và-gemini). Codex Desktop có thể cần mở lại khi chuyển tài khoản. Theo dõi Gemini đang thử nghiệm trên Windows với Gemini CLI 0.74.1. Bản này chưa phát hành. Khi phát hành, người phụ trách cần kiểm tra chữ ký của bộ cài Windows tại địa chỉ dự kiến `https://github.com/OneXApis/onex-tools/releases/download/ai-switch-v0.8.0/AI-Switch-Setup-0.8.0-x64.exe` trước khi cập nhật bảng tải xuống.
+
+**Nhánh thử nghiệm** · [Hub, Workspace và OneX Standard](docs/WORKSPACE.md) trên Tauri và CLI cùng nhánh. Các bản tải 0.7.3 bên dưới chưa có Hub. Báo cáo nhóm nhập thủ công và chi phí dựa trên đơn giá tự nhập. Cập nhật Windows cần khoá công khai lúc build và release có chữ ký.
+
 Ứng dụng cho Windows, macOS và Linux (Tauri, lõi Rust) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **xem mức đã dùng và giờ reset từng tài khoản**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
 
 > Chỉ dành cho **tài khoản của chính bạn, trên máy của bạn**. Đây là công cụ độc lập của OneXApis, không phải sản phẩm của Anthropic, OpenAI hay Google. Xem [Bảo mật](#bảo-mật).
@@ -72,7 +76,7 @@ Dùng cho người thích terminal, máy chủ không có giao diện, script v�
 | `aisw save/sync/rename/rm/trash/restore` | Lưu, cập nhật phiên (dùng được trong hook, `--quiet`), đổi tên, xoá có hoàn tác 30 phút |
 | `aisw claude [tên] [-- đối số]` | Chạy Claude Code **có giám sát**: hết limit thì tự chuyển sang tài khoản kế tiếp và nối lại cuộc trò chuyện (`--continue`). |
 | `aisw hook install\|uninstall\|status` | Gắn/gỡ hook vào `settings.json` của Claude Code: tự lưu token khi mở/đóng phiên và báo hết limit. Giữ nguyên hook khác, lưu bản cũ `settings.json.aisw.bak` |
-| `aisw usage [tên] [--refresh]` | Mức đã dùng và giờ reset của từng tài khoản. `--refresh` hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản); Codex tự đọc từ file phiên trên máy |
+| `aisw usage [tên] [--refresh]` | Mức đã dùng và giờ reset của từng tài khoản. `--refresh` hỏi lại máy chủ (Claude: một prompt "hi" mỗi tài khoản); Codex đọc phiên cục bộ và hỗ trợ `aisw usage -p codex --refresh` qua App Server, không gửi prompt |
 | `aisw live install\|uninstall\|status` | Theo dõi trực tiếp Claude Code: đọc mức đã dùng qua status line sau mỗi lượt trả lời, không tốn prompt. Status line đang có vẫn chạy và được trả lại nguyên vẹn khi gỡ |
 | `aisw limits [--clear [tên]]` | Tài khoản đang trong thời gian chờ sau khi hết limit (tới giờ reset thật nếu biết, không thì 60 phút, đổi bằng `AISW_COOLDOWN_MIN`) |
 | `aisw prune [--days N] [--yes]` | Liệt kê profile quá N ngày (mặc định 30) chưa đồng bộ, hỏi từng cái trước khi xoá (vào thùng rác 30 phút) |

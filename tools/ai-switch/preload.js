@@ -2,6 +2,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 contextBridge.exposeInMainWorld('api', {
+  signedUpdate: action => call('signed-update', action),
+  rotation: (mode,p,names=[],dir='',id='',options={}) => call('rotation',mode,p,names,dir,id,options),
+  codexLimits: name => call('codex-limits',name),
+  dashboard: () => call('dashboard'),
+  edit: (kind,key,value) => call('workspace-edit',kind,key,value),
+  work: key => call('workspace-open',key),
   providers: () => call('providers'),
   overview: p => call('overview', p),
   save: (p, name) => call('save', p, name),

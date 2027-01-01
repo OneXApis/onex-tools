@@ -19,6 +19,7 @@ const E_NOTFOUND: i32 = 3;
 const E_RELOGIN: i32 = 4;
 const E_BUSY: i32 = 5;
 
+mod auto;
 struct Ctx {
     json: bool,
     core: Core,
@@ -333,7 +334,15 @@ fn cmd_usage(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) {
     if c.ok(c.core.provider(p)).managed { c.core.refresh_all(60); }
     let hit = |x: &Entry| name.map(|n| n == x.name).unwrap_or(true);
     if let Some(n) = name { if !c.ok(c.core.list(p)).iter().any(hit) { c.die(E_NOTFOUND, &format!("Không có profile '{n}'"), "noProfile"); } }
-    if o.refresh {
+    let mut errors = serde_json::Map::new();
+    if o.refresh && p == "codex" {
+        for x in c.ok(c.core.list(p)).iter().filter(|x|hit(x)) {
+            if let Err(e)=c.core.refresh_codex_limits(&x.name){
+                if !c.json { eprintln!("{}: {}",x.name,e.code); }
+                errors.insert(x.name.clone(),json!(e.code));
+            }
+        }
+    } else if o.refresh {
         if p != "claude" { c.die(E_USAGE, "Chỉ Claude Code cần --refresh; Codex tự ghi mức đã dùng khi chạy.", "noCheck"); }
         for x in c.ok(c.core.list(p)).iter().filter(|x| hit(x) && !(x.health.state == "relogin" && x.health.reason != "rejected")) {
             if let Err(e) = c.core.health_check(p, &x.name, None, 60000) { if !c.json { eprintln!("{}: {}", x.name, e.message); } }
@@ -344,8 +353,9 @@ fn cmd_usage(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) {
         Some(u) => u.windows.iter().map(|w| if w.reset { format!("    {}: 0% (đã reset lúc {}, chưa có số mới)", win_name(&w.key), when(w.resets_at)) } else { format!("    {}: {}% (reset {}, số liệu lúc {}){}", win_name(&w.key), w.pct, when(w.resets_at), when(w.at), match &w.forecast { None => String::new(), Some(f) => match f.hit_at { Some(t) => format!(", nhịp này thì hết {}", around(t)), None => ", đủ dùng tới lúc reset".into() } }) }).collect::<Vec<_>>().join("\n"),
         None => "    chưa có số liệu".into(),
     })).collect::<Vec<_>>().join("\n");
-    c.out(json!({"ok": true, "provider": p, "accounts": rows.iter().map(|r| json!({"name": r.name, "email": r.email, "active": r.active, "limited": r.limited.is_some(), "useFirst": r.use_first, "usage": r.usage.as_ref().map(|u| u.json())})).collect::<Vec<_>>()}),
+    c.out(json!({"ok": errors.is_empty(), "refreshErrors": errors, "provider": p, "accounts": rows.iter().map(|r| json!({"name": r.name, "email": r.email, "active": r.active, "limited": r.limited.is_some(), "useFirst": r.use_first, "usage": r.usage.as_ref().map(|u| u.json())})).collect::<Vec<_>>()}),
         Some(if rows.is_empty() { "(chưa có tài khoản nào được lưu)".into() } else { txt }));
+    if !errors.is_empty(){std::process::exit(E_ERROR);}
 }
 
 fn cmd_live(c: &Ctx, sub: &str, o: &Opts) {
@@ -473,6 +483,33 @@ fn main() {
     let args = &pos[1..];
     let need = |n: usize, what: &str| { if args.len() < n { c.usage(&format!("Thiếu {what}.")); } };
     match cmd {
+        "signed-update" => {
+            need(1,"install | rollback");
+            let exe=c.ok(aisw_core::signed::prepare(&c.home,&args[0],VERSION));
+            if std::process::Command::new(exe).spawn().is_err(){c.die(E_ERROR,"Không mở được bộ cài","installer");}
+            c.out(json!({"ok":true}),Some("OK".into()));
+        }
+        "auto-preview" => {let pool=c.ok(aisw_core::Rotation::new(&c.core,&p,args));let next=c.ok(pool.preview(&c.core)); c.out(json!({"active":pool.active(),"next":next}),Some(next));}
+        "desktop-status" => {let v=json!(c.core.desktop_status());c.out(v.clone(),Some(v.to_string()));}
+        "auto" => auto::start(&c,&p,args,&rest),
+        "dashboard" => {
+            let v=c.ok(c.core.workspace_view(&PROVIDERS.map(String::from)));
+            c.out(v.clone(),Some(v.to_string()));
+        }
+        "edit" => {
+            need(3,"workspaces|costs|team <id> <file.json hoặc null>");
+            let v=if args[2]=="null" {Value::Null} else {
+                std::fs::read_to_string(&args[2]).ok().and_then(|s|serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or_else(||c.usage("JSON không hợp lệ"))
+            };
+            c.ok(c.core.workspace_edit(&args[0],&args[1],v)); c.out(json!({"ok":true}),Some("OK".into()));
+        }
+        "work" => {
+            need(1,"workspace");
+            let (w,argv,env)=c.ok(c.core.workspace_launch(&args[0]));
+            let exit=spawn_cli(&c,&w.provider,&argv,&env,Path::new(&w.dir),false);
+            if w.endpoint.is_empty(){c.core.sync_from_side(&w.provider,&w.profile);}
+            std::process::exit(exit);
+        }
         "list" | "ls" => cmd_list(&c, &p, &o),
         "current" => cmd_current(&c, &p),
         "use" => {

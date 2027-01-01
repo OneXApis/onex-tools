@@ -11,6 +11,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "usage.rs"]
 mod usage;
+#[path = "codex_limits.rs"]
+mod codex_limits;
+#[path = "rotation.rs"]
+mod rotation;
+#[path = "desktop.rs"]
+mod desktop;
+pub use rotation::Rotation;
+#[path = "workspace.rs"]
+mod workspace;
+pub use workspace::Workspace;
 pub use usage::*;
 
 pub const TRASH_KEEP_SEC: i64 = 30 * 60;
@@ -177,6 +187,26 @@ fn b64url_decode(s: &str) -> Option<Vec<u8>> {
     }
     Some(out)
 }
+// A Codex account_id can represent a shared workspace. Include its member.
+// Preserve the raw workspace in account.json so existing profiles need no migration.
+fn codex_key(workspace: &str, email: &str) -> String {
+    if workspace == "api-key" { return workspace.into(); }
+    let member = email.trim().to_lowercase();
+    let scope = if workspace.is_empty() || workspace.eq_ignore_ascii_case(email) { "" } else { workspace };
+    json!([scope, member]).to_string()
+}
+fn claude_key(id: &str, meta: &Value) -> String {
+    match ["organizationUuid","orgId"].iter().find_map(|k| meta.get(*k)?.as_str().filter(|s| !s.is_empty())) {
+        Some(org) => json!([id,org]).to_string(),
+        None => id.to_string(),
+    }
+}
+fn same_saved_account(p:&str, id:Option<&str>, email:&str, incoming:&Account)->bool {
+    if id == Some(incoming.id.as_str()) { return true; }
+    if p=="codex" || email.is_empty() || !email.eq_ignore_ascii_case(&incoming.email) { return false; }
+    let org=|key:&str| serde_json::from_str::<[String;2]>(key).ok().map(|[_,o]|o);
+    p=="gemini" || org(id.unwrap_or_default())==org(&incoming.id)
+}
 fn jwt_payload(tok: &Value) -> Value {
     let t = tok.as_str().unwrap_or("");
     t.split('.').nth(1).and_then(b64url_decode).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}))
@@ -266,9 +296,11 @@ impl Core {
         let a = read_json(f).ok()?;
         let p = jwt_payload(a.get("tokens").and_then(|t| t.get("id_token")).unwrap_or(&Value::Null));
         if let Some(email) = p.get("email").and_then(|e| e.as_str()) {
-            let id = a.get("tokens").and_then(|t| t.get("account_id")).and_then(|x| x.as_str()).unwrap_or(email).to_string();
+            let workspace = a["tokens"]["account_id"].as_str().filter(|s| !s.is_empty())
+                .or_else(|| p["https://api.openai.com/auth"]["chatgpt_account_id"].as_str()).unwrap_or(email);
+            let id = codex_key(workspace,email);
             let plan = p.get("https://api.openai.com/auth").and_then(|x| x.get("chatgpt_plan_type")).and_then(|x| x.as_str()).unwrap_or("").to_string();
-            return Some(Account { id, email: email.into(), plan, raw: Value::Null });
+            return Some(Account { id, email: email.into(), plan, raw: json!(workspace) });
         }
         if a.get("OPENAI_API_KEY").map(|k| !k.is_null() && k != "").unwrap_or(false) {
             return Some(Account { id: "api-key".into(), email: "(khoá API)".into(), plan: "api".into(), raw: Value::Null });
@@ -281,7 +313,7 @@ impl Core {
                 if !exists(&self.claude_state) { return None; }
                 let a = read_json(&self.claude_state).ok()?.get("oauthAccount")?.clone();
                 let id = a.get("accountUuid")?.as_str().filter(|x| !x.is_empty())?.to_string();
-                Some(Account { id, email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a })
+                Some(Account { id: claude_key(&id,&a), email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a })
             }
             "codex" => {
                 let f = self.provider("codex").ok()?.files[0].1.clone();
@@ -306,9 +338,11 @@ impl Core {
         let f = d.join(if p == "claude" { "oauthAccount.json" } else { "account.json" });
         let Ok(m) = read_json(&f) else { return (None, String::new(), String::new()) };
         if p == "claude" {
-            (m.get("accountUuid").and_then(|x| x.as_str()).map(String::from), s(&m, "emailAddress"), s(&m, "planDisplayName"))
+            (m.get("accountUuid").and_then(|x| x.as_str()).map(|id|claude_key(id,&m)), s(&m, "emailAddress"), s(&m, "planDisplayName"))
         } else {
-            (m.get("id").and_then(|x| x.as_str()).map(String::from), s(&m, "email"), s(&m, "plan"))
+            let email=s(&m,"email");
+            let id=m["id"].as_str().map(|id| if p=="codex" { codex_key(id,&email) } else { id.into() });
+            (id,email,s(&m,"plan"))
         }
     }
     pub fn active_profile(&self, p: &str) -> Option<String> {
@@ -499,7 +533,7 @@ impl Core {
 
     fn write_meta(&self, p: &str, d: &Path, a: &Account) -> R<()> {
         if p == "claude" { write_atomic(&d.join("oauthAccount.json"), serde_json::to_string_pretty(&a.raw)?.as_bytes()) }
-        else { write_atomic(&d.join("account.json"), json!({"id": a.id, "email": a.email, "plan": a.plan}).to_string().as_bytes()) }
+        else { write_atomic(&d.join("account.json"), json!({"id": a.raw.as_str().unwrap_or(&a.id), "email": a.email, "plan": a.plan}).to_string().as_bytes()) }
     }
 
     // ---------- thùng rác có hạn ----------
@@ -567,7 +601,7 @@ impl Core {
         let pr = self.provider(p)?;
         let a = self.account(p).ok_or_else(|| fail_p("notLoggedIn", format!("Chưa đăng nhập {} trên máy này. Hãy đăng nhập bằng CLI trước.", pr.label), json!({"label": pr.label})))?;
         for e in self.list(p)? {
-            let same = e.id.as_deref() == Some(a.id.as_str()) || (!e.email.is_empty() && !a.email.is_empty() && e.email.to_lowercase() == a.email.to_lowercase());
+            let same = same_saved_account(p,e.id.as_deref(),&e.email,&a);
             if same && e.name != name { return Err(fail_p("alreadySaved", format!("Tài khoản này đã được lưu thành '{}'.", e.name), json!({"name": e.name}))); }
         }
         let d = self.pdir(p, name)?;
@@ -713,7 +747,7 @@ impl Core {
             "loggedIn": x.get("loggedIn").and_then(|v| v.as_bool()) == Some(true),
             "email": s(x, "email"),
             "plan": plan,
-            "org": s(x, "orgName"),
+            "org": s(x, "orgName"), "orgId": s(x,"orgId"),
             "expiresAt": exp.map(|e| json!(e as i64)).unwrap_or(Value::Null),
             "at": now(),
         })
@@ -780,7 +814,7 @@ impl Core {
                 pinned: am.get("pinned").and_then(|x| x.as_bool()).unwrap_or(false), dir: am.get("dir").and_then(|x| x.as_str()).unwrap_or("").into(),
                 last_used: am.get("lastUsed").and_then(|x| x.as_i64()), health: h,
                 check: ck.map(|c| json!({"state": c.get("state"), "reason": c.get("reason"), "at": c.get("at")})),
-                id: if email.is_empty() { None } else { Some(email.to_lowercase()) }, email,
+                id: if email.is_empty() { None } else { Some(claude_key(&email.to_lowercase(),ident.as_ref().unwrap_or(&Value::Null))) }, email,
                 plan: ident.as_ref().map(|i| s(i, "plan")).unwrap_or_default(), active: false, synced_at: iat, has_side: true, limited: lim, usage, use_first: false,
             });
         }
@@ -825,7 +859,7 @@ impl Core {
             let (c, st) = (d.join(".credentials.json"), d.join(".claude.json"));
             if !exists(&c) || !exists(&st) { return Ok(None); }
             let a = read_json(&st)?.get("oauthAccount").cloned().unwrap_or(Value::Null);
-            return Ok(a.get("accountUuid").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(|id| Account { id: id.into(), email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a.clone() }));
+            return Ok(a.get("accountUuid").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(|id| Account { id: claude_key(id,&a), email: s(&a, "emailAddress"), plan: s(&a, "planDisplayName"), raw: a.clone() }));
         }
         Ok(self.codex_account_from(&d.join("auth.json")))
     }
@@ -870,7 +904,7 @@ impl Core {
         }
         for e in self.list(p)? {
             let m = self.meta_of(p, &self.pdir(p, &e.name)?);
-            if m.0.as_deref() == Some(a.id.as_str()) || (!m.1.is_empty() && !a.email.is_empty() && m.1.to_lowercase() == a.email.to_lowercase()) {
+            if same_saved_account(p,m.0.as_deref(),&m.1,&a) {
                 return Err(fail_p("alreadySaved", format!("Tài khoản này đã được lưu thành '{}'.", e.name), json!({"name": e.name})));
             }
         }
@@ -891,13 +925,13 @@ impl Core {
         };
         let ident = Self::identity_from(&x);
         let email = s(&x, "email");
-        let key = email.to_lowercase();
+        let key = claude_key(&email.to_lowercase(),&ident);
         if relogin {
             let d0 = self.pdir("claude", name)?;
             if !exists(&d0) { return Err(fail_p("noProfile", format!("Không có profile '{name}'"), json!({"name": name}))); }
             let old = self.read_identity(&d0).unwrap_or(json!({}));
             let oe = s(&old, "email");
-            if !oe.is_empty() && oe.to_lowercase() != key { return Err(fail_p("wrongAccount", format!("Bạn đã đăng nhập tài khoản khác ({email}). Hãy đăng nhập đúng tài khoản {oe}."), json!({"got": email, "want": oe}))); }
+            if !oe.is_empty() && claude_key(&oe.to_lowercase(),&old) != key { return Err(fail_p("wrongAccount", format!("Bạn đã đăng nhập tài khoản khác ({email}). Hãy đăng nhập đúng tài khoản {oe}."), json!({"got": email, "want": oe}))); }
             let mut am = self.read_app_meta(&d0);
             let old_cfg = am.get("cfg").and_then(|x| x.as_str()).map(String::from);
             am.insert("cfg".into(), json!(id));
@@ -1211,6 +1245,88 @@ fn parse_iso_ms(t: &str) -> Option<f64> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn workspace_reporting_and_validation() {
+        let h=tmp("workspace");
+        let c=core(&h);
+        seed(&h,"demo","fake","private@example.invalid",10);
+        let today=now()/86400;
+        let cost=json!({"day":today,"project":"repo","model":"v1","input":1000000,"output":500000,"input_rate":2,"output_rate":6});
+        c.workspace_edit("costs","a",cost.clone()).unwrap();
+        c.workspace_edit("costs","a",cost).unwrap();
+        let p=vec!["claude".to_string()];
+        let view=c.workspace_view(&p).unwrap();
+        assert_eq!(view["report"]["usd"],5.0);
+        assert_eq!(view["report"]["accounts"],1);
+        assert!(!view.to_string().contains("private@"));
+        let mut report=view["report"].clone();
+        c.workspace_edit("team","alias",report.clone()).unwrap();
+        report["email"]=json!("forbidden");
+        assert!(c.workspace_edit("team","alias",report).is_err());
+        c.workspace_edit("team","alias",Value::Null).unwrap();
+        assert_eq!(c.workspace_view(&p).unwrap()["data"]["team"],json!({}));
+        let mut w=json!({"dir":h,"provider":"claude","profile":"demo","standard":true,"mcp":{"docs":"https://example.org/mcp"}});
+        c.workspace_edit("workspaces","repo",w.clone()).unwrap();
+        assert!(c.workspace_launch("repo").is_err());
+        let plugin=h.join("onex-claude-standard/plugins/onex-standard/.claude-plugin");
+        fs::create_dir_all(&plugin).unwrap(); fs::write(plugin.join("plugin.json"),"{}").unwrap();
+        let (cfg,args,env)=c.workspace_launch("repo").unwrap();
+        assert_eq!(cfg.profile,"demo");
+        assert!(args.contains(&"--plugin-dir".to_string())&&args.contains(&"--mcp-config".to_string()));
+        assert!(env.contains_key("CLAUDE_CONFIG_DIR"));
+        w["mcp"]["docs"]=json!("https://user:pw@host.example/api");
+        assert!(c.workspace_edit("workspaces","repo",w.clone()).is_err());
+        w["mcp"]=json!({});w["endpoint"]=json!("https://api.example.org");w["key_env"]=json!("AISW_TEST_KEY");
+        assert!(c.workspace_edit("workspaces","repo",w.clone()).is_err());
+        w["profile"]=json!("");
+        c.workspace_edit("workspaces","repo",w).unwrap();
+        assert!(c.workspace_launch("repo").is_err());
+        assert!(c.workspace_edit("workspaces","../bad",Value::Null).is_err());
+        let _=fs::remove_dir_all(h);
+    }
+    #[test]
+    fn daily_peak_and_stale_score(){
+        let h=tmp("daily");let c=core(&h);
+        seed(&h,"demo","fake","demo@example.invalid",10);
+        let t=now();
+        let make=|pct:i64|claude_usage(&json!({"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"seven_day":{"utilization":pct as f64/100.0,"resetsAt":t+20000}}}}).to_string()).0;
+        let p=vec!["claude".to_string()];
+        c.record_usage("claude","demo",&make(75),"test",t-9000).unwrap();
+        assert!(c.workspace_view(&p).unwrap()["rows"][0]["score"].is_null());
+        for n in [60,30] {c.record_usage("claude","demo",&make(n),"test",t).unwrap();}
+        c.workspace_edit("workspaces","best",json!({"dir":h,"profile":"@best","provider":"claude"})).unwrap();
+        assert_eq!(c.workspace_launch("best").unwrap().0.profile,"demo");
+        let row=c.workspace_view(&p).unwrap()["rows"][0].clone();
+        assert!(row["score"].as_i64().unwrap()>0);
+        assert!(row["days"][(t/86400).to_string()]["seven_day"].as_f64().unwrap()>=60.);
+        let _=fs::remove_dir_all(h);
+    }
+    #[test]
+    fn team_members_and_separate_workspaces_do_not_collide() {
+        let h=tmp("team"); let c=core(&h);
+        // Synthetic payloads with email a@example.org, b@example.org, plan team.
+        let a="eyJlbWFpbCI6ImFAZXhhbXBsZS5vcmciLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJ0ZWFtIn19";
+        let b="eyJlbWFpbCI6ImJAZXhhbXBsZS5vcmciLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJ0ZWFtIn19";
+        let pending=|user:&str,workspace:&str| {
+            let (id,d)=c.pending_start("codex").unwrap();
+            fs::write(d.join("auth.json"),json!({"tokens":{"id_token":format!("x.{user}.x"),"account_id":workspace,"refresh_token":"test"}}).to_string()).unwrap();
+            id
+        };
+        c.pending_save("codex",&pending(a,"team"),"one",false).unwrap();
+        c.pending_save("codex",&pending(b,"team"),"two",false).unwrap();
+        c.pending_save("codex",&pending(a,"other"),"three",false).unwrap();
+        assert_eq!(c.pending_save("codex",&pending(a,"team"),"four",false).unwrap_err().code,"alreadySaved");
+        assert_eq!(c.pending_save("codex",&pending(b,"team"),"one",true).unwrap_err().code,"wrongAccount");
+        assert_eq!(c.pending_save("codex",&pending(a,"other"),"one",true).unwrap_err().code,"wrongAccount");
+        assert!(c.dup_plan("codex").unwrap().is_empty());
+        for name in ["two","three","one"] {
+            c.use_profile("codex",name).unwrap();
+            assert_eq!(c.active_profile("codex").as_deref(),Some(name));
+        }
+        assert_eq!(codex_key("team","A@example.org"),codex_key("team","a@example.org"));
+        assert_ne!(claude_key("u",&json!({"organizationUuid":"a"})),claude_key("u",&json!({"organizationUuid":"b"})));
+        let _=fs::remove_dir_all(h);
+    }
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("aisw-rt-{tag}-{}", rand_hex(4)));
         fs::create_dir_all(&d).unwrap();

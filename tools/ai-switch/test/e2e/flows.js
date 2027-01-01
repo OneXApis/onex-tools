@@ -18,6 +18,56 @@ const waitList = async () => { await until(() => !q('#list').hasAttribute('aria-
 const tab = id => q('#tab-' + id);
 
 const F = {};
+F.hub = async () => {
+  if (q('#btnDesk').hidden) return steps;
+  const accept = async rx=>{ const done=tap(rx); if(!await confirmOk()) throw Error('Expected confirmation'); await done; };
+  q('#btnDesk').click();
+  const area='.desk .dbody';
+  const nav=i=>qa('.desk .dhead .deskrow button')[i].click();
+  const tap=async rx=>{
+    const b=qa(area+' button').find(b=>rx.test(b.textContent));
+    if(!b) throw Error('Missing button '+rx+' '+q('.desk .pad').textContent);
+    await b.onclick();
+  };
+  ok('Hub icon',q('#btnDesk svg path')?.getAttribute('d'));
+  ok('Account cards',await until(()=>q('.hubhistory')));
+  const search=q('.desk input[type=search]');
+  search.value='cong-ty';search.oninput();
+  ok('Search profile',qa('.hubaccount').length===1 && qa('.hubmeter').length===2);
+  await tap(/Mở riêng|Launch/);
+  ok('Launch isolated',/cong-ty/.test(q('.desk .pad').textContent));
+  q('.hubhistory summary').click();
+  ok('Hub 7d',await until(()=>q('.deskbars')?.children.length===7));
+  await tap(/30/);await tap(/5h/);
+  ok('30d / 5h',q('.deskbars').children.length===30);
+  await q('.hubactions button:last-child').onclick();
+  ok('Preselect workspace profile',q('.deskgrid select:nth-of-type(1)') && qa('.deskgrid select')[1].value==='cong-ty');
+  nav(1);
+  const g=q('.desk .deskgrid');
+  g.querySelector('input').value='repo';
+  g.querySelectorAll('input')[1].value=window.__fixtureDir;
+  g.querySelectorAll('select')[1].value='cong-ty';
+  await tap(/Lưu workspace|Save workspace/);
+  ok('save workspace',q(area).textContent.includes('repo · claude'),q('.desk .pad').textContent);
+  await accept(/^Mở$|^Run$/);ok('open mocked terminal',!q('.desk .pad').textContent,q('.desk .pad').textContent);
+  await tap(/^Sửa$|^Edit$/);ok('edit',q('.deskgrid input').value==='repo');
+  await tap(/Huỷ|Cancel/);await tap(/Tạo mới|New/);await tap(/Huỷ|Cancel/);await tap(/^Sửa$|^Edit$/);await accept(/Xoá|Delete/);
+  nav(2);
+  const values=qa('.deskgrid input');
+  ['repo','v1',1000000,500000,2,6].forEach((v,i)=>values[i+1].value=v);
+  await tap(/Lưu chi phí|Save cost/);
+  ok('USD',q(area).textContent.includes('$5.0000'),q('.desk .pad').textContent);
+  nav(3);
+  q(area+' input').value='alias';
+  q(area+' textarea').value=JSON.stringify((await window.api.dashboard()).data.report);
+  await tap(/Nhập báo cáo|Import report/);
+  ok('team',q(area).textContent.includes('alias')&&q(area).textContent.includes('$5.0000'));
+  await accept(/Xoá|Delete/);nav(2);await accept(/Xoá|Delete/);
+  nav(4);ok('updates',q(area).textContent.includes('GitHub') && q(area).textContent.includes('AI Switch'));
+  q('.desk .dhead > button').click();ok('close',!q('.desk').open);
+  return steps;
+};
+
 
 // ---- Luồng chính: danh sách, tìm, sắp xếp, chuyển, đổi tên, nhãn/ghim, xoá/hoàn tác, dọn trùng, mở, kiểm tra, đồng bộ ----
 F.main = async () => {
@@ -102,7 +152,7 @@ F.main = async () => {
   // kiểm tra thật (CLI giả: ok)
   ok('kiểm tra đăng nhập một tài khoản', await clickMenu('ca-nhan', T('Kiểm tra đăng nhập', 'Check sign-in')));
   ok('kết quả kiểm tra hiện trên dòng', !!(await until(() => row('ca-nhan') && /Kiểm tra|Checked|checked/i.test(row('ca-nhan').textContent), 20000)), toastText());
-  ok('bấm Kiểm tra tất cả mở hộp xác nhận', clickBtn('.tools', T('Kiểm tra tất cả', 'Check all')) && !!(await until(() => q('#dlg').open)));
+  ok('bấm Kiểm tra tất cả mở hộp xác nhận', clickBtn('#listTools', T('Kiểm tra tất cả', 'Check all')) && !!(await until(() => q('#dlg').open)));
   q('#dlgOk').click();
   ok('kiểm tra tất cả chạy xong và báo kết quả', !!(await until(() => T('Đã kiểm tra|xong', 'Checked|done').test(toastText()), 60000)), toastText());
 
@@ -322,8 +372,33 @@ F.providers = async () => {
   q('#tab-codex').click(); await waitList();
   ok('Codex: hiện cx-1 và banner lưu tài khoản đang dùng', !!row('cx-1') && !!q('#newName'));
   ok('Codex: không có nút Kiểm tra tất cả (chỉ Claude hỗ trợ)', q('#btnCheck').hidden);
+  if(window.__TAURI__){
+    ok('Codex: hai cửa sổ 0% vẫn hiển thị',qa('.acct[data-name="cx-1"] .upct').filter(x=>x.textContent==='0%').length===2);
+    ok('Codex: mở workspace từ menu',await clickMenu('cx-1',T('Tạo workspace','Create workspace')) && await until(()=>qa('.deskgrid select')[1]?.value==='cx-1'));
+    ok('Codex: đúng nhà cung cấp',q('.deskgrid select')?.value==='codex');
+    q('.desk .dhead > button').click();
+    q('#quotaRefresh').click();
+    ok('Codex: cập nhật không chuyển tài khoản',await until(()=>!q('#quotaRefresh').disabled && !row('cx-1').classList.contains('active')));
+    ok('Codex: làm mới từng tài khoản',await clickMenu('cx-1',T('Cập nhật hạn mức','Refresh usage')));
+  }
   q('#newName').value = 'cx-live'; clickBtn('#banners', T('Lưu', 'Save'));
   ok('Codex: lưu tài khoản đang dùng', !!(await until(() => row('cx-live') && row('cx-live').classList.contains('active'))), toastText());
+  if(window.__TAURI__){
+    q('#autoOpen').click();
+    ok('Auto Switch: dialog opens',await until(()=>q('#autoDialog')?.open));
+    const backup=q('#autoDialog input[type=checkbox]:not(:disabled)');
+    ok('Auto Switch: backups opt-in',backup&&!backup.checked&&q('#autoDialog .dfoot .pri').disabled);
+    ok('Quota overview',q('#quotaOverview .quotaCards')?.children.length===4);
+    const prefs=[...document.querySelectorAll('#autoDialog .autoPrefs input')];
+    ok('Auto preferences opt-in',prefs.length===3&&prefs.every(x=>!x.checked));
+    prefs.forEach(x=>x.click());
+    backup.click();q('#autoDialog .dfoot .pri').click();
+    ok('Auto Switch: watch enabled',await until(()=>q('#autoOpen').classList.contains('autoOn')));
+    q('#autoOpen').click();await until(()=>q('#autoDialog').open);
+    ok('Monitor settings',document.querySelectorAll('#autoDialog .autoPrefs input:checked:disabled').length===3);
+    q('#autoDialog .dfoot .pri').click();
+    ok('Auto Switch: monitor off',await until(()=>!q('#autoOpen').classList.contains('autoOn')));
+  }
   ok('Codex: chuyển sang cx-1', clickBtn('.acct[data-name="cx-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('cx-1') && row('cx-1').classList.contains('active'))));
   const ov = await window.api.overview('codex'); ok('Codex: tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'cx1@x.vn', ov.ok && ov.data.current.email);
   ok('Codex: menu không có Kiểm tra đăng nhập', (await openMenu('cx-live')) && !qa('.menu button').some(b => T('Kiểm tra đăng nhập', 'Check sign-in').test(b.textContent)));

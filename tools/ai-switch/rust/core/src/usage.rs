@@ -155,6 +155,7 @@ impl Core {
         if !changed { return Ok(false); }
         m.sort_by(|a, b| a.key.cmp(&b.key));
         write_atomic(&self.usage_file(p, name)?, json!({"source": source, "windows": m.iter().map(|w| w.stored()).collect::<Vec<_>>()}).to_string().as_bytes())?;
+        let _ = self.history_sample(p, name, &m, at);
         if let Some(t) = windows.iter().filter(|w| w.pct >= 100.0 && w.resets_at > now()).map(|w| w.resets_at).max() {
             if self.limited_age(p, name).is_none() { self.mark_limited_until(p, name, Some(t))?; }
         }
