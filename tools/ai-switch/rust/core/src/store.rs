@@ -1019,9 +1019,9 @@ impl Core {
         let res = match &resolved { Some(r) => run_cli(r, &args, &run_env, &cwd, timeout_ms), None => crate::health::RunResult { error: Some("ENOENT".into()), ..Default::default() } };
         let (state, reason) = H::classify_check(&res);
         // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
-        let (wins, until) = claude_usage(&res.stdout);
+        let (wins, until, model_only) = usage::check_usage(&res.stdout);
         let _ = self.record_usage(p, name, &wins, "check", now());
-        if state == "limited" { let _ = self.mark_limited_until(p, name, until); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
+        if state == "limited" && !model_only { let _ = self.mark_limited_until(p, name, until); } else if state == "ok" { let _ = self.limits_clear(p, Some(name)); }
         if managed { let _ = self.refresh_identity(name); }
         else if !active && tmp.is_some() && state != "relogin" {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
             let nc = tmp.as_ref().unwrap().join(".credentials.json");

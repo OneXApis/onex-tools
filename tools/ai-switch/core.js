@@ -591,7 +591,7 @@ function makeCore(home = os.homedir(), env = process.env) {
       // Kiểm tra thật cho biết tài khoản đang hết hạn mức thì ghi nhớ (giao diện báo, failover bỏ qua); dùng được lại thì xoá dấu cũ.
       const us = H.claudeUsage(res.stdout);
       try { recordUsage(p, name, us.windows, 'check'); } catch { /* không chặn kết quả */ }
-      try { if (result.state === 'limited') markLimited(p, name, us.rejectedUntil); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
+      try { if (result.state === 'limited' && !us.modelOnly) markLimited(p, name, us.rejectedUntil); else if (result.state === 'ok') limitsClear(p, name); } catch { /* không chặn kết quả */ }
       if (managed) { try { await refreshIdentity(name); } catch { /* giữ bản cũ */ } }
       else if (!active && tmp && result.state !== 'relogin') {
         try {   // token có thể đã xoay: chép ngược nếu file mới hợp lệ và khác bản cũ
@@ -797,7 +797,15 @@ function makeCore(home = os.homedir(), env = process.env) {
       if (e.hook_event_name === 'SessionStart' && e.source === 'resume') { const f = j(P('claude').store, '.live.json'); try { const m = readJson(f); if (m[e.session_id]) { delete m[e.session_id]; writeFileAtomic(f, JSON.stringify(m)); } } catch { /* chưa có */ } }
     } else if (e.error === 'rate_limit') {
       if (flagFile) fs.writeFileSync(flagFile, 'rate_limit ' + new Date().toISOString() + '\n');
-      else { const a = liveAccount(); if (a) markLimited('claude', a); }
+      else {
+        const a = liveAccount();
+        const pins = j(P('claude').store, '.live.json');
+        if (e.session_id && exists(pins)) {
+          const pin = readJson(pins)[e.session_id];
+          if (pin && pin.name !== a) return;
+        }
+        if (a) markLimited('claude', a);
+      }
     }
   }
   // Profile lâu chưa đồng bộ (mặc định 30 ngày).

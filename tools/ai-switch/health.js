@@ -43,14 +43,20 @@ function win(key, pct, resetsAt) {
 const sortWins = a => a.filter(Boolean).sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
 // Sự kiện rate_limit_event của `claude -p --output-format stream-json`. Trả { windows, rejectedUntil } (rejectedUntil: đang bị chặn tới lúc nào, hoặc null).
 function claudeUsage(stdout) {
-  const wins = new Map(); let rejectedUntil = null;
+  const wins = new Map(); let rejectedUntil = null, modelRejected = false, accountRejected = false;
   for (const e of jsonLines(stdout)) {
     const i = e && e.type === 'rate_limit_event' && e.rate_limit_info; if (!i) continue;
     for (const [k, v] of Object.entries(i.unifiedWindows || {})) { const w = v && win(k, typeof v.utilization === 'number' ? v.utilization * 100 : NaN, v.resetsAt); if (w) wins.set(k, w); }
     if (i.rateLimitType && !wins.has(i.rateLimitType)) { const w = win(i.rateLimitType, i.status === 'rejected' ? 100 : typeof i.utilization === 'number' ? i.utilization * 100 : NaN, i.resetsAt); if (w) wins.set(w.key, w); }
-    if (i.status === 'rejected' && typeof i.resetsAt === 'number') rejectedUntil = Math.floor(i.resetsAt);
+    if (i.status === 'rejected') {
+      if (/^seven_day_/.test(i.rateLimitType)) modelRejected = true;
+      else {
+        accountRejected = true;
+        if (typeof i.resetsAt === 'number') rejectedUntil = Math.max(rejectedUntil || 0, Math.floor(i.resetsAt));
+      }
+    }
   }
-  return { windows: sortWins([...wins.values()]), rejectedUntil };
+  return { windows: sortWins([...wins.values()]), rejectedUntil, ...(modelRejected && !accountRejected ? { modelOnly: true } : {}) };
 }
 // `rate_limits` trong JSON mà Claude Code truyền cho status line.
 function statuslineUsage(j) { return sortWins(Object.entries((j && j.rate_limits) || {}).map(([k, v]) => v && win(k, v.used_percentage, v.resets_at))); }

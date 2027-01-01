@@ -56,6 +56,11 @@ fn put(v: &mut Vec<UsageWindow>, w: UsageWindow) { match v.iter_mut().find(|x| x
 
 /// rate_limit_event trong stream-json. Trả (các khung, đang bị chặn tới lúc nào).
 pub fn claude_usage(stdout: &str) -> (Vec<UsageWindow>, Option<i64>) {
+    let (wins, until, _) = check_usage(stdout);
+    (wins, until)
+}
+pub(super) fn check_usage(stdout: &str) -> (Vec<UsageWindow>, Option<i64>, bool) {
+    let (mut model_rejected, mut account_rejected) = (false, false);
     let (mut wins, mut until) = (vec![], None);
     for l in stdout.lines() {
         let Ok(e) = serde_json::from_str::<Value>(l.trim()) else { continue };
@@ -70,10 +75,17 @@ pub fn claude_usage(stdout: &str) -> (Vec<UsageWindow>, Option<i64>) {
                 if let Some(w) = win(k, if rejected { Some(100.0) } else { f(i, "utilization").map(|u| u * 100.0) }, f(i, "resetsAt")) { put(&mut wins, w); }
             }
         }
-        if rejected { if let Some(t) = f(i, "resetsAt") { until = Some(t as i64); } }
+        if rejected {
+            if i["rateLimitType"].as_str().is_some_and(|k| k.starts_with("seven_day_")) {
+                model_rejected = true;
+            } else {
+                account_rejected = true;
+                if let Some(t) = f(i, "resetsAt") { until = Some(until.unwrap_or(0).max(t as i64)); }
+            }
+        }
     }
     wins.sort_by(|a, b| a.key.cmp(&b.key));
-    (wins, until)
+    (wins, until, model_rejected && !account_rejected)
 }
 /// rate_limits trong JSON Claude Code truyền cho status line.
 pub fn statusline_usage(j: &Value) -> Vec<UsageWindow> {
@@ -315,7 +327,18 @@ impl Core {
         } else if s("error") == "rate_limit" {
             match std::env::var("AISW_FLAG").ok().filter(|f| !f.is_empty()) {
                 Some(f) => { let _ = fs::write(f, format!("rate_limit {}\n", now())); }
-                None => { if let Some(a) = self.live_account() { let _ = self.mark_limited("claude", &a); } }
+                None => {
+                    if let Some(a) = self.live_account() {
+                        if !s("session_id").is_empty() {
+                            let pins = self.providers[0].store.join(".live.json");
+                            if pins.exists() {
+                                let Ok(map) = read_json(&pins) else { return };
+                                if map[s("session_id")]["name"].as_str().is_some_and(|n| n != a) { return; }
+                            }
+                        }
+                        let _ = self.mark_limited("claude", &a);
+                    }
+                }
             }
         }
     }
