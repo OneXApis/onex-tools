@@ -27,7 +27,7 @@ test('mọi mã lỗi fail(...) đều có err.<mã> trong cả hai ngôn ngữ'
   for (const c of codes) for (const l of ['vi', 'en']) assert.ok(DICT[l]['err.' + c], `thiếu err.${c} (${l})`);
 });
 test('mọi khoá t(...) và data-i18n trong giao diện đều tồn tại', () => {
-  const files = ['app.js', 'projects.js', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf8')).join('\n');
+  const files = ['app.js', 'index.html'].map(f => fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf8')).join('\n');
   const used = new Set([...files.matchAll(/\bt\('([\w.]+)'/g)].map(m => m[1]));
   for (const m of files.matchAll(/data-i18n(?:-attr)?="([^"]+)"/g)) for (const part of m[1].split(';')) used.add(part.includes(':') ? part.split(':')[1] : part);
   for (const k of used) if (!/^(err|login\.steps)\.$/.test(k) && !k.endsWith('.')) assert.ok(DICT.vi[k], 'thiếu khoá ' + k);

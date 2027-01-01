@@ -9,5 +9,4 @@ description = "Lõi dùng chung của AI Switch (CLI và giao diện): lưu/chuy
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
 serde = {version="1", features=["derive"]}
-url = "2"
 tungstenite = "0.28"

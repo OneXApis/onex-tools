@@ -10,7 +10,7 @@ Dành cho người dùng cuối. Ứng dụng giúp bạn **lưu nhiều tài kh
 
 Mở tab Codex, bấm **Auto Switch**, chọn ít nhất một tài khoản dự phòng rồi bấm **Bật theo dõi**. Khi tài khoản đang dùng hết hạn mức, AI Switch đổi tài khoản mặc định trên máy sang tài khoản nên dùng tiếp theo và báo cho bạn.
 
-**Chọn tài khoản nào:** tài khoản đã ghim trước, rồi tài khoản có limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Danh sách chính, khay và [Dự án](PROJECTS.md) cũng theo thứ tự này. Trước khi chuyển, AI Switch hỏi lại Codex để chắc tài khoản đó còn hạn mức.
+**Chọn tài khoản nào:** tài khoản đã ghim trước, rồi tài khoản có limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Danh sách chính và khay cũng theo thứ tự này. Trước khi chuyển, AI Switch hỏi lại Codex để chắc tài khoản đó còn hạn mức.
 
 **Workspace:** mỗi dòng ghi rõ email và workspace (6 ký tự cuối của mã). Nếu chọn tài khoản thuộc nhiều workspace, bạn phải xác nhận được phép dùng chung nội dung dự án và hội thoại giữa chúng.
 

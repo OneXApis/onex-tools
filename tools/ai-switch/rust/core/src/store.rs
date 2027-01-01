@@ -18,9 +18,6 @@ mod rotation;
 #[path = "desktop.rs"]
 mod desktop;
 pub use rotation::Rotation;
-#[path = "workspace.rs"]
-mod workspace;
-pub use workspace::Workspace;
 pub use usage::*;
 
 pub const TRASH_KEEP_SEC: i64 = 30 * 60;
@@ -1279,59 +1276,6 @@ fn parse_iso_ms(t: &str) -> Option<f64> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn project_validation_and_old_data() {
-        let h=tmp("workspace");
-        let c=core(&h);
-        seed(&h,"demo","fake","private@example.invalid",10);
-        // File của bản thử trước có chi phí và báo cáo nhóm: vẫn đọc được và không bị mất khi lưu.
-        write_atomic(&h.join(".ai-switch/workspace.json"),json!({"workspaces":{},"costs":{"a":{"day":1}},"team":{}}).to_string().as_bytes()).unwrap();
-        let p=vec!["claude".to_string(),"gemini".to_string()];
-        let view=c.projects(&p).unwrap();
-        assert_eq!(view["accounts"].as_array().unwrap().len(),1);
-        assert!(!view.to_string().contains("private@"));
-        let mut w=json!({"dir":h,"provider":"claude","profile":"demo","standard":true,"mcp":{"docs":"https://example.org/mcp"}});
-        c.project_save("repo",w.clone()).unwrap();
-        assert!(c.project_launch("repo").is_err());
-        let plugin=h.join("onex-claude-standard/plugins/onex-standard/.claude-plugin");
-        fs::create_dir_all(&plugin).unwrap(); fs::write(plugin.join("plugin.json"),"{}").unwrap();
-        let (cfg,args,env)=c.project_launch("repo").unwrap();
-        assert_eq!(cfg.profile,"demo");
-        assert!(args.contains(&"--plugin-dir".to_string())&&args.contains(&"--mcp-config".to_string()));
-        assert!(env.contains_key("CLAUDE_CONFIG_DIR"));
-        w["mcp"]["docs"]=json!("https://user:pw@host.example/api");
-        assert!(c.project_save("repo",w.clone()).is_err());
-        w["mcp"]=json!({});w["endpoint"]=json!("https://api.example.org");w["key_env"]=json!("AISW_TEST_KEY");
-        assert!(c.project_save("repo",w.clone()).is_err());
-        w["profile"]=json!("");
-        c.project_save("repo",w).unwrap();
-        assert!(c.project_launch("repo").is_err());
-        assert!(c.project_save("../bad",Value::Null).is_err());
-        assert_eq!(read_json(&h.join(".ai-switch/workspace.json")).unwrap()["costs"]["a"]["day"],1);
-        c.project_save("repo",Value::Null).unwrap();
-        assert_eq!(c.project_launch("repo").err().unwrap().code,"noProject");
-        let _=fs::remove_dir_all(h);
-    }
-    #[test]
-    fn automatic_account_is_the_recommended_one(){
-        let h=tmp("daily");let c=core(&h);
-        seed(&h,"demo","fake","demo@example.invalid",10);
-        let t=now();
-        let make=|pct:i64|claude_usage(&json!({"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"seven_day":{"utilization":pct as f64/100.0,"resetsAt":t+20000}}}}).to_string()).0;
-        let p=vec!["claude".to_string()];
-        c.record_usage("claude","demo",&make(75),"test",t-9000).unwrap();
-        for n in [60,30] {c.record_usage("claude","demo",&make(n),"test",t).unwrap();}
-        c.project_save("best",json!({"dir":h,"profile":"@best","provider":"claude"})).unwrap();
-        assert_eq!(c.project_launch("best").unwrap().0.profile,"demo");
-        // Dự án để tự chọn và gợi ý khi hết limit phải chỉ cùng một tài khoản.
-        seed(&h,"other","fake2","other@example.invalid",10);
-        c.record_usage("claude","other",&make(5),"test",t).unwrap();
-        let next=c.next_account("claude",&[]).unwrap().unwrap();
-        let rows=c.projects(&p).unwrap()["accounts"].as_array().unwrap().clone();
-        assert_eq!(rows.iter().filter(|r|r["best"]==true).map(|r|r["name"].as_str().unwrap()).collect::<Vec<_>>(),vec![next.as_str()]);
-        assert_eq!(c.project_launch("best").unwrap().0.profile,next);
-        let _=fs::remove_dir_all(h);
-    }
     #[test]
     fn team_members_and_separate_workspaces_do_not_collide() {
         let h=tmp("team"); let c=core(&h);

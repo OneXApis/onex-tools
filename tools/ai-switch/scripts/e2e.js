@@ -27,7 +27,6 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = email => 'h.' + b64({ email, 'https://api.openai.com/auth': { chatgpt_plan_type: 'plus' } }) + '.s';
 // Mỗi kịch bản: env (hoặc hàm của thư mục tạm), seed (tuỳ chọn dữ liệu), post (kiểm tra file sau khi chạy, trả mảng bước).
 const SCEN = {
-  projects: { env: {}, seed: { usage: true } },
   main: { env: { AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) } },
   managed: { env: { AI_SWITCH_MANAGED: '1', AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude-managed.js')]) }, seed: { managed: true } },
   usage: { env: {}, seed: { usage: true, codexGemini: true }, post: h => {
@@ -49,7 +48,7 @@ const SCEN = {
   remote: { env: { AI_SWITCH_REMOTE_FAKE: path.join(root, 'test', 'fake-claude-remote.js') } },
   chrome: { env: {} },
   unsaved: { env: {}, seed: { noActiveProfile: true } },
-  providers: { env: {}, seed: { codexGemini: true, codexZero: true } },
+  providers: { env: { AI_SWITCH_CODEX_BIN: nodeBin }, seed: { codexGemini: true, codexZero: true } },
   native: {
     env: h => ({ AI_SWITCH_TEST_DIALOGS: JSON.stringify({ folder: path.join(h, 'thu-muc-lam-viec'), exportTo: path.join(h, 'xuat.json'), importFrom: path.join(h, 'xuat.json'), saveText: path.join(h, 'chan-doan.txt') }), AI_SWITCH_TEST_OPENED: path.join(h, 'opened.txt'), AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) }),
     post: h => {

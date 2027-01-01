@@ -18,50 +18,6 @@ const waitList = async () => { await until(() => !q('#list').hasAttribute('aria-
 const tab = id => q('#tab-' + id);
 
 const F = {};
-// ---- Dự án (chỉ bản Tauri): thêm, mở, sửa, lỗi nhập, tự chọn tài khoản, xoá ----
-F.projects = async () => {
-  if (q('#btnProjects').hidden) return steps;
-  const D = '#dlgProjects', msg = () => q(D + ' .projNote').textContent, item = n => q(D + ' [data-project="' + n + '"]');
-  const btn = rx => qa(D + ' button').find(b => rx.test(b.textContent)), press = rx => { const b = btn(rx); if (b) b.click(); return !!b; };
-  const set = (id, v) => { const x = q('#' + id); x.value = v; x.dispatchEvent(new Event(x.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
-  const SAVE = T('Lưu dự án', 'Save project'), ADD = T('Thêm dự án', 'Add project');
-  await waitList();
-  ok('thanh bên có nút Dự án', T('Dự án', 'Projects').test(q('#btnProjects').textContent) && !!q('#btnProjects svg'));
-  q('#btnProjects').click();
-  ok('chưa có dự án: có lời hướng dẫn và nút Thêm', !!(await until(() => q(D).open && q('.projEmpty'))) && !!btn(ADD));
-  press(ADD);
-  ok('mặc định tự chọn tài khoản, phần Nâng cao đóng', q('#projAcc').value === '@best' && !q('.projMore').open);
-  press(SAVE); ok('thiếu thư mục thì nhắc', !!(await until(() => T('chọn thư mục', 'choose the project folder').test(msg()))), msg());
-  set('projDir', '/khong/co/thu muc Dự án Đẹp'); ok('tên lấy từ thư mục, bỏ dấu', q('#projName').value === 'thu-muc-Du-an-Dep', q('#projName').value);
-  press(SAVE); ok('thư mục không tồn tại: báo đúng lỗi, giữ nội dung đã nhập', !!(await until(() => T('Không tìm thấy thư mục', 'folder not found').test(msg()))) && !/ \/ /.test(msg()) && q('#projName').value === 'thu-muc-Du-an-Dep', msg());
-  set('projDir', window.__fixtureDir); set('projName', 'repo'); set('projAcc', 'cong-ty'); press(SAVE);
-  ok('lưu dự án', !!(await until(() => item('repo'))) && /cong-ty/.test(item('repo').textContent), msg());
-  item('repo').querySelector('.pri').click();
-  ok('Mở: gọi terminal và đóng hộp', !!(await until(() => !q(D).open)) && T('Đã mở dự án', 'Opened project').test(toastText()), msg() + toastText());
-  q('#btnProjects').click(); await until(() => q(D).open && item('repo'));
-  item('repo').querySelector('.sq').click();
-  ok('Sửa: đúng nội dung, không đổi được tên', q('#projName').value === 'repo' && q('#projName').readOnly && q('#projAcc').value === 'cong-ty');
-  q('.projMore summary').click(); set('projModel', 'opus'); set('projMcp', 'sai'); press(SAVE);
-  ok('MCP sai dạng thì nhắc', !!(await until(() => T('dạng tên=', 'form name=').test(msg()))), msg());
-  set('projMcp', 'docs=https://example.org/mcp'); set('projAcc', '@best'); press(SAVE);
-  ok('lưu tuỳ chọn nâng cao, tự chọn nêu tên tài khoản lúc này', !!(await until(() => item('repo') && /opus.*1 MCP/.test(item('repo').textContent))) && T('lúc này là', 'now ').test(item('repo').textContent), item('repo') && item('repo').textContent);
-  await window.api.projectSave('loi', { dir: window.__fixtureDir, provider: 'claude', profile: '', endpoint: 'https://api.example.org', key_env: 'AISW_KHONG_CO_KEY' });
-  q('#btnProjects').click(); await until(() => item('loi')); item('loi').querySelector('.pri').click();
-  ok('không mở được thì báo ngay trong hộp, không đóng', !!(await until(() => /AISW_/.test(msg()))) && q(D).open, msg());
-  await window.api.projectSave('loi', null); q('#btnProjects').click(); await until(() => !item('loi'));
-  press(ADD); set('projDir', window.__fixtureDir); set('projName', 'repo'); press(SAVE);
-  ok('trùng tên thì nhắc', !!(await until(() => T('Đã có dự án', 'already exists').test(msg()))), msg());
-  press(T('^Huỷ', '^Cancel')); ok('Huỷ về danh sách', !!item('repo') && qa('.projItem').length === 1);
-  item('repo').querySelector('.sq').click(); press(T('^Xoá', '^Delete')); await confirmOk();
-  ok('xoá dự án', !!(await until(() => q('.projEmpty'))));
-  ok('nút cao tối thiểu 32px, không tràn ngang', qa(D + ' button').filter(b => b.offsetParent).every(b => b.getBoundingClientRect().height >= 32) && q(D).scrollWidth <= q(D).clientWidth);
-  press(T('^Đóng', '^Close')); ok('đóng hộp', !q(D).open);
-  ok('menu tài khoản: Tạo dự án điền sẵn tài khoản', (await clickMenu('cong-ty', T('Tạo dự án', 'New project'))) && !!(await until(() => q(D).open && q('#projAcc') && q('#projAcc').value === 'cong-ty')) && q('#projTool').value === 'claude');
-  q(D).close();
-  return steps;
-};
-
-
 // ---- Luồng chính: danh sách, tìm, sắp xếp, chuyển, đổi tên, nhãn/ghim, xoá/hoàn tác, dọn trùng, mở, kiểm tra, đồng bộ ----
 F.main = async () => {
   await waitList();
@@ -382,8 +338,6 @@ F.providers = async () => {
   ok('Codex: không có nút Kiểm tra tất cả (chỉ Claude hỗ trợ)', q('#btnCheck').hidden);
   if(window.__TAURI__){
     ok('Codex: hai cửa sổ 0% vẫn hiển thị',qa('.acct[data-name="cx-1"] .upct').filter(x=>x.textContent==='0%').length===2);
-    ok('Codex: tạo dự án từ menu, không có mục chỉ dành cho Claude',await clickMenu('cx-1',T('Tạo dự án','New project')) && await until(()=>q('#projAcc')?.value==='cx-1'&&q('#projTool').value==='codex') && !q('#projMcp').offsetParent);
-    q('#dlgProjects').close();
     ok('Codex: không có card chỉ số, bố cục như Claude',!q('.quotaCards')&&!qa('.daemonRow').some(x=>!x.hidden));
     q('#quotaRefresh').click();
     ok('Codex: cập nhật không chuyển tài khoản',await until(()=>!q('#quotaRefresh').disabled && !row('cx-1').classList.contains('active')));
@@ -406,6 +360,14 @@ F.providers = async () => {
     ok('Monitor settings',document.querySelectorAll('#autoDialog .autoPrefs input:checked:disabled').length===3);
     q('#autoDialog .dfoot .pri').click();
     ok('Auto Switch: monitor off',await until(()=>!q('#autoOpen').classList.contains('autoOn')));
+    q('#autoOpen').click();await until(()=>q('#autoDialog').open);
+    q('#autoDialog input[type=checkbox]:not(:disabled)').click();
+    if(!q('#autoDialog .autoMix').hidden)q('#autoMix').click();
+    const cli=qa('#autoDialog details').find(d=>T('Phiên CLI','CLI with session').test(d.textContent));cli.open=true;
+    cli.querySelector('input').value='';clickBtn('#autoDialog',T('Mở phiên CLI','Start CLI'));
+    ok('Auto Switch: thiếu thư mục thì nhắc',await until(()=>T('chọn thư mục','Choose a project folder').test(q('#autoDialog').textContent)));
+    cli.querySelector('input').value=window.__fixtureDir;clickBtn('#autoDialog',T('Mở phiên CLI','Start CLI'));
+    ok('Auto Switch: mở phiên CLI (kể cả khi ứng dụng ở thư mục có dấu cách)',await until(()=>!q('#autoDialog').open),[...qa('#autoDialog [role=status]')].map(x=>x.textContent).join(' '));
   }
   ok('Codex: chuyển sang cx-1', clickBtn('.acct[data-name="cx-1"]', T('Chuyển sang', 'Switch to')) && !!(await until(() => row('cx-1') && row('cx-1').classList.contains('active'))));
   const ov = await window.api.overview('codex'); ok('Codex: tài khoản chính trên máy đã đổi', ov.ok && ov.data.current.email === 'cx1@x.vn', ov.ok && ov.data.current.email);

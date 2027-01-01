@@ -183,22 +183,6 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
             }
             Ok(c.read_usage("codex",&name).map(|u|u.json()).unwrap_or(Value::Null))
         }
-        "projects" => c.projects(&st.enabled),
-        "project-save" => {
-            let v=a.get(1).cloned().unwrap_or(Value::Null);
-            if !v.is_null(){st.check_p(v["provider"].as_str().unwrap_or(""))?;}
-            c.project_save(&sa(a,0),v)?;Ok(Value::Null)
-        }
-        "project-open" => {
-            let key=sa(a,0);
-            let v=c.projects(&st.enabled)?;
-            let p=v["projects"][&key]["provider"].as_str().ok_or_else(||fail("noProject","Không có dự án này. / No such project."))?;
-            st.check_p(p)?;
-            c.project_launch(&key)?;   // kiểm trước để báo lỗi ngay trong ứng dụng thay vì trong cửa sổ terminal
-            let cli=aisw_core::exec::cli_exe(&c.env,&st.home).ok_or_else(no_cli)?;
-            terminal(st,p,&[cli.to_string_lossy().into_owned(),"work".into(),key],&HashMap::new(),&st.home)?;
-            Ok(Value::Null)
-        }
         "providers" => Ok(Value::Array(st.enabled.iter().map(|id| { let p = c.provider(id).unwrap(); json!({"id": id, "label": p.label, "parallel": p.side_env.is_some(), "check": p.check, "managed": p.managed}) }).collect())),
         "overview" => {
             let p = sa(a, 0); st.check_p(&p)?;

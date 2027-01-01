@@ -4,9 +4,6 @@ const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 contextBridge.exposeInMainWorld('api', {
   rotation: (mode,p,names=[],dir='',id='',options={}) => call('rotation',mode,p,names,dir,id,options),
   codexLimits: name => call('codex-limits',name),
-  projects: () => call('projects'),
-  projectSave: (name, value) => call('project-save', name, value),
-  projectOpen: name => call('project-open', name),
   providers: () => call('providers'),
   overview: p => call('overview', p),
   save: (p, name) => call('save', p, name),

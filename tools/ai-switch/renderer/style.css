@@ -199,8 +199,6 @@ h1#pageTitle{display:flex;align-items:center;gap:10px}h1#pageTitle svg{flex:none
 }
 @media(max-width:560px){.list .acct .rowacts{width:100%;justify-content:flex-end}}
 
-#btnProjects{margin-top:4px;position:relative}
-#btnProjects::before{content:"";position:absolute;top:-6px;left:15%;right:15%;height:1px;background:var(--line)}
 .head{gap:12px;padding:15px 20px}
 .titles{min-width:160px;flex:1 1 190px}
 .now>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -266,31 +264,6 @@ dialog .dhead h2,.dbody{overflow-wrap:anywhere}
 .autoPrefs input[type=checkbox]{width:16px;height:16px;flex:none}
 #autoDialog [role=status]{color:var(--ink)}
 .desktopMismatch{color:var(--ink);border-left:4px solid var(--warn);padding-left:9px;font-weight:600}
-/* Dự án */
-dialog#dlgProjects{width:min(640px,94vw)}
-.projList{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
-.projItem{display:flex;align-items:center;gap:12px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
-.projInfo{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere;font-size:13px}
-.projInfo b{font-size:15px}
-.projBad{color:var(--warn);font-weight:600}.projBad svg{vertical-align:-2px}
-.projActs{display:flex;gap:6px;flex:none}
-.projEmpty{font-size:15px}
-.projField{margin:0 0 14px}
-.projField label{display:block;font-weight:600;margin-bottom:5px}
-.projField .help{margin:5px 0 0}
-#dlgProjects input[type=text],#dlgProjects select,#dlgProjects textarea{width:100%;min-height:38px;font:inherit;padding:8px 11px;background:var(--s1);border:1px solid var(--field);border-radius:8px;color:var(--text)}
-#dlgProjects input[readonly]{background:transparent;border-color:var(--line);color:var(--muted)}
-#dlgProjects select:disabled{opacity:.6}
-#dlgProjects textarea{resize:vertical}
-.projRow{display:flex;gap:8px}.projRow input{flex:1;min-width:0}.projRow .btn{flex:none}
-#dlgProjects summary{cursor:pointer;font-weight:600;padding:8px 0}
-.projMore>.projField:first-of-type{margin-top:8px}
-#dlgProjects .projTick{display:flex;align-items:center;gap:9px;font-weight:400;min-height:32px;margin:0;cursor:pointer;overflow-wrap:anywhere}
-.projTick input{width:16px;height:16px;flex:none;accent-color:var(--accent)}
-.projSkills{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0 12px}
-.projNote{color:var(--bad);font-weight:600;margin:10px 0 0}.projNote:empty{display:none}
-.projDel{margin-right:auto;color:var(--bad)}
-@media(max-width:560px){.projItem{flex-wrap:wrap}.projInfo{flex-basis:100%}.projActs{width:100%}.projActs .pri{flex:1}.projRow{flex-wrap:wrap}.projRow input{flex-basis:100%}}
 /* Bảng ở khay */
 body.tray{overflow:auto;background:var(--bg)}
 .tp{padding:12px 14px;display:flex;flex-direction:column;gap:8px}

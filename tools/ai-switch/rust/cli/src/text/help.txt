@@ -7,8 +7,6 @@ Lệnh
   auto-preview -p codex <đang-dùng> <dự-phòng>…  Thử chọn dự phòng, giữ đăng nhập
   auto -p codex|gemini <đang-dùng> <dự-phòng>… [-- UUID]  Nối phiên, đổi tài khoản chính khi hết hạn mức
                           Thêm --cross-workspace nếu các tài khoản thuộc workspace khác nhau
-  projects                Dự án đã lưu;  projects save <tên> <file.json>  |  projects rm <tên>
-  work <tên>              Mở dự án đã lưu trong một phiên riêng
   list                 Danh sách tài khoản đã lưu (--names chỉ in tên, để gợi ý lệnh)
   current              Tài khoản đang dùng của máy
   use <tên>            Đổi tài khoản CHÍNH của máy sang <tên>

@@ -377,7 +377,7 @@ pub(super) fn mark_use_first(rows: &mut [Entry], managed: bool) {
 }
 pub(super) fn first_hour(x: &Entry) -> i64 { if x.use_first { window(x, "seven_day").map(|w| w.resets_at.div_euclid(3600)).unwrap_or(i64::MAX) } else { i64::MAX } }
 
-/// Thứ tự nên dùng, chung cho gợi ý khi hết limit, Auto Switch và Dự án:
+/// Thứ tự nên dùng, chung cho gợi ý khi hết limit, Auto Switch:
 /// ghim trước, rồi limit tuần sắp reset (sớm nhất trước), rồi còn nhiều hạn mức nhất (chưa có số liệu coi như 50%), rồi theo tên.
 pub(super) fn order(a: &Entry, b: &Entry) -> std::cmp::Ordering {
     b.pinned.cmp(&a.pinned).then(first_hour(a).cmp(&first_hour(b))).then(used_of(a).total_cmp(&used_of(b))).then(name_cmp(&a.name, &b.name))

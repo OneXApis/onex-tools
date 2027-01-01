@@ -38,7 +38,7 @@ if (platform === 'darwin') {
   put(path.join(rust, 'target', 'release', 'aisw.exe'), `aisw-${V}-x64.exe`);
 }
 
-// Ứng dụng mang theo aisw để mở phiên trong terminal (Dự án, Auto Switch). Tauri cần một file cho mỗi kiến trúc; .deb đã kèm aisw riêng, AppImage dùng bản cài ngoài.
+// Ứng dụng mang theo aisw để mở phiên trong terminal (Auto Switch). Tauri cần một file cho mỗi kiến trúc; .deb đã kèm aisw riêng, AppImage dùng bản cài ngoài.
 const side = path.join(rust, 'target', 'side'), extra = [];
 if (platform !== 'linux') {
   fs.mkdirSync(side, { recursive: true });

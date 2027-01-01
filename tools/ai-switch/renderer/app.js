@@ -203,7 +203,6 @@ function renderRail() {
   const s = syncTab; s.textContent = ''; s.append(window.icon('palette', 22), el('span', {}, t('rail.sync')));
   s.id = 'tab-ui'; s.setAttribute('aria-selected', String(cur === 'ui')); s.setAttribute('aria-label', t('tabs.sync')); s.onclick = () => select('ui');
   for(const target of document.querySelectorAll('.railbtn[aria-label]'))target.title=target.getAttribute('aria-label');
-  const pj = $('btnProjects'); pj.textContent = ''; pj.append(window.icon('folder', 22), el('span', {}, t('rail.projects'))); pj.setAttribute('aria-label', t('rail.projects'));
   const g = $('btnSettings'); g.title=t('rail.settings');g.textContent = ''; g.append(window.icon('gear', 22), el('span', {}, t('rail.settings'))); g.setAttribute('aria-label', t('rail.settings'));
 }
 
@@ -434,7 +433,6 @@ function row({ main: pr, also }, prov) {
     if (!needs) items.push({ icon: 'play', label: prov.managed ? t('act.open', { label: prov.label }) : t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, !!prov.managed, more) });
     if (!needs && prov.parallel && !prov.managed) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
     if (!needs) items.push({ icon: 'folder', label: t('menu.launchIn'), run: () => doLaunchIn(pr.name, more) });
-    if (!needs && prov.parallel && window.newProjectFor) items.push({ icon: 'plus', label: t('menu.project'), run: () => window.newProjectFor(prov.id, pr.name) });
     if(quotaAvailable()&&pr.plan!=='api')items.push({icon:'chart',label:quotaAction(),run:()=>fetchCodexUsage([pr])});
     items.push('-');
     if (prov.check && !needs && !policy.disableHealthCheck) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });
