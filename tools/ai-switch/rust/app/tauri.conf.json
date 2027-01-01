@@ -1,6 +1,6 @@
 {
   "productName": "AI Switch",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "identifier": "com.onexapis.ai-switch",
   "build": {
     "frontendDist": "./ui-dist"

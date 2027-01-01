@@ -110,7 +110,7 @@ const winName = k => WIN_TXT[k] || k.replace(/^seven_day_/, 'tuần ').replace(/
 const pad2 = n => String(n).padStart(2, '0');
 const when = t => { const d = new Date(t * 1000); return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
 // Dự báo chỉ làm tròn tới giờ vì là ước lượng.
-const around = t => { const d = new Date(Math.round(t / 3600) * 3600000); return `khoảng ${d.getHours()} giờ ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
+const around = t => { if (t - Date.now() / 1000 < 3600) return 'trong chưa tới 1 giờ nữa'; const d = new Date(Math.round(t / 3600) * 3600000); return `khoảng ${pad2(d.getHours())}:00 ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
 const winText = w => w.reset ? `${winName(w.key)}: 0% (đã reset lúc ${when(w.resetsAt)}, chưa có số mới)` : `${winName(w.key)}: ${w.pct}% (reset ${when(w.resetsAt)}, số liệu lúc ${when(w.at)})${!w.forecast ? '' : w.forecast.hitAt ? `, nhịp này thì hết ${around(w.forecast.hitAt)}` : ', đủ dùng tới lúc reset'}`;
 const usageShort = u => u ? u.windows.map(w => `${winName(w.key)} ${w.pct}%`).join(', ') : '';
 const STATE_TXT = { ok: 'ok', check: 'chú ý', relogin: 'CẦN ĐĂNG NHẬP LẠI' };
@@ -296,17 +296,9 @@ async function cmdPrune(p, o) {
 }
 function hookExe(o) { return o.exe || (/\.exe$/i.test(process.argv[0]) && !/node(\.exe)?$/i.test(process.argv[0]) ? process.argv[0] : `node ${JSON.stringify(path.resolve(__filename))}`); }
 async function cmdHook(sub, o) {
-  if (sub === 'sync') { try { core.sync('claude'); } catch { /* im lặng */ } process.exit(0); }
-  if (sub === 'flag') {
-    // Có giám sát (aisw claude đặt AISW_FLAG): ghi cờ để nó tự chuyển. Không có giám sát: ghi nhớ tài khoản đang dùng là hết limit để giao diện báo và gợi ý chuyển.
-    const f = process.env.AISW_FLAG;
-    try {
-      const j = JSON.parse(fs.readFileSync(0, 'utf8'));
-      if (j.error === 'rate_limit') {
-        if (f) fs.writeFileSync(f, 'rate_limit ' + new Date().toISOString() + '\n');
-        else { const act = core.activeProfile('claude'); if (act) core.markLimited('claude', act); }
-      }
-    } catch { /* không phải JSON */ }
+  if (sub === 'sync' || sub === 'flag') {   // Claude Code gọi: không in gì, luôn thoát 0
+    let raw = ''; if (!process.stdin.isTTY) { try { raw = fs.readFileSync(0, 'utf8'); } catch { /* không có đầu vào */ } }
+    try { core.hookEvent(sub, raw, process.env.AISW_FLAG); } catch { /* im lặng */ }
     process.exit(0);
   }
   if (sub === 'install') { const st = core.hookInstall(hookExe(o)); return out({ ok: true, hook: st }, `Đã gắn hook vào ${st.file} (${st.events.join(', ')}). Bản cũ lưu ở settings.json.aisw.bak.`); }

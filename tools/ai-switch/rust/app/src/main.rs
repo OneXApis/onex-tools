@@ -50,6 +50,8 @@ struct AppState {
     quitting: Mutex<bool>,
     /// Bảng ở khay: điểm bấm (px vật lý) để đặt vị trí, và lúc đóng gần nhất (bấm lại vào biểu tượng thì đóng, không mở lại ngay).
     panel: Mutex<(f64, f64, Option<Instant>)>,
+    /// Bảng đang cập nhật: bấm ra ngoài thì chỉ ẩn, xong mới đóng, để lượt cập nhật không đứt giữa chừng.
+    panel_busy: Mutex<bool>,
     td: Value,
 }
 
@@ -69,7 +71,7 @@ fn user_data_dir(home: &Path) -> PathBuf {
 fn entry_json(e: &Entry) -> Value {
     json!({"name": e.name, "label": e.label, "note": e.note, "pinned": e.pinned, "dir": e.dir, "lastUsed": e.last_used,
            "health": {"state": e.health.state, "reason": e.health.reason, "days": e.health.days, "expiresAt": e.health.expires_at},
-           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first})
+           "check": e.check, "id": e.id, "email": e.email, "plan": e.plan, "active": e.active, "syncedAt": e.synced_at, "hasSide": e.has_side, "limited": e.limited, "usage": e.usage.as_ref().map(|u| u.json()), "useFirst": e.use_first, "inUse": e.in_use})
 }
 fn account_json(a: &Option<aisw_core::Account>) -> Value {
     a.as_ref().map(|a| json!({"id": a.id, "email": a.email, "plan": a.plan})).unwrap_or(Value::Null)
@@ -229,8 +231,20 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
             st.log.info("theo dõi trực tiếp", Some(&json!({"on": l.installed})));
             Ok(json!({"installed": l.installed, "file": l.file}))
         }
-        "open-main" => { show_window(app); close_panel(app); Ok(json!(true)) }
-        "panel-close" => { close_panel(app); Ok(json!(true)) }
+        // Kèm (nhà cung cấp, tên tài khoản): mở thẳng bước đăng nhập lại của tài khoản đó.
+        "open-main" => {
+            show_window(app);
+            if let (Some(p), Some(n)) = (a.get(0).and_then(|v| v.as_str()), a.get(1).and_then(|v| v.as_str())) { let _ = app.emit_to("main", "relogin", json!([p, n])); }
+            close_panel(app, st);
+            Ok(json!(true))
+        }
+        "panel-close" => { close_panel(app, st); Ok(json!(true)) }
+        "panel-busy" => {
+            let on = a.get(0).and_then(|v| v.as_bool()).unwrap_or(false);
+            *st.panel_busy.lock().unwrap() = on;
+            if let Some(w) = app.get_webview_window("tray").filter(|w| !on && !w.is_visible().unwrap_or(true)) { let _ = w.close(); }
+            Ok(json!(true))
+        }
         "panel-size" => { if let Some(w) = app.get_webview_window("tray") { place_panel(app, st, &w, a.get(0).and_then(|v| v.as_f64()).unwrap_or(420.0)); } Ok(json!(true)) }
         "limit-set" => {
             let p = sa(a, 0); st.check_p(&p)?; let name = sa(a, 1); c.check_name(&name)?;
@@ -408,7 +422,10 @@ fn show_window(app: &AppHandle) {
 }
 // ---- bảng thao tác nhanh ở khay ----
 const PANEL_W: f64 = 360.0;
-fn close_panel(app: &AppHandle) { if let Some(w) = app.get_webview_window("tray") { let _ = w.close(); } }
+fn close_panel(app: &AppHandle, st: &St) {
+    let Some(w) = app.get_webview_window("tray") else { return };
+    if *st.panel_busy.lock().unwrap() { st.panel.lock().unwrap().2 = Some(Instant::now()); let _ = w.hide(); } else { let _ = w.close(); }
+}
 /// Đặt bảng sát điểm bấm, nằm trọn trong vùng làm việc của màn hình đó (thanh tác vụ ở cạnh nào cũng được).
 fn place_panel(app: &AppHandle, st: &St, w: &tauri::WebviewWindow, content_h: f64) {
     let (x, y, _) = *st.panel.lock().unwrap();
@@ -423,19 +440,22 @@ fn place_panel(app: &AppHandle, st: &St, w: &tauri::WebviewWindow, content_h: f6
     let _ = w.set_position(tauri::PhysicalPosition::new(px as i32, py as i32));
 }
 fn toggle_panel(app: &AppHandle, st: &St, x: f64, y: f64) {
-    if app.get_webview_window("tray").is_some() { close_panel(app); return; }
+    let old = app.get_webview_window("tray");
+    if old.as_ref().map(|w| w.is_visible().unwrap_or(true)).unwrap_or(false) { close_panel(app, st); return; }
     {
         let mut g = st.panel.lock().unwrap();
         if g.2.map(|t| t.elapsed() < Duration::from_millis(400)).unwrap_or(false) { return; }   // lần bấm này vừa làm bảng mất tiêu điểm và đóng
         (g.0, g.1) = (x, y);
     }
+    if let Some(w) = old { let _ = w.show(); let _ = w.set_focus(); return; }   // đang ẩn vì còn cập nhật dở
+    *st.panel_busy.lock().unwrap() = false;
     let (app, st) = (app.clone(), st.clone());
     std::thread::spawn(move || {   // tạo cửa sổ ngay trong sự kiện có thể treo trên Windows
         let r = WebviewWindowBuilder::new(&app, "tray", WebviewUrl::App("tray.html".into())).title("AI Switch").inner_size(PANEL_W, 420.0).decorations(false).resizable(false).skip_taskbar(true).always_on_top(true).visible(false).build();
         let w = match r { Ok(w) => w, Err(e) => { st.log.warn("không mở được bảng ở khay", Some(&json!({"message": e.to_string()}))); show_window(&app); return; } };
         let (a2, s2) = (app.clone(), st.clone());
         w.on_window_event(move |ev| match ev {
-            tauri::WindowEvent::Focused(false) => close_panel(&a2),
+            tauri::WindowEvent::Focused(false) => close_panel(&a2, &s2),
             tauri::WindowEvent::Destroyed => { s2.panel.lock().unwrap().2 = Some(Instant::now()); }
             _ => {}
         });
@@ -448,7 +468,7 @@ fn toggle_panel(app: &AppHandle, st: &St, x: f64, y: f64) {
 fn tray_tip(st: &St) -> String {
     let mut out = vec!["AI Switch".to_string()];
     for id in &st.enabled {
-        for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.active) {
+        for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.in_use) {
             if let Some(u) = &x.usage { out.push(format!("{}: {}", x.name, usage_text(st, u))); }
         }
     }
@@ -470,7 +490,7 @@ fn usage_alerts(app: &AppHandle, st: &St) {
     let mut seen: HashMap<String, i64> = std::fs::read_to_string(&nf).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let (mut lines, t) = (vec![], aisw_core::now());
     for id in &st.enabled {
-        for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.active) {
+        for x in st.core.list(id).unwrap_or_default().iter().filter(|x| x.in_use) {
             for w in x.usage.iter().flat_map(|u| &u.windows).filter(|w| !w.reset && w.pct < 100.0) {
                 let soon = w.forecast.as_ref().and_then(|f| f.hit_at).map(|h| h - t).filter(|d| *d <= if w.key == "five_hour" { 3600 } else { 6 * 3600 });
                 let kind = if w.pct >= 90.0 { "" } else if soon.is_some() { ":eta" } else { continue };
@@ -478,7 +498,7 @@ fn usage_alerts(app: &AppHandle, st: &St) {
                 if seen.get(&k).map(|r| (r - w.resets_at).abs() < 120).unwrap_or(false) { continue; }
                 seen.insert(k, w.resets_at);
                 let mut l = format!("{}: {}", x.name, usage_text(st, &Usage { windows: vec![w.clone()], at: w.at, source: String::new() }));
-                if let Some(d) = soon { let h = ((d + 1800) / 3600).max(1); l += &if vi { format!(", khoảng {h} giờ nữa là hết") } else { format!(", about {h}h left at this pace") }; }
+                if let Some(d) = soon { let h = (d + 1800) / 3600; l += &if d < 3600 { if vi { ", chưa tới 1 giờ nữa là hết" } else { ", less than an hour left at this pace" }.to_string() } else if vi { format!(", khoảng {h} giờ nữa là hết") } else { format!(", about {h}h left at this pace") }; }
                 lines.push(l);
             }
         }
@@ -571,20 +591,7 @@ fn run_reminders(app: &AppHandle, st: &St) {
 }
 
 // Chạy như hook của Claude Code ("<ứng dụng> hook sync|flag"): không mở cửa sổ, luôn thoát 0 và không in gì.
-fn run_hook(core: &Core, mode: &str) -> ! {
-    if mode == "sync" { let _ = core.sync("claude"); std::process::exit(0); }
-    let mut input = String::new();
-    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
-    if let Ok(j) = serde_json::from_str::<Value>(input.trim_start_matches('\u{feff}')) {
-        if j.get("error").and_then(|e| e.as_str()) == Some("rate_limit") {
-            match std::env::var("AISW_FLAG").ok().filter(|f| !f.is_empty()) {
-                Some(f) => { let _ = std::fs::write(f, format!("rate_limit {}\n", aisw_core::now())); }
-                None => { if let Some(act) = core.active_profile("claude") { let _ = core.mark_limited("claude", &act); } }
-            }
-        }
-    }
-    std::process::exit(0);
-}
+fn run_hook(core: &Core, mode: &str) -> ! { core.hook_event(mode); std::process::exit(0); }
 
 fn main() {
     // Móc kiểm thử AI_SWITCH_*: bản phát hành xoá chúng ngay khi khởi động (trừ khi AI_SWITCH_ALLOW_TEST_HOOKS=1); phải chạy trước khi lõi đọc môi trường.
@@ -619,7 +626,7 @@ fn main() {
     let state: St = Arc::new(AppState {
         ui: UiSync::new(&home), home, user_data, core, log, policy: loaded.policy, policy_problems: loaded.problems.len(), enabled, settings: Mutex::new(settings),
         remote: Remote::new(env_flag("AI_SWITCH_REMOTE_FAKE")), pending_import: Mutex::new(None), cli_cache: Mutex::new(HashMap::new()), run_cache: Mutex::new((None, false)),
-        tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), td,
+        tray: Mutex::new(None), quitting: Mutex::new(false), panel: Mutex::new((0.0, 0.0, None)), panel_busy: Mutex::new(false), td,
     });
     let st_run = state.clone();
     let shot_mode = env_flag("AI_SWITCH_SHOT").is_some();

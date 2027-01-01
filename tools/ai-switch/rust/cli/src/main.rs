@@ -7,7 +7,7 @@ use aisw_core::{usage_short, win_name, Core, Entry, HookStatus};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::io::{IsTerminal, Read};
+use std::io::IsTerminal;
 use std::process::Stdio;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -326,7 +326,8 @@ fn when(t: i64) -> String {
 /// Dự báo chỉ làm tròn tới giờ vì là ước lượng.
 fn around(t: i64) -> String {
     use chrono::TimeZone;
-    chrono::Local.timestamp_opt((t + 1800).div_euclid(3600) * 3600, 0).single().map(|d| d.format("khoảng %-H giờ %d/%m").to_string()).unwrap_or_default()
+    if t - aisw_core::now() < 3600 { return "trong chưa tới 1 giờ nữa".into(); }
+    chrono::Local.timestamp_opt((t + 1800).div_euclid(3600) * 3600, 0).single().map(|d| d.format("khoảng %H:00 %d/%m").to_string()).unwrap_or_default()
 }
 
 fn cmd_usage(c: &Ctx, p: &str, name: Option<&str>, o: &Opts) {
@@ -396,21 +397,7 @@ fn hook_json(st: &HookStatus) -> Value {
 
 fn cmd_hook(c: &Ctx, sub: &str, o: &Opts) {
     match sub {
-        "sync" => { let _ = c.core.sync("claude"); std::process::exit(0); }
-        "flag" => {
-            // Có giám sát (aisw claude đặt AISW_FLAG): ghi cờ để nó tự chuyển. Không có giám sát: ghi nhớ tài khoản đang dùng là hết limit.
-            let mut input = String::new();
-            let _ = std::io::stdin().read_to_string(&mut input);
-            if let Ok(j) = serde_json::from_str::<Value>(input.trim_start_matches('\u{feff}')) {
-                if j.get("error").and_then(|e| e.as_str()) == Some("rate_limit") {
-                    match std::env::var("AISW_FLAG").ok().filter(|f| !f.is_empty()) {
-                        Some(f) => { let _ = std::fs::write(f, format!("rate_limit {}\n", aisw_core::now())); }
-                        None => { if let Some(act) = c.core.active_profile("claude") { let _ = c.core.mark_limited("claude", &act); } }
-                    }
-                }
-            }
-            std::process::exit(0);
-        }
+        "sync" | "flag" => { c.core.hook_event(sub); std::process::exit(0); }   // Claude Code gọi: không in gì, luôn thoát 0
         "install" => {
             let exe = o.exe.clone().unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
             let st = c.ok(c.core.hook_install(&exe));

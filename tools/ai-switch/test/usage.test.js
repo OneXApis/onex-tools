@@ -127,7 +127,7 @@ test('dự báo lúc hết limit từ nhịp dùng trực tiếp; đủ dùng th
   const home = mk('aisw-u8-'); seed(home, 'a', 'u1', 'a@x.vn'); active(home, 'u1', 'a@x.vn'); const f = path.join(home, '.claude-profiles', 'a', '.usage.json'), t = T();
   const run = (hist, pct, reset) => { w(f, { source: 'live', windows: [{ key: 'seven_day', pct, resetsAt: reset, at: t, hist }] }); return usageOf(home, 'a').usage.windows[0].forecast; };
   assert.deepStrictEqual(run([[t - 3000, 50]], 53, t + 300000), { hitAt: t + 47000 });
-  assert.match(aisw(home, ['usage']).out, /nhịp này thì hết khoảng \d+ giờ \d\d\/\d\d/);
+  assert.match(aisw(home, ['usage']).out, /nhịp này thì hết khoảng \d\d:00 \d\d\/\d\d/);
   assert.deepStrictEqual(run([[t - 3000, 50]], 53, t + 20000), { hitAt: null }); assert.match(aisw(home, ['usage']).out, /đủ dùng tới lúc reset/);
   assert.strictEqual(run([[t - 3000, 52]], 53, t + 300000), null); assert.strictEqual(run([], 53, t + 300000), null);
   // ghi nối lịch sử trong cùng kỳ, làm lại khi sang kỳ mới
@@ -144,4 +144,60 @@ test('nên dùng trước: limit tuần sắp reset mà còn dư thì được �
   const L = aisw(home, ['list', '--json']).json.accounts; assert.deepStrictEqual(L.filter(x => x.useFirst).map(x => x.name), ['c']); assert.match(aisw(home, ['list']).out, /nên dùng trước/);
   const go = () => { const log = path.join(home, 'f.log'); fs.rmSync(log, { force: true }); aisw(home, ['limits', '--clear']); aisw(home, ['claude', 'a'], { AI_SWITCH_CLAUDE_BIN: process.execPath, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(__dirname, 'fake-claude-failover.js')]), FAKE_LOG: log }); return JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n')[1]).email; };
   assert.strictEqual(go(), 'c@x.vn'); u('c', 75, t + 3 * 86400); assert.strictEqual(go(), 'e@x.vn');   // e vừa reset: 0%
+});
+
+// ---- 0.7.4 ----
+const putUsage = (home, name, wins, source = 'check', ago = 60) => w(path.join(home, '.claude-profiles', name, '.usage.json'), { source, windows: wins.map(([key, pct, inSec]) => ({ key, pct, resetsAt: T() + inSec, at: T() - ago })) });
+const limitOf = (home, name) => aisw(home, ['limits', '--json']).json.limited.find(x => x.name === name);
+const flagHook = (home, env = {}) => aisw(home, ['hook', 'flag'], env, JSON.stringify({ error: 'rate_limit' }));
+const hours = x => (x.until - T()) / 3600;
+
+test('khoá đúng khung đang chặn: 5 giờ đầy thì chờ 5 giờ, không chờ tuần; số thật đến sau thì kéo dấu tạm tới giờ reset', () => {
+  let home = mk('aisw-v1-'); seed(home, 'a', 'u1', 'a@x.vn'); active(home, 'u1', 'a@x.vn');
+  putUsage(home, 'a', [['five_hour', 100, 3600], ['seven_day', 96, 5 * 86400]]); flagHook(home); assert.ok(hours(limitOf(home, 'a')) <= 1, JSON.stringify(limitOf(home, 'a')));
+  putUsage(home, 'a', [['five_hour', 100, 3600], ['seven_day', 100, 5 * 86400]]); flagHook(home); assert.ok(hours(limitOf(home, 'a')) > 100);   // cả hai đầy: chờ khung muộn nhất
+  putUsage(home, 'a', [['five_hour', 96, 3600], ['seven_day', 97, 5 * 86400]]); flagHook(home); assert.ok(hours(limitOf(home, 'a')) <= 1);      // chưa chắc khung nào: lấy khung sớm nhất
+  home = mk('aisw-v1b-'); seed(home, 'a', 'u1', 'a@x.vn'); active(home, 'u1', 'a@x.vn');
+  w(path.join(home, '.claude-profiles', '.limits'), `a\t${T() - 600}\n`); assert.strictEqual(limitOf(home, 'a').until, null);
+  aisw(home, ['statusline', '--tee'], {}, JSON.stringify({ session_id: 's', rate_limits: { seven_day: { used_percentage: 100, resets_at: T() + 3 * 86400 } } }));
+  assert.ok(hours(limitOf(home, 'a')) > 70); assert.strictEqual(limitOf(home, 'a').minutes, 10);   // vẫn tính từ lúc hết limit
+});
+
+test('khung riêng một model đầy thì không khoá cả tài khoản và không bị xếp sau', () => {
+  const home = mk('aisw-v2-'); for (const [n, i] of [['a', 1], ['b', 2], ['c', 3]]) seed(home, n, 'u' + i, n + (n === 'a' ? '-limit' : '') + '@x.vn'); active(home, 'u1', 'a-limit@x.vn');
+  aisw(home, ['statusline', '--tee'], {}, JSON.stringify({ session_id: 's', rate_limits: { seven_day: { used_percentage: 20, resets_at: T() + 9e4 * 3 }, seven_day_opus: { used_percentage: 100, resets_at: T() + 9e4 * 3 } } }));
+  assert.strictEqual(usageOf(home, 'a').limited, false);
+  putUsage(home, 'b', [['seven_day', 20, 3 * 86400], ['seven_day_opus', 100, 3 * 86400]]); putUsage(home, 'c', [['seven_day', 90, 4 * 86400]]);
+  const log = path.join(home, 'f.log'); aisw(home, ['claude', 'a'], { AI_SWITCH_CLAUDE_BIN: process.execPath, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(__dirname, 'fake-claude-failover.js')]), FAKE_LOG: log });
+  assert.strictEqual(JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n')[1]).email, 'b@x.vn');
+});
+
+test('nên dùng trước: không gợi ý khi khung 5 giờ gần đầy hoặc số liệu cũ hơn một ngày', () => {
+  const home = mk('aisw-v3-'); for (const [n, i] of [['a', 1], ['b', 2], ['c', 3]]) seed(home, n, 'u' + i, n + '@x.vn');
+  putUsage(home, 'a', [['five_hour', 88, 9000], ['seven_day', 30, 20 * 3600]]); putUsage(home, 'b', [['seven_day', 5, 20 * 3600]], 'check', 2 * 86400); putUsage(home, 'c', [['five_hour', 20, 9000], ['seven_day', 30, 20 * 3600]]);
+  assert.deepStrictEqual(aisw(home, ['usage', '--json']).json.accounts.filter(x => x.useFirst).map(x => x.name), ['c']);
+});
+
+test('đổi tài khoản rồi mở lại đúng phiên cũ (--continue): số liệu tính cho tài khoản mới; phiên cũ chưa mở lại thì vẫn không gán nhầm', () => {
+  const home = mk('aisw-v4-'); seed(home, 'a', 'u1', 'a@x.vn'); seed(home, 'b', 'u2', 'b@x.vn'); active(home, 'u1', 'a@x.vn');
+  const line = pct => aisw(home, ['statusline', '--line'], {}, JSON.stringify({ session_id: 's1', rate_limits: { seven_day: { used_percentage: pct, resets_at: T() + 9999 } } })).out.trim();
+  const hook = source => aisw(home, ['hook', 'sync'], {}, JSON.stringify({ hook_event_name: 'SessionStart', source, session_id: 's1' }));
+  assert.strictEqual(line(10), 'a · tuần 10%'); active(home, 'u2', 'b@x.vn'); assert.strictEqual(line(33), 'AI Switch');
+  hook('compact'); assert.strictEqual(line(33), 'AI Switch');
+  const x = hook('resume'); assert.deepStrictEqual([x.code, x.out + x.err], [0, '']); assert.strictEqual(line(33), 'b · tuần 33%');
+  assert.strictEqual(usageOf(home, 'a').usage.windows[0].pct, 10);
+});
+
+test('dự báo: sắp hết trong một giờ thì không nêu mốc giờ đã qua; đang hết limit thì không dự báo nữa', () => {
+  const home = mk('aisw-v5-'); seed(home, 'a', 'u1', 'a@x.vn'); const t = T(), f = path.join(home, '.claude-profiles', 'a', '.usage.json');
+  const five = { key: 'five_hour', pct: 97, resetsAt: t + 14400, at: t - 10, hist: [[t - 1800, 70]] };
+  w(f, { source: 'live', windows: [five] }); assert.match(aisw(home, ['usage']).out, /nhịp này thì hết trong chưa tới 1 giờ nữa/);
+  w(f, { source: 'live', windows: [five, { key: 'seven_day', pct: 100, resetsAt: t + 90000, at: t }] }); assert.ok(usageOf(home, 'a').usage.windows.every(x => x.forecast === null));
+});
+
+test('mọi lý do đăng nhập của lõi đều có câu chữ ở cả hai ngôn ngữ', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const reasons = new Set([...(read('core.js') + read('health.js')).matchAll(/state: '(?:relogin|check)', reason: '(\w+)'/g), ...(read('rust/core/src/store.rs') + read('rust/core/src/health.rs')).matchAll(/health\("(?:relogin|check)", "(\w+)"\)/g)].map(m => m[1]));
+  assert.ok(reasons.has('loggedOut') && reasons.size >= 5, [...reasons].join());
+  for (const k of reasons) assert.strictEqual(read('renderer/i18n.js').split(`'health.reason.${k}':`).length - 1, 2, 'thiếu câu chữ: ' + k);
 });
