@@ -23,7 +23,7 @@
     const chips = [];
     if (x.limited != null) chips.push(el('span', 'chip warn', t('tray.limited')));
     if (x.useFirst) { const c = el('span', 'chip ok', t('usage.first')); chips.push(c); }
-    const n = el('div', 'tpacct' + (x.active ? ' active' : ''), el('div', 'tptop', el('b', 'name', x.label || x.name), ...chips, el('span', 'grow'), action), bad ? el('div', 'reason bad', t('tray.relogin')) : window.usageBars(x.usage, x.name, t('usage.none')));
+    const n = el('div', 'tpacct' + (x.active ? ' active' : ''), el('div', 'tptop', el('b', 'name', x.label || x.name), ...chips, el('span', 'grow'), action), bad ? el('div', 'reason bad', t('health.reason.' + x.health.reason)) : window.usageBars(x.usage, x.name, t('usage.none')));
     n.setAttribute('role', 'group'); n.setAttribute('aria-label', x.name); n.dataset.name = x.name; n.dataset.provider = p.id; return n;
   }
   const needs = x => !!x.health && x.health.state === 'relogin';
