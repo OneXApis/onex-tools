@@ -1,15 +1,11 @@
-//! Local workspace presets and opt-in, aggregate-only reporting.
+//! Dự án đã lưu: thư mục, tài khoản và tuỳ chọn để mở đúng trong một phiên riêng.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 static LOCK: Mutex<()> = Mutex::new(());
-const DAY: i64 = 86400;
-fn invalid() -> Fail {
-    fail(
-        "workspace",
-        "Kiểm tra tên, thư mục, URL HTTPS và dữ liệu nhập.",
-    )
+fn invalid(vi: &str, en: &str) -> Fail {
+    fail("project", format!("{vi} / {en}"))
 }
 fn id(s: &str) -> bool {
     !s.is_empty()
@@ -17,6 +13,12 @@ fn id(s: &str) -> bool {
         && s.as_bytes()[0].is_ascii_alphanumeric()
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+}
+fn bad_name() -> Fail {
+    invalid(
+        "Tên dự án gồm chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 64 ký tự.",
+        "Use letters, digits, dots, hyphens or underscores, up to 64 characters.",
+    )
 }
 fn endpoint(s: &str) -> bool {
     url::Url::parse(s).is_ok_and(|u| {
@@ -42,62 +44,42 @@ pub struct Workspace {
     pub endpoint: String,
     pub key_env: String,
 }
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-struct Cost {
-    day: i64,
-    project: String,
-    model: String,
-    input: u64,
-    output: u64,
-    input_rate: f64,
-    output_rate: f64,
-}
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-struct Report {
-    day: i64,
-    accounts: u32,
-    limited: u32,
-    input: u64,
-    output: u64,
-    usd: f64,
-}
 #[derive(Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 struct Data {
     workspaces: BTreeMap<String, Workspace>,
-    costs: BTreeMap<String, Cost>,
-    team: BTreeMap<String, Report>,
-}
-fn valid_amount(n: f64) -> bool {
-    (0.0..=1e6).contains(&n)
-}
-impl Cost {
-    fn usd(&self) -> f64 {
-        (self.input as f64 * self.input_rate + self.output as f64 * self.output_rate) / 1e6
-    }
+    /// Mục của bản thử trước (chi phí, báo cáo nhóm): không dùng nữa nhưng giữ nguyên trong file.
+    #[serde(flatten)]
+    other: Map<String, Value>,
 }
 impl Workspace {
     fn check(&self) -> R<()> {
         let claude = self.provider == "claude";
-        if !matches!(self.provider.as_str(), "claude" | "codex")
-            || !Path::new(&self.dir).is_absolute()
-            || !Path::new(&self.dir).is_dir()
-            || (!self.model.is_empty() && !id(&self.model))
-            || (!claude
-                && (self.standard
-                    || !self.skills.is_empty()
-                    || !self.mcp.is_empty()
-                    || !self.endpoint.is_empty()))
-            || self.mcp.iter().any(|(k, v)| !id(k) || !endpoint(v))
-            || self.skills.iter().any(|s| !id(s))
-        {
-            return Err(invalid());
+        if !matches!(self.provider.as_str(), "claude" | "codex") {
+            return Err(invalid("Chỉ hỗ trợ Claude Code và Codex.", "Only Claude Code and Codex are supported."));
+        }
+        if !Path::new(&self.dir).is_absolute() || !Path::new(&self.dir).is_dir() {
+            return Err(invalid("Không tìm thấy thư mục dự án. Hãy chọn lại.", "Project folder not found. Choose it again."));
+        }
+        if !self.model.is_empty() && !id(&self.model) {
+            return Err(invalid("Tên model không hợp lệ.", "Invalid model name."));
+        }
+        if self.mcp.iter().any(|(k, v)| !id(k) || !endpoint(v)) {
+            return Err(invalid(
+                "Mỗi máy chủ MCP cần tên không dấu và địa chỉ https://, không kèm mật khẩu hay tham số.",
+                "Each MCP server needs a plain name and an https:// address without credentials or query.",
+            ));
+        }
+        let only_claude = self.standard || !self.skills.is_empty() || !self.mcp.is_empty() || !self.endpoint.is_empty();
+        if (!claude && only_claude) || self.skills.iter().any(|s| !id(s)) {
+            return Err(invalid("OneX Standard, MCP và API riêng chỉ dùng với Claude Code.", "OneX Standard, MCP and custom API work with Claude Code only."));
         }
         if self.endpoint.is_empty() {
-            if (self.profile != "@best" && !id(&self.profile)) || !self.key_env.is_empty() {
-                return Err(invalid());
+            if self.profile != "@best" && !id(&self.profile) {
+                return Err(invalid("Hãy chọn tài khoản.", "Choose an account."));
+            }
+            if !self.key_env.is_empty() {
+                return Err(invalid("Có tên biến khoá thì cần điền cả địa chỉ API.", "A key variable also needs the API address."));
             }
         } else if !endpoint(&self.endpoint)
             || !self.profile.is_empty()
@@ -105,7 +87,10 @@ impl Workspace {
                 .unwrap()
                 .is_match(&self.key_env)
         {
-            return Err(invalid());
+            return Err(invalid(
+                "API riêng cần địa chỉ https:// và tên biến dạng AISW_TEAM_KEY.",
+                "A custom API needs an https:// address and a variable name such as AISW_TEAM_KEY.",
+            ));
         }
         Ok(())
     }
@@ -124,132 +109,37 @@ impl Core {
         }
         Ok(serde_json::from_value(read_json(&path)?)?)
     }
-    pub fn workspace_edit(&self, kind: &str, key: &str, value: Value) -> R<()> {
-        let _guard = LOCK.lock().map_err(|_| invalid())?;
+    /// value rỗng (null) thì xoá.
+    pub fn project_save(&self, key: &str, value: Value) -> R<()> {
+        let _guard = LOCK.lock().map_err(|_| fail("busy", "Đang bận. / Busy."))?;
         if !id(key) {
-            return Err(invalid());
+            return Err(bad_name());
         }
         let mut d = self.data()?;
-        let today = now() / DAY;
-        match kind {
-            "workspaces" => {
-                if value.is_null() {
-                    d.workspaces.remove(key);
-                } else {
-                    let w: Workspace = serde_json::from_value(value).map_err(|_| invalid())?;
-                    w.check()?;
-                    d.workspaces.insert(key.into(), w);
-                }
-            }
-            "costs" => {
-                if value.is_null() {
-                    d.costs.remove(key);
-                } else {
-                    let v: Cost = serde_json::from_value(value).map_err(|_| invalid())?;
-                    if !(today - 29..=today).contains(&v.day)
-                        || !id(&v.project)
-                        || !id(&v.model)
-                        || v.input > 1_000_000_000
-                        || v.output > 1_000_000_000
-                        || !valid_amount(v.input_rate)
-                        || !valid_amount(v.output_rate)
-                    {
-                        return Err(invalid());
-                    }
-                    d.costs.insert(key.into(), v);
-                }
-            }
-            "team" => {
-                if value.is_null() {
-                    d.team.remove(key);
-                } else {
-                    let v: Report = serde_json::from_value(value).map_err(|_| invalid())?;
-                    if !(today - 29..=today).contains(&v.day)
-                        || v.accounts > 10000
-                        || v.limited > v.accounts
-                        || v.input > 1_000_000_000_000
-                        || v.output > 1_000_000_000_000
-                        || !valid_amount(v.usd)
-                    {
-                        return Err(invalid());
-                    }
-                    d.team.insert(key.into(), v);
-                }
-            }
-            _ => return Err(invalid()),
+        if value.is_null() {
+            d.workspaces.remove(key);
+        } else {
+            let w: Workspace = serde_json::from_value(value)
+                .map_err(|_| invalid("Dữ liệu dự án không đúng định dạng.", "Invalid project data."))?;
+            w.check()?;
+            d.workspaces.insert(key.into(), w);
         }
-        d.team.retain(|_, v| v.day >= today - 29);
-        d.costs.retain(|_, v| v.day >= today - 29);
         write_atomic(
             &self.data_dir().join("workspace.json"),
             &serde_json::to_vec(&d)?,
         )
     }
-    pub(super) fn history_sample(
-        &self,
-        p: &str,
-        name: &str,
-        wins: &[UsageWindow],
-        at: i64,
-    ) -> R<()> {
-        let _guard = LOCK.lock().map_err(|_| invalid())?;
-        let path = self.pdir(p, name)?.join(".daily.json");
-        let mut days: BTreeMap<i64, BTreeMap<String, f64>> = if path.exists() {
-            serde_json::from_value(read_json(&path)?)?
-        } else {
-            BTreeMap::new()
-        };
-        for w in wins.iter().filter(|w| w.at == at) {
-            let pct = days
-                .entry(at / DAY)
-                .or_default()
-                .entry(w.key.clone())
-                .or_default();
-            *pct = pct.max(w.pct);
-        }
-        days.retain(|day, _| (*day >= now() / DAY - 29) && *day <= now() / DAY);
-        write_atomic(&path, &serde_json::to_vec(&days)?)
-    }
-    pub fn workspace_view(&self, providers: &[String]) -> R<Value> {
+    /// Dự án đã lưu kèm danh sách tài khoản chọn được (không có email). best: tài khoản nên dùng lúc này, cùng cách chọn với danh sách chính.
+    pub fn projects(&self, providers: &[String]) -> R<Value> {
         let mut d = self.data()?;
         let mut rows = vec![];
-        let mut report = Report {
-            day: now() / DAY,
-            accounts: 0,
-            limited: 0,
-            input: 0,
-            output: 0,
-            usd: 0.,
-        };
-        for p in providers {
-            // Cùng một cách gợi ý với danh sách chính, khay và Auto Switch.
+        for p in providers.iter().filter(|p| *p != "gemini") {
             let best = self.next_account(p, &[])?;
-            let mut list = self.list(p)?;
-            list.sort_by(|a, b| {
-                let off = |e: &Entry| e.limited.is_some() || e.health.state == "relogin";
-                off(a).cmp(&off(b)).then(usage::order(a, b))
-            });
-            for e in list {
-                report.accounts += 1;
-                if e.limited.is_some() {
-                    report.limited += 1
-                }
-                let path = self.pdir(p, &e.name)?.join(".daily.json");
-                let days: BTreeMap<i64, BTreeMap<String, f64>> = read_json(&path)
-                    .ok()
-                    .and_then(|v| serde_json::from_value(v).ok())
-                    .unwrap_or_default();
-                rows.push(json!({"provider":p,"name":e.name,"best":best.as_deref()==Some(e.name.as_str()),"active":e.active,"limited":e.limited.is_some(),"relogin":e.health.state=="relogin","plan":e.plan,"days":days,"usage":e.usage.map(|u|u.json())}));
+            for e in self.list(p)? {
+                rows.push(json!({"provider":p,"name":e.name,"best":best.as_deref()==Some(e.name.as_str()),"limited":e.limited.is_some(),"relogin":e.health.state=="relogin"}));
             }
         }
         d.workspaces.retain(|_, w| providers.contains(&w.provider));
-        d.costs.retain(|_, v| v.day >= report.day - 29);
-        d.team.retain(|_, v| v.day >= report.day - 29);
-        for v in d.costs.values().filter(|v| v.day == report.day) {
-            report.input += v.input;
-            report.output += v.output;
-            report.usd += v.usd();
-        }
         let plugin = self.plugin();
         let registry: Vec<_> = fs::read_dir(plugin.join("repos"))
             .into_iter().flatten().flatten()
@@ -257,7 +147,7 @@ impl Core {
             .filter_map(|s|s.strip_suffix(".json").map(String::from))
             .filter(|s| id(s))
             .collect();
-        let skills: Vec<_> = fs::read_dir(plugin.join("skills"))
+        let mut skills: Vec<_> = fs::read_dir(plugin.join("skills"))
             .into_iter()
             .flatten()
             .flatten()
@@ -265,18 +155,19 @@ impl Core {
             .filter_map(|e| e.file_name().into_string().ok())
             .filter(|s| id(s))
             .collect();
+        skills.sort();
         Ok(
-            json!({"rows":rows,"data":d,"report":report,"standard":plugin.join(".claude-plugin/plugin.json").is_file(),"standardHooks":plugin.join("hooks/hooks.json").is_file(),"standardAgents":fs::read_dir(plugin.join("agents")).into_iter().flatten().flatten().filter(|e|e.path().extension().is_some_and(|s|s=="md")).count(),"skills":skills,"registry":registry,"providers":providers}),
+            json!({"projects":d.workspaces,"accounts":rows,"standard":plugin.join(".claude-plugin/plugin.json").is_file(),"skills":skills,"registry":registry,"providers":providers}),
         )
     }
-    pub fn workspace_launch(
+    pub fn project_launch(
         &self,
         key: &str,
     ) -> R<(Workspace, Vec<String>, HashMap<String, String>)> {
         if !id(key) {
-            return Err(invalid());
+            return Err(bad_name());
         }
-        let mut w = self.data()?.workspaces.remove(key).ok_or_else(invalid)?;
+        let mut w = self.data()?.workspaces.remove(key).ok_or_else(|| fail("noProject", format!("Không có dự án '{key}'. / No project named '{key}'.")))?;
         w.check()?;
         if w.profile == "@best" {
             w.profile = self.next_account(&w.provider, &[])?.ok_or_else(|| {
@@ -295,7 +186,7 @@ impl Core {
         let plugin = self.plugin();
         if w.standard {
             if !plugin.join(".claude-plugin/plugin.json").is_file() {
-                return Err(fail("standard", "Thiếu plugin OneX Standard"));
+                return Err(fail("standard", "Không tìm thấy OneX Standard trên máy. / OneX Standard was not found on this computer."));
             }
             args.extend(["--plugin-dir".into(), plugin.to_string_lossy().into_owned()]);
         } else if !w.skills.is_empty() {
@@ -325,7 +216,7 @@ impl Core {
             env.insert(
                 self.provider(&w.provider)?
                     .side_env
-                    .ok_or_else(invalid)?
+                    .ok_or_else(|| fail("badProvider", "Claude / Codex"))?
                     .into(),
                 side.to_string_lossy().into_owned(),
             );
@@ -334,7 +225,7 @@ impl Core {
                 .get(&w.key_env)
                 .filter(|s| !s.is_empty())
                 .cloned()
-                .ok_or_else(|| fail("missingKey", "Thiếu biến môi trường AISW_*_KEY"))?;
+                .ok_or_else(|| fail("missingKey", format!("Máy chưa có biến môi trường {}. / Environment variable {} is not set.", w.key_env, w.key_env)))?;
             env.retain(|k, _| {
                 !k.to_ascii_uppercase().starts_with("ANTHROPIC_")
                     && !k.to_ascii_uppercase().starts_with("CLAUDE_")

@@ -472,29 +472,25 @@ fn main() {
     let args = &pos[1..];
     let need = |n: usize, what: &str| { if args.len() < n { c.usage(&format!("Thiếu {what}.")); } };
     match cmd {
-        "signed-update" => {
-            need(1,"install | rollback");
-            let exe=c.ok(aisw_core::signed::prepare(&c.home,&args[0],VERSION));
-            if std::process::Command::new(exe).spawn().is_err(){c.die(E_ERROR,"Không mở được bộ cài","installer");}
-            c.out(json!({"ok":true}),Some("OK".into()));
-        }
         "auto-preview" => {let pool=c.ok(aisw_core::Rotation::new(&c.core,&p,args,true));let next=c.ok(pool.preview(&c.core)); c.out(json!({"active":pool.active(),"next":next}),Some(next));}
         "desktop-status" => {let v=json!(c.core.desktop_status());c.out(v.clone(),Some(v.to_string()));}
         "auto" => auto::start(&c,&p,args,&rest,o.cross),
-        "dashboard" => {
-            let v=c.ok(c.core.workspace_view(&PROVIDERS.map(String::from)));
-            c.out(v.clone(),Some(v.to_string()));
-        }
-        "edit" => {
-            need(3,"workspaces|costs|team <id> <file.json hoặc null>");
-            let v=if args[2]=="null" {Value::Null} else {
-                std::fs::read_to_string(&args[2]).ok().and_then(|s|serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or_else(||c.usage("JSON không hợp lệ"))
-            };
-            c.ok(c.core.workspace_edit(&args[0],&args[1],v)); c.out(json!({"ok":true}),Some("OK".into()));
-        }
+        "projects" => match args.first().map(|s| s.as_str()) {
+            None => {
+                let v=c.ok(c.core.projects(&PROVIDERS.map(String::from)))["projects"].clone();
+                let text=v.as_object().into_iter().flatten().map(|(k,w)|format!("{k}\t{}\t{}\t{}",w["provider"].as_str().unwrap_or(""),w["profile"].as_str().unwrap_or(""),w["dir"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
+                c.out(v,Some(if text.is_empty() {"Chưa lưu dự án nào.".into()} else {text}));
+            }
+            Some("save") if args.len()==3 => {
+                let v=std::fs::read_to_string(&args[2]).ok().and_then(|s|serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or_else(||c.usage("Không đọc được file JSON."));
+                c.ok(c.core.project_save(&args[1],v)); c.out(json!({"ok":true}),Some(format!("Đã lưu dự án '{}'.",args[1])));
+            }
+            Some("rm") if args.len()==2 => { c.ok(c.core.project_save(&args[1],Value::Null)); c.out(json!({"ok":true}),Some(format!("Đã xoá dự án '{}'.",args[1]))); }
+            _ => c.usage("projects [save <tên> <file.json> | rm <tên>]"),
+        },
         "work" => {
-            need(1,"workspace");
-            let (w,argv,env)=c.ok(c.core.workspace_launch(&args[0]));
+            need(1,"tên dự án");
+            let (w,argv,env)=c.ok(c.core.project_launch(&args[0]));
             let exit=spawn_cli(&c,&w.provider,&argv,&env,Path::new(&w.dir),false);
             if w.endpoint.is_empty(){c.core.sync_from_side(&w.provider,&w.profile);}
             std::process::exit(exit);

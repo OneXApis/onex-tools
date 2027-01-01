@@ -2,10 +2,7 @@
 // Bộ icon 24x24 dạng nét (stroke), vẽ bằng SVG, dựng bằng DOM (không innerHTML).
 const ICONS = {
   sort:'M3 5h12M3 10h8M3 15h4M17 9v11m-4-4 4 4 4-4',
-  hub: 'M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z',
   chart: 'M3 3v18h18M8 16v-5m5 5V6m5 10V9',
-  team: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 7',
-  cost: 'M3 6v13q0 2 2 2h15V7H5a2 2 0 0 1 0-4h12v4M21 12h-6v4h6z',
   close: 'M6 6l12 12M6 18L18 6',
   switch: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
   play: 'M8 5v14l11-7z',

@@ -36,6 +36,8 @@ function toastAction(msg, label, fn) {
 }
 const errText = r => { const k = 'err.' + r.code; const s = r.code && t(k, r.params); return s && s !== k ? s : r.error; };
 // Chạy một thao tác: khoá nút đang bấm, báo lỗi theo ngôn ngữ đang chọn, trả dữ liệu.
+// Lỗi từ lõi Rust của tính năng mới có dạng "tiếng Việt / English": lấy đúng ngôn ngữ đang dùng.
+const oneLang = s => { const i = String(s).indexOf(' / '); return i < 0 ? String(s) : window.I18N.lang === 'en' ? s.slice(i + 3) : s.slice(0, i); };
 async function run(promise, okMsg, b) {
   if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
   try {
@@ -201,6 +203,7 @@ function renderRail() {
   const s = syncTab; s.textContent = ''; s.append(window.icon('palette', 22), el('span', {}, t('rail.sync')));
   s.id = 'tab-ui'; s.setAttribute('aria-selected', String(cur === 'ui')); s.setAttribute('aria-label', t('tabs.sync')); s.onclick = () => select('ui');
   for(const target of document.querySelectorAll('.railbtn[aria-label]'))target.title=target.getAttribute('aria-label');
+  const pj = $('btnProjects'); pj.textContent = ''; pj.append(window.icon('folder', 22), el('span', {}, t('rail.projects'))); pj.setAttribute('aria-label', t('rail.projects'));
   const g = $('btnSettings'); g.title=t('rail.settings');g.textContent = ''; g.append(window.icon('gear', 22), el('span', {}, t('rail.settings'))); g.setAttribute('aria-label', t('rail.settings'));
 }
 
@@ -287,7 +290,7 @@ async function fetchCodexUsage(profiles,auto=false) {
       }catch{check.code='failed';}
       update();
     }
-  }finally{quotaBusy=false;update();window.refreshSummary?.();}
+  }finally{quotaBusy=false;update();}
 }
 
 async function refresh() {
@@ -312,7 +315,6 @@ async function tick() {
     const old = lastOverview.profiles.find(y => y.name === x.name); if (old) old.usage = x.usage;
     const li = [...document.querySelectorAll('.acct')].find(n => n.dataset.name === x.name), u = li && li.querySelector('.usage'); if (u) u.replaceWith(quotaBars(x));
   }
-  window.refreshSummary?.();
 }
 setInterval(tick, 5000);
 setInterval(()=>{if(!document.hidden&&quotaAvailable()&&lastOverview)void fetchCodexUsage(lastOverview.profiles,true);},60000);
@@ -432,7 +434,7 @@ function row({ main: pr, also }, prov) {
     if (!needs) items.push({ icon: 'play', label: prov.managed ? t('act.open', { label: prov.label }) : t('act.launch', { label: prov.label }), run: () => doLaunch(pr.name, !!prov.managed, more) });
     if (!needs && prov.parallel && !prov.managed) items.push({ icon: 'parallel', label: t('act.parallel'), run: () => doLaunch(pr.name, true, more) });
     if (!needs) items.push({ icon: 'folder', label: t('menu.launchIn'), run: () => doLaunchIn(pr.name, more) });
-    if(prov.parallel&&window.openProfileWorkspace)items.push({icon:'hub',label:quotaLabel('Tạo workspace','Create workspace'),run:()=>window.openProfileWorkspace(prov.id,pr.name)});
+    if (!needs && prov.parallel && window.newProjectFor) items.push({ icon: 'plus', label: t('menu.project'), run: () => window.newProjectFor(prov.id, pr.name) });
     if(quotaAvailable()&&pr.plan!=='api')items.push({icon:'chart',label:quotaAction(),run:()=>fetchCodexUsage([pr])});
     items.push('-');
     if (prov.check && !needs && !policy.disableHealthCheck) items.push({ icon: 'refresh', label: t('menu.check'), run: () => doCheck(pr.name, more) });

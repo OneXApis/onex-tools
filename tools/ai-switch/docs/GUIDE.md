@@ -10,7 +10,7 @@ Dành cho người dùng cuối. Ứng dụng giúp bạn **lưu nhiều tài kh
 
 Mở tab Codex, bấm **Auto Switch**, chọn ít nhất một tài khoản dự phòng rồi bấm **Bật theo dõi**. Khi tài khoản đang dùng hết hạn mức, AI Switch đổi tài khoản mặc định trên máy sang tài khoản nên dùng tiếp theo và báo cho bạn.
 
-**Chọn tài khoản nào:** tài khoản đã ghim trước, rồi tài khoản có limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Danh sách chính, khay, Hub và `@best` cũng theo thứ tự này. Trước khi chuyển, AI Switch hỏi lại Codex để chắc tài khoản đó còn hạn mức.
+**Chọn tài khoản nào:** tài khoản đã ghim trước, rồi tài khoản có limit tuần sắp reset, rồi tài khoản đã dùng ít nhất. Danh sách chính, khay và [Dự án](PROJECTS.md) cũng theo thứ tự này. Trước khi chuyển, AI Switch hỏi lại Codex để chắc tài khoản đó còn hạn mức.
 
 **Workspace:** mỗi dòng ghi rõ email và workspace (6 ký tự cuối của mã). Nếu chọn tài khoản thuộc nhiều workspace, bạn phải xác nhận được phép dùng chung nội dung dự án và hội thoại giữa chúng.
 
@@ -27,7 +27,7 @@ Mở tab Codex, bấm **Auto Switch**, chọn ít nhất một tài khoản dự
 
 Auto Switch chỉ tắt khi bạn bấm **Tắt theo dõi**, thoát hẳn ứng dụng, công ty tắt bằng chính sách, hoặc lúc mở lại mà nhóm đã lưu không còn đủ hai tài khoản.
 
-**Codex đang mở:** Codex Desktop có thể cần mở lại hoặc đăng nhập lại sau khi chuyển. Nút **Kiểm tra lại** (hoặc `aisw desktop-status --json`) cho biết Codex đang mở dùng email nào. Codex chỉ cho biết email, nên nếu email đó có nhiều workspace thì bạn cần tự xem workspace trong Codex.
+**Codex đang mở:** Codex Desktop có thể cần mở lại hoặc đăng nhập lại sau khi chuyển. Nếu Codex đang mở dùng email khác, tab Codex hiện một dòng cảnh báo; lệnh `aisw desktop-status --json` cũng cho biết điều này. Codex chỉ cho biết email, nên nếu email đó có nhiều workspace thì bạn cần tự xem workspace trong Codex.
 
 **Nhịp cập nhật:** mỗi lần hỏi hạn mức, ứng dụng chạy một tiến trình Codex ngắn, không gửi prompt. Auto Switch hỏi 5 phút một lần, và mỗi phút khi đã dùng từ 80%. Khi tab Codex đang hiện, tài khoản đang dùng được hỏi 5 phút một lần, tài khoản khác 15 phút một lần. Bấm **Cập nhật hạn mức** để lấy ngay.
 

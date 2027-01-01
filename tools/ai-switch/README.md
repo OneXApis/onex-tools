@@ -1,6 +1,6 @@
 # AI Switch
 
-> **Sắp có trong 0.8.1 (chưa phát hành, bản tải bên dưới là 0.7.4):** [Auto Switch cho Codex](docs/GUIDE.md#auto-switch-cho-codex-và-gemini) tự chuyển khi hết hạn mức, và [Hub, Workspace, OneX Standard](docs/WORKSPACE.md).
+> **Sắp có trong 0.8.1 (chưa phát hành, bản tải bên dưới là 0.7.4):** [Auto Switch cho Codex](docs/GUIDE.md#auto-switch-cho-codex-và-gemini) tự chuyển khi hết hạn mức, và [Dự án](docs/PROJECTS.md): mở đúng thư mục với đúng tài khoản bằng một lần bấm.
 
 Ứng dụng cho Windows, macOS và Linux (Tauri, lõi Rust) để **chuyển nhanh tài khoản Claude Code, Codex và Gemini CLI**, **xem mức đã dùng và giờ reset từng tài khoản**, **đăng nhập tài khoản mới ngay trong ứng dụng** và **đồng bộ giao diện Claude Code giữa hai máy**. Giao diện sáng, tối hoặc theo thiết bị; tiếng Việt và tiếng Anh.
 

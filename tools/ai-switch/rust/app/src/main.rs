@@ -156,7 +156,7 @@ fn launch_dir(st: &St, p: &str, name: &str, dir: &str) -> R<PathBuf> {
     Ok(pb)
 }
 fn terminal(st: &St, p: &str, argv: &[String], extra: &HashMap<String, String>, cwd: &Path) -> R<()> {
-    if env_flag("AI_SWITCH_NO_TERMINAL").is_some() { return Ok(()); }   // chỉ để kiểm thử
+    if env_flag("AI_SWITCH_NO_TERMINAL").is_some() { return aisw_core::terminal::check_args(argv); }   // chỉ để kiểm thử
     open_terminal(st.core.provider(p)?.label, argv, extra, cwd)
 }
 
@@ -173,13 +173,6 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
     let lang = st.lang();
     let vi = lang != "en";
     match ch {
-        "signed-update" => {
-            if st.policy.disable_update_check { return Err(fail("policyOff","Cập nhật đã bị tắt.")); }
-            let exe=aisw_core::signed::prepare(&st.home,&sa(a,0),VERSION)?;
-            std::process::Command::new(exe).spawn()?;
-            app.exit(0);
-            Ok(json!("OK"))
-        }
         "rotation" => rotation::route(app,st,a),
         "codex-limits" => {
             st.check_p("codex")?;
@@ -190,17 +183,18 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
             }
             Ok(c.read_usage("codex",&name).map(|u|u.json()).unwrap_or(Value::Null))
         }
-        "dashboard" => c.workspace_view(&st.enabled),
-        "workspace-edit" => {
-            let v=a.get(2).cloned().ok_or_else(||fail("workspace","Thiếu dữ liệu"))?;
-            if sa(a,0)=="workspaces" && !v.is_null(){st.check_p(v["provider"].as_str().unwrap_or(""))?;}
-            c.workspace_edit(&sa(a,0),&sa(a,1),v)?;Ok(Value::Null)
+        "projects" => c.projects(&st.enabled),
+        "project-save" => {
+            let v=a.get(1).cloned().unwrap_or(Value::Null);
+            if !v.is_null(){st.check_p(v["provider"].as_str().unwrap_or(""))?;}
+            c.project_save(&sa(a,0),v)?;Ok(Value::Null)
         }
-        "workspace-open" => {
+        "project-open" => {
             let key=sa(a,0);
-            let v=c.workspace_view(&st.enabled)?;
-            let p=v["data"]["workspaces"][&key]["provider"].as_str().ok_or_else(||fail("workspace","Workspace?"))?;
+            let v=c.projects(&st.enabled)?;
+            let p=v["projects"][&key]["provider"].as_str().ok_or_else(||fail("noProject","Không có dự án này. / No such project."))?;
             st.check_p(p)?;
+            c.project_launch(&key)?;   // kiểm trước để báo lỗi ngay trong ứng dụng thay vì trong cửa sổ terminal
             let cli=aisw_core::exec::cli_exe(&c.env,&st.home).ok_or_else(no_cli)?;
             terminal(st,p,&[cli.to_string_lossy().into_owned(),"work".into(),key],&HashMap::new(),&st.home)?;
             Ok(Value::Null)
@@ -212,7 +206,7 @@ fn route(app: &AppHandle, st: &St, ch: &str, a: &[Value]) -> R<Value> {
             Ok(json!({"current": account_json(&c.current(&p)), "profiles": c.list(&p)?.iter().map(entry_json).collect::<Vec<_>>(), "claudeRunning": p == "claude" && claude_running(st)}))
         }
         "cli-info" => { let p = sa(a, 0); st.check_p(&p)?; Ok(cli_info(st, &p)) }
-        "app-info" => Ok(json!({"version": VERSION, "packaged": !cfg!(debug_assertions), "signedUpdates": cfg!(all(windows,target_arch="x86_64")) && option_env!("AISW_UPDATE_ED25519").is_some() && !st.policy.disable_update_check})),
+        "app-info" => Ok(json!({"version": VERSION, "packaged": !cfg!(debug_assertions)})),
         "diagnostics" => Ok(json!(diagnostics(st))),
         "copy-text" => { clip(app, &redact(&sa(a, 0).chars().take(200000).collect::<String>(), &st.home.to_string_lossy()))?; Ok(json!(true)) }
         "save-text" => {

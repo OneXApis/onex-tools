@@ -27,7 +27,7 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = email => 'h.' + b64({ email, 'https://api.openai.com/auth': { chatgpt_plan_type: 'plus' } }) + '.s';
 // Mỗi kịch bản: env (hoặc hàm của thư mục tạm), seed (tuỳ chọn dữ liệu), post (kiểm tra file sau khi chạy, trả mảng bước).
 const SCEN = {
-  hub: { env: {}, seed: { usage: true } },
+  projects: { env: {}, seed: { usage: true } },
   main: { env: { AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude.js')]) } },
   managed: { env: { AI_SWITCH_MANAGED: '1', AI_SWITCH_CLAUDE_BIN: nodeBin, AI_SWITCH_CLAUDE_BASEARGS: JSON.stringify([path.join(root, 'test', 'fake-claude-managed.js')]) }, seed: { managed: true } },
   usage: { env: {}, seed: { usage: true, codexGemini: true }, post: h => {

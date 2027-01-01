@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as t:
     app = os.path.join(t, 'AI Switch.app')
     with open(os.path.join(app, 'Contents', 'Info.plist'), 'rb') as f: info = plistlib.load(f)
     if 'NSAppleEventsUsageDescription' not in info: sys.exit('Info.plist thiếu NSAppleEventsUsageDescription: nút mở Terminal sẽ bị macOS từ chối')
-    if not os.path.isfile(os.path.join(app, 'Contents', 'MacOS', 'aisw')): sys.exit('App thiếu lệnh aisw đi kèm: Hub và Auto Switch không mở được phiên trong Terminal')
+    if not os.path.isfile(os.path.join(app, 'Contents', 'MacOS', 'aisw')): sys.exit('App thiếu lệnh aisw đi kèm: Dự án và Auto Switch không mở được phiên trong Terminal')
     pw = os.path.join(t, 'pw')
     with open(key('password.txt')) as s, open(pw, 'w', newline='') as f: f.write(s.read().strip())
     base = ['sign', '--p12-file', key('signing.p12'), '--p12-password-file', pw, '--for-notarization']

@@ -7,39 +7,21 @@
   const status=el('p',{class:'help',role:'status'});
   const entry=btn('switch','Auto Switch','',{id:'autoOpen','aria-haspopup':'dialog'});
   $('listTools').append(entry);
-  const summary=el('section',{id:'quotaOverview'});
-  const desktop=el('span',{class:'muted'});
+  // Chỉ hiện khi cần người dùng để ý: Codex đang mở dùng email khác, hoặc email có ở nhiều workspace.
+  const desktop=el('span',{class:'desktopMismatch'});
+  const daemon=el('div',{class:'daemonRow',role:'status',hidden:true},desktop,btn('refresh',lang('Kiểm tra lại','Check again'),'ghost',{onclick:()=>checkDesktop()}));
   let probeId=0;
   async function checkDesktop(){
     const id=++probeId;
-    desktop.textContent=lang('Đang đối chiếu…','Checking…');
     const v=await invoke('desktop','codex').catch(()=>null);
     if(id!==probeId)return;
-    desktop.className=v&&(!v.emailMatches||v.workspaceUnclear)?'desktopMismatch':'muted';
-    desktop.textContent=!v?lang('Chưa kiểm tra được Codex đang mở','Open Codex not checked'):!v.emailMatches?lang('Codex đang mở dùng email khác · Mở lại hoặc đăng nhập lại','The open Codex uses another email · Reopen it or sign in again'):v.workspaceUnclear?lang('Codex đang mở đúng email, nhưng email này có nhiều workspace · Hãy kiểm tra trong Codex','Right email, but it has several workspaces · Check in Codex'):lang('Codex đang mở dùng đúng email','The open Codex uses the right email');
+    daemon.hidden=!v||(v.emailMatches&&!v.workspaceUnclear);
+    if(!daemon.hidden)desktop.textContent=!v.emailMatches?lang('Codex đang mở dùng email khác · Mở lại hoặc đăng nhập lại','The open Codex uses another email · Reopen it or sign in again'):lang('Codex đang mở đúng email, nhưng email này có nhiều workspace · Hãy kiểm tra trong Codex','Right email, but it has several workspaces · Check in Codex');
   }
-  const daemon=el('div',{class:'daemonRow'},desktop,btn('refresh',lang('Kiểm tra lại','Check again'),'ghost',{onclick:checkDesktop}));
-  window.refreshSummary=()=>{
-    if(!quotaAvailable()||!lastOverview)return;
-    const profiles=groupProfiles(lastOverview.profiles).map(g=>g.main).filter(x=>x.plan!=='api');
-    const now=Date.now()/1000;
-    const rows=profiles.map(x=>x.usage?.windows?.filter(w=>!w.reset&&w.resetsAt>now&&now-w.at<1800)||[]);
-    const wins=rows.flat();
-    const cards=el('div',{class:'quotaCards'});
-    const card=(label,value)=>cards.append(el('div',{},el('small',{class:'muted'},label),el('b',{},value)));
-    card(lang('Tài khoản có số liệu mới','Accounts with fresh data'),rows.filter(a=>a.length).length+' / '+rows.length);
-    for(const [key,label] of [['five_hour',lang('5 giờ','5 hours')],['seven_day',lang('Tuần','Week')]]){
-      const w=wins.filter(x=>x.key===key);
-      card(lang('Đã dùng trung bình · ','Average used · ')+label,w.length?Math.round(w.reduce((s,x)=>s+x.pct,0)/w.length)+'%':'—');
-    }
-    const hit=Math.min(...wins.map(x=>x.forecast?.hitAt).filter(x=>x>now));
-    card(lang('Dự kiến hết sớm nhất','First expected to run out'),isFinite(hit)?new Date(hit*1000).toLocaleString([], {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—');
-    summary.replaceChildren(cards,daemon);
-  };
   let current=null;
   const invoke=async(...args)=>{
     const r=await window.api.rotation(...args);
-    if(!r.ok)throw Error(r.error);
+    if(!r.ok)throw Error(oneLang(r.error));
     return r.data;
   };
   const update=async()=>{
@@ -51,8 +33,7 @@
     if(cur!==p)return;
     current=info;
     if(p==='codex'){
-      $('banners').prepend(summary);
-      window.refreshSummary();
+      $('banners').prepend(daemon);
       void checkDesktop();
     }
     const on=info.names.length>0;

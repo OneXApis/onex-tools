@@ -1280,46 +1280,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn workspace_reporting_and_validation() {
+    fn project_validation_and_old_data() {
         let h=tmp("workspace");
         let c=core(&h);
         seed(&h,"demo","fake","private@example.invalid",10);
-        let today=now()/86400;
-        let cost=json!({"day":today,"project":"repo","model":"v1","input":1000000,"output":500000,"input_rate":2,"output_rate":6});
-        c.workspace_edit("costs","a",cost.clone()).unwrap();
-        c.workspace_edit("costs","a",cost).unwrap();
-        let p=vec!["claude".to_string()];
-        let view=c.workspace_view(&p).unwrap();
-        assert_eq!(view["report"]["usd"],5.0);
-        assert_eq!(view["report"]["accounts"],1);
+        // File của bản thử trước có chi phí và báo cáo nhóm: vẫn đọc được và không bị mất khi lưu.
+        write_atomic(&h.join(".ai-switch/workspace.json"),json!({"workspaces":{},"costs":{"a":{"day":1}},"team":{}}).to_string().as_bytes()).unwrap();
+        let p=vec!["claude".to_string(),"gemini".to_string()];
+        let view=c.projects(&p).unwrap();
+        assert_eq!(view["accounts"].as_array().unwrap().len(),1);
         assert!(!view.to_string().contains("private@"));
-        let mut report=view["report"].clone();
-        c.workspace_edit("team","alias",report.clone()).unwrap();
-        report["email"]=json!("forbidden");
-        assert!(c.workspace_edit("team","alias",report).is_err());
-        c.workspace_edit("team","alias",Value::Null).unwrap();
-        assert_eq!(c.workspace_view(&p).unwrap()["data"]["team"],json!({}));
         let mut w=json!({"dir":h,"provider":"claude","profile":"demo","standard":true,"mcp":{"docs":"https://example.org/mcp"}});
-        c.workspace_edit("workspaces","repo",w.clone()).unwrap();
-        assert!(c.workspace_launch("repo").is_err());
+        c.project_save("repo",w.clone()).unwrap();
+        assert!(c.project_launch("repo").is_err());
         let plugin=h.join("onex-claude-standard/plugins/onex-standard/.claude-plugin");
         fs::create_dir_all(&plugin).unwrap(); fs::write(plugin.join("plugin.json"),"{}").unwrap();
-        let (cfg,args,env)=c.workspace_launch("repo").unwrap();
+        let (cfg,args,env)=c.project_launch("repo").unwrap();
         assert_eq!(cfg.profile,"demo");
         assert!(args.contains(&"--plugin-dir".to_string())&&args.contains(&"--mcp-config".to_string()));
         assert!(env.contains_key("CLAUDE_CONFIG_DIR"));
         w["mcp"]["docs"]=json!("https://user:pw@host.example/api");
-        assert!(c.workspace_edit("workspaces","repo",w.clone()).is_err());
+        assert!(c.project_save("repo",w.clone()).is_err());
         w["mcp"]=json!({});w["endpoint"]=json!("https://api.example.org");w["key_env"]=json!("AISW_TEST_KEY");
-        assert!(c.workspace_edit("workspaces","repo",w.clone()).is_err());
+        assert!(c.project_save("repo",w.clone()).is_err());
         w["profile"]=json!("");
-        c.workspace_edit("workspaces","repo",w).unwrap();
-        assert!(c.workspace_launch("repo").is_err());
-        assert!(c.workspace_edit("workspaces","../bad",Value::Null).is_err());
+        c.project_save("repo",w).unwrap();
+        assert!(c.project_launch("repo").is_err());
+        assert!(c.project_save("../bad",Value::Null).is_err());
+        assert_eq!(read_json(&h.join(".ai-switch/workspace.json")).unwrap()["costs"]["a"]["day"],1);
+        c.project_save("repo",Value::Null).unwrap();
+        assert_eq!(c.project_launch("repo").err().unwrap().code,"noProject");
         let _=fs::remove_dir_all(h);
     }
     #[test]
-    fn daily_peak_and_one_recommendation(){
+    fn automatic_account_is_the_recommended_one(){
         let h=tmp("daily");let c=core(&h);
         seed(&h,"demo","fake","demo@example.invalid",10);
         let t=now();
@@ -1327,19 +1321,15 @@ mod tests {
         let p=vec!["claude".to_string()];
         c.record_usage("claude","demo",&make(75),"test",t-9000).unwrap();
         for n in [60,30] {c.record_usage("claude","demo",&make(n),"test",t).unwrap();}
-        c.workspace_edit("workspaces","best",json!({"dir":h,"profile":"@best","provider":"claude"})).unwrap();
-        assert_eq!(c.workspace_launch("best").unwrap().0.profile,"demo");
-        let row=c.workspace_view(&p).unwrap()["rows"][0].clone();
-        assert_eq!(row["best"],true);
-        // Hub, @best và gợi ý khi hết limit phải chỉ cùng một tài khoản.
+        c.project_save("best",json!({"dir":h,"profile":"@best","provider":"claude"})).unwrap();
+        assert_eq!(c.project_launch("best").unwrap().0.profile,"demo");
+        // Dự án để tự chọn và gợi ý khi hết limit phải chỉ cùng một tài khoản.
         seed(&h,"other","fake2","other@example.invalid",10);
         c.record_usage("claude","other",&make(5),"test",t).unwrap();
         let next=c.next_account("claude",&[]).unwrap().unwrap();
-        let rows=c.workspace_view(&p).unwrap()["rows"].as_array().unwrap().clone();
+        let rows=c.projects(&p).unwrap()["accounts"].as_array().unwrap().clone();
         assert_eq!(rows.iter().filter(|r|r["best"]==true).map(|r|r["name"].as_str().unwrap()).collect::<Vec<_>>(),vec![next.as_str()]);
-        assert_eq!(rows[0]["name"],next.as_str());
-        assert_eq!(c.workspace_launch("best").unwrap().0.profile,next);
-        assert!(row["days"][(t/86400).to_string()]["seven_day"].as_f64().unwrap()>=60.);
+        assert_eq!(c.project_launch("best").unwrap().0.profile,next);
         let _=fs::remove_dir_all(h);
     }
     #[test]
